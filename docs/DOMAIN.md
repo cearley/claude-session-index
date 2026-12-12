@@ -1,12 +1,14 @@
 # Domain baseline: objects and ontology
 
-Status: **in progress — updated through roadmap F6** (parser versioning, the
+Status: **in progress — updated through roadmap F7** (parser versioning, the
 session_id collision warning, the shared `text.py` noise-classification module,
 Agent/Skill/slash-command tracking via the new `session_skills` table, real
 compaction detection, active-time tracking, Project promoted to a real entity
-with cwd/git_branch/cc_version/entrypoint capture, and model/exchange-count
-accuracy via the new `session_models` table), on top of the v0.5.0 baseline
-(commit `318425c`). Will be updated again as each further Phase 1 item (F7-F8) lands.
+with cwd/git_branch/cc_version/entrypoint capture, model/exchange-count accuracy
+via the new `session_models` table, and `machine`/`tags` cleanup (the direct-API
+`synthesize` CLI command was also removed -- cross-session synthesis is now only
+the in-session, skill-driven subagent path), on top of the v0.5.0 baseline
+(commit `318425c`). Will be updated again when F8 lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -52,7 +54,8 @@ The aggregate root. One row per JSONL file.
 | `exchange_count` | F6, fixes B10: count of real user turns -- `user` entries `text.py` classifies as `REAL` or `SLASH_COMMAND` (so tool-result-only entries, harness noise, skill bodies, interrupts and compaction summaries don't count as a "turn"). |
 | `message_count` | F6: the raw count `exchange_count` used to be -- every `user`+`assistant` JSONL entry, noise and tool-result entries included. Kept because it's still useful as "how much happened," distinct from "how many real turns." |
 | `model`, `has_compaction`, `compaction_count` | F6, fixes B7: `model` is now the most-used *non-synthetic* model by message count (falls back to the most-used model overall if every model seen was synthetic -- see **Model usage** below), not whichever model the first assistant entry happened to use. `has_compaction`/`compaction_count` are whether compaction was ever detected (F3: either a legacy `type:"summary"` entry, or the current `type:"system", subtype:"compact_boundary"` marker) and how many times. |
-| `client`, `tags` | Optional labels — see **Client** and **Tag** below. Currently always NULL on live data. |
+| `client`, `tags` | Optional labels — see **Client** and **Tag** below. `client` is still always NULL until `config.clients` is populated. `tags` (F7, fixes B7): the old `>>> NAME ...... [tags]` title convention still wins when present; when it's absent, `tags` is auto-derived from the skills/slash-commands used in the session (`session_skills.skill_name`, leading `/` stripped, sorted, comma-joined) -- so it's no longer always NULL. |
+| `machine` | F7, fixes B7: `socket.gethostname()` of the indexing machine, written on every (re)parse. Pre-F7, this column existed in some live databases (an older version or another tool wrote it) but nothing in this codebase's schema or parser wrote or read it -- F7 makes it a real, current field, useful mainly if a `sessions.db` is synced between machines. |
 | `indexed_at`, `last_modified` | Bookkeeping, not domain facts. |
 
 A Session has several derived one-to-many relationships, all keyed by `session_id`

@@ -26,9 +26,6 @@ classifiers = [
     "Topic :: Text Processing :: Indexing",
 ]
 
-[project.optional-dependencies]
-synthesis = ["anthropic>=0.30.0"]
-
 [project.scripts]
 sessions = "session_index.cli:main"
 session-index = "session_index.indexer:main"

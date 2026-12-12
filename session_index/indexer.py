@@ -15,6 +15,7 @@ Usage:
 
 import hashlib
 import json
+import socket
 import sqlite3
 import sys
 from datetime import datetime
@@ -30,7 +31,7 @@ except ImportError:
 # Bump whenever _parse_session's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 5
+PARSER_VERSION = 6
 
 
 def resolve_project_identity(cwd_path: str | None) -> tuple[str | None, str | None]:
@@ -96,6 +97,7 @@ class SessionIndexer:
                 title_display TEXT,
                 tags TEXT,
                 client TEXT,
+                machine TEXT,
                 file_path TEXT NOT NULL,
                 file_size INTEGER,
                 exchange_count INTEGER DEFAULT 0,
@@ -219,6 +221,9 @@ class SessionIndexer:
             self.conn.commit()
         if "message_count" not in existing_cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN message_count INTEGER DEFAULT 0")
+            self.conn.commit()
+        if "machine" not in existing_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN machine TEXT")
             self.conn.commit()
 
     def _file_hash(self, path: Path) -> str:
@@ -477,6 +482,12 @@ class SessionIndexer:
             if title_display:
                 title = title_display
 
+        # Auto-derive tags from skills/slash-commands used when the old
+        # ">>> NAME ...... [tags]" title convention didn't set any explicitly
+        # (F7, fixes B7). Explicit title-tags always win.
+        if not tags_str and skills:
+            tags_str = ", ".join(sorted({name.lstrip("/") for name, _source in skills}))
+
         # Detect client from user prompts + file paths in tool calls
         client = None
         if self.clients:
@@ -535,6 +546,7 @@ class SessionIndexer:
             "title_display": title_display,
             "tags": tags_str,
             "client": client,
+            "machine": socket.gethostname(),
             "file_path": str(session_path),
             "source_env": source_env,
             "file_size": session_path.stat().st_size,
@@ -678,16 +690,17 @@ class SessionIndexer:
                 """
                 INSERT INTO sessions (
                     session_id, project, project_name, title, title_display, tags,
-                    client, file_path, source_env, file_size, exchange_count,
+                    client, machine, file_path, source_env, file_size, exchange_count,
                     message_count,
                     start_time, end_time, duration_minutes, model, has_compaction,
                     compaction_count, active_minutes, active_days,
                     project_id, cwd, git_branch, cc_version, entrypoint,
                     parser_version, indexed_at, last_modified, file_hash
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET
                     title=excluded.title, title_display=excluded.title_display,
                     tags=excluded.tags, client=excluded.client,
+                    machine=excluded.machine,
                     source_env=excluded.source_env,
                     file_size=excluded.file_size, exchange_count=excluded.exchange_count,
                     message_count=excluded.message_count,
@@ -710,6 +723,7 @@ class SessionIndexer:
                     data["title_display"],
                     data["tags"],
                     data["client"],
+                    data["machine"],
                     data["file_path"],
                     data.get("source_env"),
                     data["file_size"],

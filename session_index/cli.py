@@ -11,7 +11,6 @@ Usage:
     sessions context a5b111c6                   # all exchanges
     sessions analytics --week                   # this week's stats
     sessions analytics --client "Acme"          # per-client stats
-    sessions synthesize "form automation"       # cross-session synthesis
     sessions recent                             # last 10 sessions
     sessions recent 20                          # last 20 sessions
     sessions find --tool Task --week            # filter sessions
@@ -21,6 +20,10 @@ Usage:
     sessions stats                              # database overview
     sessions index                              # re-index new/modified
     sessions index --backfill                   # re-index everything
+
+Cross-session synthesis ("what have I tried before?") isn't a CLI command --
+ask Claude directly; the session-index skill searches, reads matching sessions,
+and synthesizes in-session via a subagent. See skills/session-index/SKILL.md.
 """
 
 import sys
@@ -33,9 +36,7 @@ try:
         analytics,
         format_analytics,
         format_context,
-        format_synthesis,
         get_context,
-        synthesize,
     )
     from .search import SessionSearch, format_result
 except ImportError:
@@ -44,9 +45,7 @@ except ImportError:
         analytics,
         format_analytics,
         format_context,
-        format_synthesis,
         get_context,
-        synthesize,
     )
     from search import SessionSearch, format_result
 
@@ -54,7 +53,6 @@ except ImportError:
 SUBCOMMANDS = {
     "context",
     "analytics",
-    "synthesize",
     "recent",
     "find",
     "tools",
@@ -128,11 +126,6 @@ def main():
     sp.add_argument(
         "--env", metavar="ENV", help='Filter to a specific Claude environment (substring match, or "current")'
     )
-
-    # synthesize
-    sp = subparsers.add_parser("synthesize", help="Cross-session synthesis")
-    sp.add_argument("query", help="Topic to synthesize across sessions")
-    sp.add_argument("--limit", type=int, default=10, help="Max sessions to analyze")
 
     # recent
     sp = subparsers.add_parser("recent", help="Recent sessions")
@@ -275,10 +268,6 @@ def main():
             db_path=db_path,
         )
         print(format_analytics(result))
-
-    elif args.command == "synthesize":
-        result = synthesize(args.query, limit=args.limit, db_path=db_path)
-        print(format_synthesis(result))
 
     elif args.command == "recent":
         searcher = SessionSearch(db_path=db_path)

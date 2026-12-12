@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """
-Session analyzer — context retrieval, analytics, and cross-session synthesis.
+Session analyzer — context retrieval and analytics.
 
-Three capabilities on top of the session index:
+Two capabilities on top of the session index:
   A. context   — read JSONL, extract full conversation exchanges around a match
   B. analytics — pure SQL aggregations (time per client, tool trends, etc.)
-  C. synthesize — search + read matching sessions + Haiku synthesis
+
+Cross-session synthesis (F7, fixes B8) is no longer a direct-API CLI command --
+it's done in-session by Claude via the session-index skill, which spawns a
+subagent to read matching sessions and synthesize. See skills/session-index/SKILL.md.
 
 Usage:
     python3 -m session_index.analyzer context <session_id> "search term"
     python3 -m session_index.analyzer analytics [--client X] [--week] [--month]
-    python3 -m session_index.analyzer synthesize "query" [--limit 10]
 """
 
 import json
-import os
 import re
 import sqlite3
 import sys
@@ -569,170 +570,6 @@ def format_analytics(data: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# C. Cross-session synthesis — Haiku
-# ---------------------------------------------------------------------------
-
-
-def synthesize(query: str, limit: int = 10, max_excerpt_chars: int = 2000, db_path: Path = None) -> dict:
-    """Search sessions, extract relevant exchanges, synthesize with Haiku.
-
-    Returns dict with synthesis text + source session references.
-    Requires ANTHROPIC_API_KEY environment variable and the anthropic SDK.
-    """
-    if db_path is None:
-        db_path = config.get_db_path()
-
-    # Import Anthropic SDK — graceful degradation if unavailable
-    try:
-        from anthropic import Anthropic
-
-        def haiku_ask(prompt, system="You are a fast, precise assistant.", max_tokens=2048):
-            client = Anthropic()
-            response = client.messages.create(
-                model="claude-3-5-haiku-20241022",
-                max_tokens=max_tokens,
-                system=system,
-                messages=[{"role": "user", "content": prompt}],
-            )
-            return response.content[0].text
-    except ImportError:
-        return {
-            "error": "Synthesis requires the Anthropic SDK. Install with: pip install anthropic",
-            "sessions": [],
-            "synthesis": None,
-        }
-
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        return {
-            "error": "ANTHROPIC_API_KEY environment variable is required for synthesis.",
-            "sessions": [],
-            "synthesis": None,
-        }
-
-    # Step 1: Search for matching sessions via FTS
-    conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
-
-    rows = conn.execute(
-        """
-        SELECT s.session_id, s.file_path, s.title_display, s.project_name,
-               s.client, s.start_time, s.exchange_count, s.duration_minutes,
-               snippet(session_content, 1, '>>>', '<<<', '...', 30) as snippet
-        FROM session_content
-        JOIN sessions s ON s.session_id = session_content.session_id
-        WHERE session_content MATCH ?
-        ORDER BY rank
-        LIMIT ?
-    """,
-        (query, limit),
-    ).fetchall()
-
-    conn.close()
-
-    if not rows:
-        return {
-            "error": f"No sessions found matching: {query}",
-            "sessions": [],
-            "synthesis": None,
-        }
-
-    # Step 2: Extract relevant exchanges from each matching session
-    session_excerpts = []
-    sources = []
-    for row in rows:
-        info = dict(row)
-        sources.append(
-            {
-                "session_id": info["session_id"],
-                "title": info.get("title_display") or "(unnamed)",
-                "date": (info.get("start_time") or "")[:10],
-                "project": info.get("project_name", ""),
-                "client": info.get("client", ""),
-            }
-        )
-
-        exchanges = extract_exchanges(info["file_path"], query=query, limit=5, max_chars=max_excerpt_chars)
-
-        if exchanges:
-            excerpt_lines = []
-            title = info.get("title_display") or info["session_id"][:8]
-            date = (info.get("start_time") or "")[:10]
-            excerpt_lines.append(f"### Session: {title} ({date})")
-            for ex in exchanges:
-                excerpt_lines.append(f"User: {ex['user']}")
-                excerpt_lines.append(f"Assistant: {ex['assistant']}")
-                excerpt_lines.append("")
-            session_excerpts.append("\n".join(excerpt_lines))
-
-    if not session_excerpts:
-        return {
-            "error": "Found sessions but couldn't extract relevant exchanges.",
-            "sessions": sources,
-            "synthesis": None,
-        }
-
-    # Step 3: Build synthesis prompt
-    formatted_excerpts = "\n---\n".join(session_excerpts)
-
-    # Trim total context to ~20K chars for Haiku
-    if len(formatted_excerpts) > 20000:
-        formatted_excerpts = formatted_excerpts[:20000] + "\n[...truncated]"
-
-    system_prompt = "You are analyzing Claude Code session excerpts. Be specific — reference actual solutions, file names, tools used. Keep it concise (under 500 words)."
-
-    user_prompt = f"""Given the following conversation excerpts about "{query}", synthesize:
-
-1. **Approaches tried** — What solutions or methods were attempted?
-2. **What worked** — Which approaches succeeded? Key decisions that helped?
-3. **What failed** — What was abandoned or didn't work? Why?
-4. **Recurring patterns** — Any themes, repeated issues, or evolving understanding?
-5. **Current state** — Where did things land? What's the latest?
-
---- EXCERPTS ---
-{formatted_excerpts}"""
-
-    # Step 4: Call Haiku
-    synthesis = haiku_ask(user_prompt, system=system_prompt, max_tokens=2048)
-
-    return {
-        "query": query,
-        "sessions": sources,
-        "synthesis": synthesis,
-        "excerpt_count": len(session_excerpts),
-    }
-
-
-def format_synthesis(result: dict) -> str:
-    """Format synthesis result for CLI output."""
-    if "error" in result and result.get("synthesis") is None:
-        return result["error"]
-
-    lines = []
-    lines.append(f'\nCross-session synthesis — "{result.get("query", "")}"')
-    lines.append("═" * 50)
-
-    # Sources
-    sources = result.get("sessions", [])
-    if sources:
-        lines.append(
-            f"\n  📚 Sources ({len(sources)} sessions, {result.get('excerpt_count', 0)} with matching exchanges)\n"
-        )
-        for s in sources:
-            title = s.get("title") or "(unnamed)"
-            if len(title) > 55:
-                title = title[:52] + "..."
-            lines.append(f"    {s['date']}  {title}")
-            lines.append(f"             → claude --resume {s['session_id']}")
-
-    # Synthesis
-    if result.get("synthesis"):
-        lines.append(f"\n  {'─' * 48}\n")
-        lines.append(result["synthesis"])
-
-    return "\n".join(lines)
-
-
-# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -756,11 +593,6 @@ def main():
     sp.add_argument("--project", help="Filter by project")
     sp.add_argument("--week", action="store_true", help="This week only")
     sp.add_argument("--month", action="store_true", help="This month only")
-
-    # synthesize
-    sp = subparsers.add_parser("synthesize", help="Cross-session synthesis via Haiku")
-    sp.add_argument("query", help="Topic to synthesize across sessions")
-    sp.add_argument("--limit", type=int, default=10, help="Max sessions to analyze")
 
     args = parser.parse_args()
 
@@ -788,10 +620,6 @@ def main():
             db_path=db_path,
         )
         print(format_analytics(result))
-
-    elif args.command == "synthesize":
-        result = synthesize(args.query, limit=args.limit, db_path=db_path)
-        print(format_synthesis(result))
 
 
 if __name__ == "__main__":

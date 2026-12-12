@@ -10,9 +10,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Install for local development (editable)
 pip install -e .
 
-# Optional: enable the `synthesize` command (requires Anthropic API key)
-pip install -e ".[synthesis]"
-
 # Enable the Conventional Commits check (one-time, per clone)
 git config core.hooksPath .githooks
 ```
@@ -42,7 +39,7 @@ The package (`session_index/`) has five modules with clear separation of concern
 
 **`search.py`** — `SessionSearch` class. Pure SQL/FTS5 queries against the DB. FTS5 queries are sanitized via `_escape_fts_query()` — wraps tokens in double-quotes to prevent reserved-word crashes (AND/OR/NOT/NEAR).
 
-**`analyzer.py`** — Three independent capabilities: (A) `get_context()` reads the raw JSONL file and extracts conversation exchanges around a search match; (B) `analytics()` runs pure SQL aggregations for time/tool/client stats; (C) `synthesize()` searches the DB, reads matching JSONL files, and calls Haiku via the Anthropic API to synthesize across sessions.
+**`analyzer.py`** — Two independent capabilities: (A) `get_context()` reads the raw JSONL file and extracts conversation exchanges around a search match; (B) `analytics()` runs pure SQL aggregations for time/tool/client stats. Cross-session synthesis isn't a direct-API CLI command here (removed per F7, fixes B8) — it's done in-session by Claude via the `session-index` skill, which spawns a subagent to read matching sessions and synthesize.
 
 **`topic_capture.py`** — Claude Code hook handler (stdin JSON → topic extraction → write to DB + `~/.claude/session-topics/{session_id}.txt`). Handles three hook events: `UserPromptSubmit` (every 10 exchanges), `PreCompact`, `SessionEnd`. No API calls — parses the last 3 user messages from JSONL directly. `SessionEnd` also triggers an incremental index pass.
 

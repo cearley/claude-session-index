@@ -2,7 +2,7 @@
 
 **Every Claude Code session you've ever had, searchable in under a second.**
 
-You've built things across hundreds of sessions. Solved problems, hit walls, found workarounds. But sessions disappear into `~/.claude/projects/` as unlabeled JSONL files — thousands of them, unsearchable, forgettable. This tool indexes them all into a fast SQLite database with full-text search, conversation retrieval, analytics, and cross-session synthesis.
+You've built things across hundreds of sessions. Solved problems, hit walls, found workarounds. But sessions disappear into `~/.claude/projects/` as unlabeled JSONL files — thousands of them, unsearchable, forgettable. This tool indexes them all into a fast SQLite database with full-text search, conversation retrieval, and analytics. Ask Claude about past sessions directly -- the session-index skill handles cross-session synthesis in-session, no separate API key needed.
 
 Ask "what did I try last time I debugged webhooks?" and get an actual answer.
 
@@ -105,8 +105,9 @@ sessions analytics --client "Acme"        # per-client
 sessions analytics --week                 # this week
 sessions analytics --month                # this month
 
-# Synthesis (requires anthropic package + API key for standalone use)
-sessions synthesize "topic"               # cross-session intelligence
+# Cross-session synthesis isn't a CLI command -- ask Claude directly; the
+# session-index skill searches, reads matching sessions, and synthesizes
+# in-session via a subagent.
 
 # Browse & filter
 sessions recent 20                        # last N sessions
@@ -326,9 +327,8 @@ The indexer parses JSONL files once, extracts metadata (timestamps, tools, agent
 
 ## Tech stack
 
-- **Python 3.10+** — stdlib only for core features (no dependencies)
+- **Python 3.10+** — stdlib only, no dependencies
 - **SQLite + FTS5** — fast full-text search, no server needed
-- **Anthropic SDK** — optional, only for standalone `synthesize` command
 
 ---
 
