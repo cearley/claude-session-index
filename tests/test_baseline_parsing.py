@@ -18,7 +18,10 @@ def parse(session_id: str) -> dict:
 
 def test_basic_session_counts_exchanges_and_tools():
     data = parse("basic-session")
-    assert data["exchange_count"] == 6
+    # F6: exchange_count means real user turns (1 real prompt; the other two
+    # "user" entries are tool-result-only). message_count keeps the raw count.
+    assert data["exchange_count"] == 1
+    assert data["message_count"] == 6
     assert data["tools"] == {"Read": 1, "Bash": 1}
     assert data["model"] == "claude-sonnet-5-20261001"
     assert data["start_time"] == "2026-01-15T10:00:00.000Z"

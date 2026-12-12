@@ -30,7 +30,7 @@ except ImportError:
 # Bump whenever _parse_session's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 4
+PARSER_VERSION = 5
 
 
 def resolve_project_identity(cwd_path: str | None) -> tuple[str | None, str | None]:
@@ -99,6 +99,7 @@ class SessionIndexer:
                 file_path TEXT NOT NULL,
                 file_size INTEGER,
                 exchange_count INTEGER DEFAULT 0,
+                message_count INTEGER DEFAULT 0,
                 start_time TEXT,
                 end_time TEXT,
                 duration_minutes INTEGER,
@@ -160,6 +161,18 @@ class SessionIndexer:
                 FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS session_models (
+                session_id TEXT NOT NULL,
+                model TEXT NOT NULL,
+                messages INTEGER DEFAULT 0,
+                input_tokens INTEGER DEFAULT 0,
+                output_tokens INTEGER DEFAULT 0,
+                cache_creation_input_tokens INTEGER DEFAULT 0,
+                cache_read_input_tokens INTEGER DEFAULT 0,
+                PRIMARY KEY (session_id, model),
+                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+            );
+
             CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project);
             CREATE INDEX IF NOT EXISTS idx_sessions_client ON sessions(client);
             CREATE INDEX IF NOT EXISTS idx_sessions_start ON sessions(start_time);
@@ -203,6 +216,9 @@ class SessionIndexer:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN git_branch TEXT")
             self.conn.execute("ALTER TABLE sessions ADD COLUMN cc_version TEXT")
             self.conn.execute("ALTER TABLE sessions ADD COLUMN entrypoint TEXT")
+            self.conn.commit()
+        if "message_count" not in existing_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN message_count INTEGER DEFAULT 0")
             self.conn.commit()
 
     def _file_hash(self, path: Path) -> str:
@@ -255,6 +271,36 @@ class SessionIndexer:
                     skills[key] = skills.get(key, 0) + 1
 
     @staticmethod
+    def _extract_model_usage(entry: dict, model_usage: dict, seen_message_ids: set) -> None:
+        """Tally one assistant entry's model + token usage, deduping streamed
+        duplicate chunks by `message.id` (F6, shared with N4 -- verified Dec 2026
+        that a duplicate chunk repeats the *final* usage, not a partial one, so
+        skipping already-seen ids is correct, not just an approximation)."""
+        msg = entry.get("message", {})
+        model = msg.get("model")
+        if not model:
+            return
+        msg_id = msg.get("id")
+        if msg_id:
+            if msg_id in seen_message_ids:
+                return
+            seen_message_ids.add(msg_id)
+        row = model_usage.setdefault(
+            model,
+            {
+                "messages": 0,
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 0,
+            },
+        )
+        row["messages"] += 1
+        usage = msg.get("usage") or {}
+        for field in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"):
+            row[field] += usage.get(field) or 0
+
+    @staticmethod
     def _track_session_context(
         entry: dict, cwd_counts: dict, version_counts: dict, entrypoint_counts: dict
     ) -> str | None:
@@ -291,6 +337,22 @@ class SessionIndexer:
             )
         return cwd, cc_version, entrypoint, project_id, project_display
 
+    @staticmethod
+    def _resolve_model(model_usage: dict) -> tuple[str | None, list[dict]]:
+        """Pick the session-level `model` as the most-used *non-synthetic* model
+        by message count (F6, fixes B7 -- the old code kept whichever model the
+        first assistant entry happened to use, which could be a synthetic/error
+        placeholder like `<synthetic>`). Falls back to the most-used model overall
+        if every model seen was synthetic. Also returns the full per-model
+        breakdown for the `session_models` table (shared with N4)."""
+        models = [{"model": m, **usage} for m, usage in model_usage.items()]
+        if not models:
+            return None, models
+        real = [m for m in models if not m["model"].startswith("<")]
+        candidates = real or models
+        best = max(candidates, key=lambda m: m["messages"])
+        return best["model"], models
+
     def _parse_session(self, session_path: Path, source_env: str = None) -> dict | None:
         """Parse a session JSONL file into indexable data."""
         session_id = session_path.stem
@@ -300,11 +362,13 @@ class SessionIndexer:
         tools = {}
         agents = {}
         skills = {}
-        exchange_count = 0
+        model_usage = {}
+        seen_message_ids = set()
+        real_user_turns = 0
+        message_count = 0
         start_time = None
         end_time = None
         all_timestamps = []
-        model = None
         has_compaction = False
         compaction_count = 0
         title = None
@@ -373,29 +437,29 @@ class SessionIndexer:
                         has_compaction = True
                         compaction_count += 1
 
-                    # Count exchanges
+                    # Count raw entries (B10: the old, overcounting exchange_count)
                     if entry_type in ("user", "assistant"):
-                        exchange_count += 1
-
-                    # Extract model
-                    if entry_type == "assistant" and not model:
-                        model = entry.get("message", {}).get("model", "")
+                        message_count += 1
 
                     if entry_type == "user":
                         classified = text_rules.classify_user_entry(entry)
                         if classified.kind == text_rules.EntryKind.COMPACTION_SUMMARY:
                             summaries.append(classified.text)
                         elif classified.kind == text_rules.EntryKind.SLASH_COMMAND:
+                            real_user_turns += 1
                             key = (classified.slash_name, "slash")
                             skills[key] = skills.get(key, 0) + 1
                             if len(classified.text) > 10:
                                 user_prompts.append(classified.text)
-                        elif classified.kind == text_rules.EntryKind.REAL and len(classified.text) > 10:
-                            user_prompts.append(classified.text)
+                        elif classified.kind == text_rules.EntryKind.REAL:
+                            real_user_turns += 1
+                            if len(classified.text) > 10:
+                                user_prompts.append(classified.text)
 
-                    # Extract tool usage
+                    # Extract tool usage and model/token usage
                     if entry_type == "assistant":
                         self._extract_tool_usage(entry, tools, agents, skills)
+                        self._extract_model_usage(entry, model_usage, seen_message_ids)
 
         except Exception as e:
             print(f"Error parsing {session_id}: {e}", file=sys.stderr)
@@ -444,6 +508,7 @@ class SessionIndexer:
         cwd, cc_version, entrypoint, project_id, project_display = self._resolve_session_context(
             cwd_counts, version_counts, entrypoint_counts, project_dir
         )
+        model, models = self._resolve_model(model_usage)
 
         # Build FTS content from user prompts (truncated to avoid huge entries)
         fts_content = "\n".join(user_prompts[:50])
@@ -473,7 +538,8 @@ class SessionIndexer:
             "file_path": str(session_path),
             "source_env": source_env,
             "file_size": session_path.stat().st_size,
-            "exchange_count": exchange_count,
+            "exchange_count": real_user_turns,
+            "message_count": message_count,
             "start_time": start_time,
             "end_time": end_time,
             "duration_minutes": duration,
@@ -493,6 +559,7 @@ class SessionIndexer:
             "tools": tools,
             "agents": agents,
             "skills": skills,
+            "models": models,
             "fts_content": fts_content,
             "topics": topic_entries,
         }
@@ -612,16 +679,18 @@ class SessionIndexer:
                 INSERT INTO sessions (
                     session_id, project, project_name, title, title_display, tags,
                     client, file_path, source_env, file_size, exchange_count,
+                    message_count,
                     start_time, end_time, duration_minutes, model, has_compaction,
                     compaction_count, active_minutes, active_days,
                     project_id, cwd, git_branch, cc_version, entrypoint,
                     parser_version, indexed_at, last_modified, file_hash
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET
                     title=excluded.title, title_display=excluded.title_display,
                     tags=excluded.tags, client=excluded.client,
                     source_env=excluded.source_env,
                     file_size=excluded.file_size, exchange_count=excluded.exchange_count,
+                    message_count=excluded.message_count,
                     end_time=excluded.end_time, duration_minutes=excluded.duration_minutes,
                     model=excluded.model, has_compaction=excluded.has_compaction,
                     compaction_count=excluded.compaction_count,
@@ -645,6 +714,7 @@ class SessionIndexer:
                     data.get("source_env"),
                     data["file_size"],
                     data["exchange_count"],
+                    data["message_count"],
                     data["start_time"],
                     data["end_time"],
                     data["duration_minutes"],
@@ -689,6 +759,25 @@ class SessionIndexer:
                 self.conn.execute(
                     "INSERT INTO session_skills (session_id, skill_name, source, use_count) VALUES (?, ?, ?, ?)",
                     (data["session_id"], skill_name, source, count),
+                )
+
+            # Upsert models (snapshot, like tools/agents/skills -- F6)
+            self.conn.execute("DELETE FROM session_models WHERE session_id=?", (data["session_id"],))
+            for m in data["models"]:
+                self.conn.execute(
+                    """INSERT INTO session_models (
+                        session_id, model, messages, input_tokens, output_tokens,
+                        cache_creation_input_tokens, cache_read_input_tokens
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        data["session_id"],
+                        m["model"],
+                        m["messages"],
+                        m["input_tokens"],
+                        m["output_tokens"],
+                        m["cache_creation_input_tokens"],
+                        m["cache_read_input_tokens"],
+                    ),
                 )
 
             # Upsert FTS content

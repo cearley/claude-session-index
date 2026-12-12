@@ -34,9 +34,10 @@ def test_noise_session_fts_content_includes_real_messages():
     assert "nightly job failing on Tuesdays" in fts
 
 
-def test_noise_session_exchange_count_still_counts_raw_entries():
-    # F6 (exchange_count accuracy) hasn't landed yet -- this still counts every
-    # raw user+assistant JSONL entry, noise included. Documents today's behavior
-    # so F6 has a clear before/after.
+def test_noise_session_exchange_count_means_real_turns_not_raw_entries():
+    # F6: exchange_count now means real user turns (user text entries after F1
+    # cleaning), not every raw JSONL entry. See tests/test_model_accuracy.py for
+    # the full before/after; message_count keeps the old raw count.
     data = parse("noise-session")
-    assert data["exchange_count"] == 11
+    assert data["exchange_count"] == 3
+    assert data["message_count"] == 11

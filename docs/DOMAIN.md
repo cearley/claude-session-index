@@ -1,11 +1,12 @@
 # Domain baseline: objects and ontology
 
-Status: **in progress — updated through roadmap F5** (parser versioning, the
+Status: **in progress — updated through roadmap F6** (parser versioning, the
 session_id collision warning, the shared `text.py` noise-classification module,
 Agent/Skill/slash-command tracking via the new `session_skills` table, real
-compaction detection, active-time tracking, and Project promoted to a real entity
-with cwd/git_branch/cc_version/entrypoint capture), on top of the v0.5.0 baseline
-(commit `318425c`). Will be updated again as each further Phase 1 item (F6-F8) lands.
+compaction detection, active-time tracking, Project promoted to a real entity
+with cwd/git_branch/cc_version/entrypoint capture, and model/exchange-count
+accuracy via the new `session_models` table), on top of the v0.5.0 baseline
+(commit `318425c`). Will be updated again as each further Phase 1 item (F7-F8) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -48,8 +49,9 @@ The aggregate root. One row per JSONL file.
 | `source_env` | Which configured `projects_dir` this file was found under — see **Environment**. |
 | `start_time`, `end_time`, `duration_minutes` | Wall-clock span of the transcript. |
 | `active_minutes`, `active_days` | F4, fixes B5: `active_minutes` sums gaps between consecutive timestamped entries, excluding any gap over `idle_gap_minutes` (config, default 15) entirely -- not capping it, dropping it. `active_days` counts distinct **local** calendar dates with activity (timestamps are UTC in the JSONL; converted via `datetime.astimezone()`, which uses the indexing machine's local timezone). `duration_minutes` is kept as the wall-clock span but is no longer the "time spent" figure.|
-| `exchange_count` | Count of raw `user`+`assistant` JSONL entries, not real conversational turns (roadmap B10). |
-| `model`, `has_compaction`, `compaction_count` | First assistant model seen; whether compaction was ever detected (F3: either a legacy `type:"summary"` entry, or the current `type:"system", subtype:"compact_boundary"` marker); how many times. |
+| `exchange_count` | F6, fixes B10: count of real user turns -- `user` entries `text.py` classifies as `REAL` or `SLASH_COMMAND` (so tool-result-only entries, harness noise, skill bodies, interrupts and compaction summaries don't count as a "turn"). |
+| `message_count` | F6: the raw count `exchange_count` used to be -- every `user`+`assistant` JSONL entry, noise and tool-result entries included. Kept because it's still useful as "how much happened," distinct from "how many real turns." |
+| `model`, `has_compaction`, `compaction_count` | F6, fixes B7: `model` is now the most-used *non-synthetic* model by message count (falls back to the most-used model overall if every model seen was synthetic -- see **Model usage** below), not whichever model the first assistant entry happened to use. `has_compaction`/`compaction_count` are whether compaction was ever detected (F3: either a legacy `type:"summary"` entry, or the current `type:"system", subtype:"compact_boundary"` marker) and how many times. |
 | `client`, `tags` | Optional labels — see **Client** and **Tag** below. Currently always NULL on live data. |
 | `indexed_at`, `last_modified` | Bookkeeping, not domain facts. |
 
@@ -61,6 +63,7 @@ with no enforced FK beyond `ON DELETE CASCADE`, plus one many-to-one relationshi
 - **1 → many Tool**
 - **1 → many Agent**
 - **1 → many Skill**
+- **1 → many Model usage** (F6, one row per distinct model actually used)
 - **1 → 1 SessionContent** (its FTS projection)
 - **many → 1 Project** (NULL when no entry in the file carried a `cwd`)
 
@@ -113,6 +116,21 @@ includes the leading `/` (e.g. `/ralph-tui-prd`) to keep the two sources visuall
 distinct even though they overlap conceptually (a skill invoked by name vs. invoked as
 a slash command). There is no separate "MCP server" entity for tools, same as before --
 that grouping is still done at query time by string-splitting `tool_name`.
+
+### Model usage — `session_models`, composite PK `(session_id, model)`
+
+New in F6, fixes B7 (also serves the roadmap's N4, token/cost -- this table's shape
+is shared with it). Snapshot lifecycle, same as Tool/Agent/Skill. One row per
+distinct `model` string an assistant entry in the file actually used, with
+`messages` (count) and the four usage fields Claude Code's `message.usage` carries
+(`input_tokens`, `output_tokens`, `cache_creation_input_tokens`,
+`cache_read_input_tokens`), summed. **Deduped by `message.id`:** a streamed
+response arrives as several JSONL entries sharing one `message.id`; each repeats
+the *final* usage total rather than a partial one (verified against real session
+files Dec 2026), so counting every entry would double- or triple-count both
+messages and tokens. `_extract_model_usage` keeps only the first entry seen for
+each `message.id`. `Session.model` (above) is derived from this table: the
+most-used non-synthetic model by message count.
 
 ### Project — `projects`, PK `project_id`
 
@@ -210,8 +228,8 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
    so a parser bug fix alone never changes it — `parser_version` (above) is what makes
    "unchanged file" and "already correctly parsed" two separate, separately-checked
    facts.
-3. **Child-table lifecycle is not uniform.** Tool/Agent/Skill/SessionContent are
-   snapshots (delete+reinsert every index run). Topic is append-only for
+3. **Child-table lifecycle is not uniform.** Tool/Agent/Skill/Model usage/SessionContent
+   are snapshots (delete+reinsert every index run). Topic is append-only for
    hook-sourced rows and add-only-if-absent for compaction-sourced rows. F5's
    `projects` table is a third kind, a shared *dimension*, not a per-session
    child: insert-or-update, never deleted, and pointed at by many sessions rather
@@ -231,10 +249,11 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
 
 ## What this baseline deliberately excludes
 
-Per-event ordering, files touched, skills/slash-commands used, tokens/cost, and
-friction signals are not modeled anywhere in the current schema — they're real gaps,
-already cataloged with proposed new entities (`session_skills`, `session_files`,
-`session_events`, `session_activity`, `session_models`) in the roadmap's Phase 2. This
-document is the "what exists now" half of that pair; treat the roadmap as the "what's
-proposed" half, and keep new entities' lifecycle choice (see invariant 3) explicit when
-any of them land.
+Skills/slash-commands used and per-model usage are now modeled (`session_skills`,
+F2; `session_models`, F6). Per-event ordering, files touched, actual *cost*
+(dollars, not raw token counts), and friction signals are still not modeled
+anywhere in the current schema — real gaps, cataloged with proposed new entities
+(`session_files`, `session_events`, `session_activity`) in the roadmap's Phase 2.
+This document is the "what exists now" half of that pair; treat the roadmap as the
+"what's proposed" half, and keep new entities' lifecycle choice (see invariant 3)
+explicit when any of them land.
