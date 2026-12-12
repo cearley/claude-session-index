@@ -40,3 +40,9 @@ HANDOFF.md
 # OS
 .DS_Store
 Thumbs.db
+
+# Local tooling/session state (not for public repo)
+.claude-profile
+.omc/
+.specstory/
+*.code-workspace
