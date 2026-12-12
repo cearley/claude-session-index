@@ -1,10 +1,10 @@
 # Domain baseline: objects and ontology
 
-Status: **in progress — updated through roadmap F3** (parser versioning, the
+Status: **in progress — updated through roadmap F4** (parser versioning, the
 session_id collision warning, the shared `text.py` noise-classification module,
-Agent/Skill/slash-command tracking via the new `session_skills` table, and real
-compaction detection), on top of the v0.5.0 baseline (commit `318425c`). Will be
-updated again as each further Phase 1 item (F4-F8) lands.
+Agent/Skill/slash-command tracking via the new `session_skills` table, real
+compaction detection, and active-time tracking), on top of the v0.5.0 baseline
+(commit `318425c`). Will be updated again as each further Phase 1 item (F5-F8) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -43,7 +43,8 @@ The aggregate root. One row per JSONL file.
 | `file_path`, `file_size`, `file_hash` | Identity/change-detection for the source file. `file_hash` = `md5(size:mtime)` — shallow by design (fast backfill). |
 | `parser_version` | Stamped with the indexer's `PARSER_VERSION` constant on every (re)parse. `backfill_all`/`index_incremental` re-parse a row when its hash changed **or** `parser_version < PARSER_VERSION` (NULL counts as stale) — this is what lets a parser-logic fix reach existing rows without requiring `file_hash` to change (closes the gap in old roadmap item B9; carries out invariant 2 below). `sessions index --force` bypasses both checks and re-parses everything. |
 | `source_env` | Which configured `projects_dir` this file was found under — see **Environment**. |
-| `start_time`, `end_time`, `duration_minutes` | Wall-clock span of the transcript; `duration_minutes` conflates idle time with active time (roadmap B5). |
+| `start_time`, `end_time`, `duration_minutes` | Wall-clock span of the transcript. |
+| `active_minutes`, `active_days` | F4, fixes B5: `active_minutes` sums gaps between consecutive timestamped entries, excluding any gap over `idle_gap_minutes` (config, default 15) entirely -- not capping it, dropping it. `active_days` counts distinct **local** calendar dates with activity (timestamps are UTC in the JSONL; converted via `datetime.astimezone()`, which uses the indexing machine's local timezone). `duration_minutes` is kept as the wall-clock span but is no longer the "time spent" figure.|
 | `exchange_count` | Count of raw `user`+`assistant` JSONL entries, not real conversational turns (roadmap B10). |
 | `model`, `has_compaction`, `compaction_count` | First assistant model seen; whether compaction was ever detected (F3: either a legacy `type:"summary"` entry, or the current `type:"system", subtype:"compact_boundary"` marker); how many times. |
 | `client`, `tags` | Optional labels — see **Client** and **Tag** below. Currently always NULL on live data. |

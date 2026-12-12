@@ -30,7 +30,7 @@ except ImportError:
 # Bump whenever _parse_session's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 
 
 class SessionIndexer:
@@ -80,6 +80,8 @@ class SessionIndexer:
                 model TEXT,
                 has_compaction INTEGER DEFAULT 0,
                 compaction_count INTEGER DEFAULT 0,
+                active_minutes INTEGER,
+                active_days INTEGER,
                 parser_version INTEGER,
                 indexed_at TEXT NOT NULL,
                 last_modified TEXT,
@@ -154,11 +156,37 @@ class SessionIndexer:
         if "compaction_count" not in existing_cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN compaction_count INTEGER DEFAULT 0")
             self.conn.commit()
+        if "active_minutes" not in existing_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN active_minutes INTEGER")
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN active_days INTEGER")
+            self.conn.commit()
 
     def _file_hash(self, path: Path) -> str:
         """Quick hash based on size + mtime (not content — too slow for backfill)."""
         stat = path.stat()
         return hashlib.md5(f"{stat.st_size}:{stat.st_mtime}".encode()).hexdigest()
+
+    def _compute_activity(self, timestamps: list[str]) -> tuple[int, int]:
+        """Active minutes (gaps over idle_gap_minutes don't count) and distinct
+        local-calendar-day count (F4, fixes B5 -- duration_minutes conflated idle
+        time with active time)."""
+        idle_gap_seconds = config.get_idle_gap_minutes() * 60
+        parsed = []
+        for ts in timestamps:
+            try:
+                parsed.append(datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone())
+            except ValueError:
+                continue
+        if not parsed:
+            return 0, 0
+        parsed.sort()
+        active_seconds = 0.0
+        for prev, curr in zip(parsed, parsed[1:]):
+            gap = (curr - prev).total_seconds()
+            if gap <= idle_gap_seconds:
+                active_seconds += gap
+        active_days = len({p.date() for p in parsed})
+        return int(active_seconds / 60), active_days
 
     def _extract_tool_usage(self, entry: dict, tools: dict, agents: dict, skills: dict) -> None:
         """Count tool_use blocks in one assistant entry; routes Agent/Task to `agents`
@@ -194,6 +222,7 @@ class SessionIndexer:
         exchange_count = 0
         start_time = None
         end_time = None
+        all_timestamps = []
         model = None
         has_compaction = False
         compaction_count = 0
@@ -218,6 +247,7 @@ class SessionIndexer:
                         if start_time is None:
                             start_time = timestamp
                         end_time = timestamp
+                        all_timestamps.append(timestamp)
 
                     # Custom title (latest wins)
                     if entry_type == "custom-title":
@@ -321,6 +351,8 @@ class SessionIndexer:
             except:
                 pass
 
+        active_minutes, active_days = self._compute_activity(all_timestamps)
+
         # Build FTS content from user prompts (truncated to avoid huge entries)
         fts_content = "\n".join(user_prompts[:50])
         if len(fts_content) > 100000:
@@ -353,6 +385,8 @@ class SessionIndexer:
             "start_time": start_time,
             "end_time": end_time,
             "duration_minutes": duration,
+            "active_minutes": active_minutes,
+            "active_days": active_days,
             "model": model,
             "has_compaction": 1 if has_compaction else 0,
             "compaction_count": compaction_count,
@@ -461,8 +495,9 @@ class SessionIndexer:
                     session_id, project, project_name, title, title_display, tags,
                     client, file_path, source_env, file_size, exchange_count,
                     start_time, end_time, duration_minutes, model, has_compaction,
-                    compaction_count, parser_version, indexed_at, last_modified, file_hash
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    compaction_count, active_minutes, active_days,
+                    parser_version, indexed_at, last_modified, file_hash
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET
                     title=excluded.title, title_display=excluded.title_display,
                     tags=excluded.tags, client=excluded.client,
@@ -471,6 +506,7 @@ class SessionIndexer:
                     end_time=excluded.end_time, duration_minutes=excluded.duration_minutes,
                     model=excluded.model, has_compaction=excluded.has_compaction,
                     compaction_count=excluded.compaction_count,
+                    active_minutes=excluded.active_minutes, active_days=excluded.active_days,
                     parser_version=excluded.parser_version,
                     indexed_at=excluded.indexed_at, last_modified=excluded.last_modified,
                     file_hash=excluded.file_hash
@@ -493,6 +529,8 @@ class SessionIndexer:
                     data["model"],
                     data["has_compaction"],
                     data["compaction_count"],
+                    data["active_minutes"],
+                    data["active_days"],
                     data["parser_version"],
                     now,
                     now,

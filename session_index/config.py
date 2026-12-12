@@ -18,6 +18,7 @@ DEFAULTS = {
     "topics_dir": str(Path.home() / ".claude" / "session-topics"),
     "clients": [],
     "project_names": {},
+    "idle_gap_minutes": 15,
 }
 
 CONFIG_FILE = Path.home() / ".session-index" / "config.json"
@@ -129,6 +130,11 @@ def get_topics_dir(override: str = None) -> Path:
 def get_clients() -> list[str]:
     """Get list of known client names (optional — used for auto-detection)."""
     return get_config().get("clients", [])
+
+
+def get_idle_gap_minutes() -> int:
+    """Gaps between timestamped entries longer than this don't count as active time."""
+    return get_config().get("idle_gap_minutes", DEFAULTS["idle_gap_minutes"])
 
 
 def get_project_names() -> dict[str, str]:
