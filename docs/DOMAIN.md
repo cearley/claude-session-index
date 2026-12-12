@@ -1,6 +1,8 @@
 # Domain baseline: objects and ontology
 
-Status: **baseline — describes the system as built**, at v0.5.0 (commit `318425c`).
+Status: **in progress — updated through roadmap F0** (parser versioning + the
+session_id collision warning), on top of the v0.5.0 baseline (commit `318425c`).
+Will be updated again as each further Phase 1 item (F1-F8) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -31,7 +33,8 @@ The aggregate root. One row per JSONL file.
 | `session_id` | Natural key = the JSONL filename stem. **Assumed globally unique across every configured `projects_dir`.** Nothing qualifies it by environment — a same-named file in two environments would collide and overwrite. Not currently a known problem, but it's a load-bearing, unenforced assumption. |
 | `project` / `project_name` | Two names for the same project concept — see **Project** below; not a separate table. |
 | `title` / `title_display` | Auto- or user-derived label. `title_display` is latest-custom-title-wins; falls back to a compaction summary, then a heuristically-picked first user prompt. |
-| `file_path`, `file_size`, `file_hash` | Identity/change-detection for the source file. `file_hash` = `md5(size:mtime)` — shallow by design (fast backfill), but it means a parser-logic change alone never triggers a re-parse of existing rows (see roadmap B9). |
+| `file_path`, `file_size`, `file_hash` | Identity/change-detection for the source file. `file_hash` = `md5(size:mtime)` — shallow by design (fast backfill). |
+| `parser_version` | Stamped with the indexer's `PARSER_VERSION` constant on every (re)parse. `backfill_all`/`index_incremental` re-parse a row when its hash changed **or** `parser_version < PARSER_VERSION` (NULL counts as stale) — this is what lets a parser-logic fix reach existing rows without requiring `file_hash` to change (closes the gap in old roadmap item B9; carries out invariant 2 below). `sessions index --force` bypasses both checks and re-parses everything. |
 | `source_env` | Which configured `projects_dir` this file was found under — see **Environment**. |
 | `start_time`, `end_time`, `duration_minutes` | Wall-clock span of the transcript; `duration_minutes` conflates idle time with active time (roadmap B5). |
 | `exchange_count` | Count of raw `user`+`assistant` JSONL entries, not real conversational turns (roadmap B10). |
@@ -139,12 +142,16 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
    schema has one `sessions` table keyed only by `session_id`; nothing scopes it by
    `source_env`. Safe today because Claude Code session IDs are UUIDs, but it means
    environment is metadata about a session, never part of what makes it the session
-   it is.
-2. **Re-parse is hash-triggered, not version-triggered.** `_file_hash` only looks at
-   size+mtime. A parser bug fix never touches rows whose underlying file hasn't
-   changed — `backfill_all` treats "unchanged file" and "already correctly parsed" as
-   the same thing, which they aren't (roadmap F0 proposes a `parser_version` column to
-   separate them).
+   it is. **Decision (F0):** warn, don't enforce. `_upsert_session` checks, before
+   every write, whether the session_id already belongs to a *different* `source_env`
+   than the one being written; if so it prints a warning to stderr and proceeds with
+   the overwrite. A hard failure risked breaking routine re-indexing over a config
+   change; this is cheap defense-in-depth against a collision that's expected to be
+   astronomically rare given UUID session ids, not a real constraint.
+2. **Re-parse is hash- and version-triggered.** `_file_hash` only looks at size+mtime,
+   so a parser bug fix alone never changes it — `parser_version` (above) is what makes
+   "unchanged file" and "already correctly parsed" two separate, separately-checked
+   facts.
 3. **Child-table lifecycle is not uniform.** Tool/Agent/SessionContent are snapshots
    (delete+reinsert every index run). Topic is append-only for hook-sourced rows and
    add-only-if-absent for compaction-sourced rows. A future child table (per the

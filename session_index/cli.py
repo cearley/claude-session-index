@@ -24,31 +24,44 @@ Usage:
 """
 
 import sys
-import json
+from datetime import datetime
 from pathlib import Path
-from datetime import datetime, timedelta
 
 try:
     from . import config
-    from .search import SessionSearch, format_result
     from .analyzer import (
-        get_context, format_context,
-        analytics, format_analytics,
-        synthesize, format_synthesis,
+        analytics,
+        format_analytics,
+        format_context,
+        format_synthesis,
+        get_context,
+        synthesize,
     )
+    from .search import SessionSearch, format_result
 except ImportError:
     import config
-    from search import SessionSearch, format_result
     from analyzer import (
-        get_context, format_context,
-        analytics, format_analytics,
-        synthesize, format_synthesis,
+        analytics,
+        format_analytics,
+        format_context,
+        format_synthesis,
+        get_context,
+        synthesize,
     )
+    from search import SessionSearch, format_result
 
 
 SUBCOMMANDS = {
-    'context', 'analytics', 'synthesize', 'recent', 'find',
-    'tools', 'topics', 'stats', 'index', 'search',
+    "context",
+    "analytics",
+    "synthesize",
+    "recent",
+    "find",
+    "tools",
+    "topics",
+    "stats",
+    "index",
+    "search",
 }
 
 
@@ -56,101 +69,109 @@ def main():
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog='sessions',
-        description='Search and analyze your Claude Code sessions',
+        prog="sessions",
+        description="Search and analyze your Claude Code sessions",
         usage='sessions "query" | sessions <command> [options]',
     )
-    parser.add_argument('--db-path', type=str, default=None,
-                        help='Path to sessions.db (overrides config)')
-    parser.add_argument('--projects-dir', action='append', dest='projects_dirs',
-                        metavar='PATH',
-                        help='Projects directory to index (repeatable; overrides config)')
+    parser.add_argument("--db-path", type=str, default=None, help="Path to sessions.db (overrides config)")
+    parser.add_argument(
+        "--projects-dir",
+        action="append",
+        dest="projects_dirs",
+        metavar="PATH",
+        help="Projects directory to index (repeatable; overrides config)",
+    )
 
-    subparsers = parser.add_subparsers(dest='command')
+    subparsers = parser.add_subparsers(dest="command")
 
     # search (also the default when no subcommand given)
-    sp = subparsers.add_parser('search', help='Full-text search')
-    sp.add_argument('query', help='Search query')
-    sp.add_argument('-n', '--limit', type=int, default=20)
-    sp.add_argument('--context', action='store_true',
-                    help='Show conversation exchanges inline')
+    sp = subparsers.add_parser("search", help="Full-text search")
+    sp.add_argument("query", help="Search query")
+    sp.add_argument("-n", "--limit", type=int, default=20)
+    sp.add_argument("--context", action="store_true", help="Show conversation exchanges inline")
 
     # context
-    sp = subparsers.add_parser('context', help='Conversation context for a session')
-    sp.add_argument('session_id', help='Session ID (full or prefix)')
-    sp.add_argument('query', nargs='?', default=None, help='Filter to matching exchanges')
-    sp.add_argument('-n', '--limit', type=int, default=10, help='Max exchanges')
+    sp = subparsers.add_parser("context", help="Conversation context for a session")
+    sp.add_argument("session_id", help="Session ID (full or prefix)")
+    sp.add_argument("query", nargs="?", default=None, help="Filter to matching exchanges")
+    sp.add_argument("-n", "--limit", type=int, default=10, help="Max exchanges")
 
     # analytics
-    sp = subparsers.add_parser('analytics', help='Session analytics')
-    sp.add_argument('--client', help='Filter by client')
-    sp.add_argument('--project', help='Filter by project')
-    sp.add_argument('--week', action='store_true', help='This week only')
-    sp.add_argument('--month', action='store_true', help='This month only')
-    sp.add_argument('--env', metavar='ENV',
-                    help='Filter to a specific Claude environment (substring match, or "current")')
+    sp = subparsers.add_parser("analytics", help="Session analytics")
+    sp.add_argument("--client", help="Filter by client")
+    sp.add_argument("--project", help="Filter by project")
+    sp.add_argument("--week", action="store_true", help="This week only")
+    sp.add_argument("--month", action="store_true", help="This month only")
+    sp.add_argument(
+        "--env", metavar="ENV", help='Filter to a specific Claude environment (substring match, or "current")'
+    )
 
     # synthesize
-    sp = subparsers.add_parser('synthesize', help='Cross-session synthesis')
-    sp.add_argument('query', help='Topic to synthesize across sessions')
-    sp.add_argument('--limit', type=int, default=10, help='Max sessions to analyze')
+    sp = subparsers.add_parser("synthesize", help="Cross-session synthesis")
+    sp.add_argument("query", help="Topic to synthesize across sessions")
+    sp.add_argument("--limit", type=int, default=10, help="Max sessions to analyze")
 
     # recent
-    sp = subparsers.add_parser('recent', help='Recent sessions')
-    sp.add_argument('n', nargs='?', type=int, default=10)
-    sp.add_argument('--env', metavar='ENV',
-                    help='Filter to a specific Claude environment (substring match, or "current")')
+    sp = subparsers.add_parser("recent", help="Recent sessions")
+    sp.add_argument("n", nargs="?", type=int, default=10)
+    sp.add_argument(
+        "--env", metavar="ENV", help='Filter to a specific Claude environment (substring match, or "current")'
+    )
 
     # find
-    sp = subparsers.add_parser('find', help='Filter sessions')
-    sp.add_argument('--client', help='Filter by client')
-    sp.add_argument('--tag', help='Filter by tag')
-    sp.add_argument('--tool', help='Filter by tool used')
-    sp.add_argument('--agent', help='Filter by agent used')
-    sp.add_argument('--date', help='Filter by date (YYYY-MM-DD)')
-    sp.add_argument('--week', action='store_true', help='Last 7 days')
-    sp.add_argument('--days', type=int, help='Last N days')
-    sp.add_argument('--project', help='Filter by project')
-    sp.add_argument('--exclude-project', help='Exclude a project from results')
-    sp.add_argument('--compacted', action='store_true', help='Only compacted sessions')
-    sp.add_argument('--env', metavar='ENV',
-                    help='Filter to a specific Claude environment (substring match, or "current")')
-    sp.add_argument('-n', '--limit', type=int, default=20)
+    sp = subparsers.add_parser("find", help="Filter sessions")
+    sp.add_argument("--client", help="Filter by client")
+    sp.add_argument("--tag", help="Filter by tag")
+    sp.add_argument("--tool", help="Filter by tool used")
+    sp.add_argument("--agent", help="Filter by agent used")
+    sp.add_argument("--date", help="Filter by date (YYYY-MM-DD)")
+    sp.add_argument("--week", action="store_true", help="Last 7 days")
+    sp.add_argument("--days", type=int, help="Last N days")
+    sp.add_argument("--project", help="Filter by project")
+    sp.add_argument("--exclude-project", help="Exclude a project from results")
+    sp.add_argument("--compacted", action="store_true", help="Only compacted sessions")
+    sp.add_argument(
+        "--env", metavar="ENV", help='Filter to a specific Claude environment (substring match, or "current")'
+    )
+    sp.add_argument("-n", "--limit", type=int, default=20)
 
     # tools
-    sp = subparsers.add_parser('tools', help='Tool usage')
-    sp.add_argument('tool_name', nargs='?', help='Specific tool')
+    sp = subparsers.add_parser("tools", help="Tool usage")
+    sp.add_argument("tool_name", nargs="?", help="Specific tool")
 
     # topics
-    sp = subparsers.add_parser('topics', help='Topic timeline for a session')
-    sp.add_argument('session_id', help='Session ID (full or prefix)')
+    sp = subparsers.add_parser("topics", help="Topic timeline for a session")
+    sp.add_argument("session_id", help="Session ID (full or prefix)")
 
     # stats
-    subparsers.add_parser('stats', help='Database overview')
+    subparsers.add_parser("stats", help="Database overview")
 
     # index
-    sp = subparsers.add_parser('index', help='Index sessions')
-    sp.add_argument('--backfill', action='store_true', help='Re-index everything')
-    sp.add_argument('--session', metavar='ID', help='Index a single session')
+    sp = subparsers.add_parser("index", help="Index sessions")
+    sp.add_argument("--backfill", action="store_true", help="Re-index everything")
+    sp.add_argument(
+        "--force", action="store_true", help="Re-parse every session regardless of file hash or parser version"
+    )
+    sp.add_argument("--session", metavar="ID", help="Index a single session")
 
     # --- Default to search if first arg isn't a subcommand ---
     # Intercept before argparse: if the first real arg isn't a known
     # subcommand or flag, treat the whole thing as a search query.
     raw_args = sys.argv[1:]
-    if raw_args and raw_args[0] not in SUBCOMMANDS and not raw_args[0].startswith('-'):
+    if raw_args and raw_args[0] not in SUBCOMMANDS and not raw_args[0].startswith("-"):
         # Bare text = search. Rebuild as: search "the query" [flags]
         # Once we hit a flag (starts with -), everything after is flags/values.
         query_parts = []
         flags = []
         in_flags = False
         for arg in raw_args:
-            if arg.startswith('-'):
+            if arg.startswith("-"):
                 in_flags = True
             if in_flags:
                 flags.append(arg)
             else:
                 query_parts.append(arg)
-        sys.argv = [sys.argv[0], 'search', ' '.join(query_parts)] + flags
+        sys.argv = [sys.argv[0], "search", " ".join(query_parts)] + flags
 
     args = parser.parse_args()
 
@@ -162,25 +183,22 @@ def main():
 
     # Resolve paths
     db_path = Path(args.db_path) if args.db_path else config.get_db_path()
-    projects_dirs = config.get_projects_dirs(
-        overrides=getattr(args, 'projects_dirs', None)
-    )
+    projects_dirs = config.get_projects_dirs(overrides=getattr(args, "projects_dirs", None))
     config.ensure_indexed(db_path)
 
     # Resolve --env current → CLAUDE_CONFIG_DIR
     def resolve_env(env_arg: str) -> str:
-        if env_arg == 'current':
-            claude_config = os.environ.get('CLAUDE_CONFIG_DIR')
+        if env_arg == "current":
+            claude_config = os.environ.get("CLAUDE_CONFIG_DIR")
             if not claude_config:
-                print("Error: --env current requires CLAUDE_CONFIG_DIR to be set",
-                      file=sys.stderr)
+                print("Error: --env current requires CLAUDE_CONFIG_DIR to be set", file=sys.stderr)
                 sys.exit(1)
             return str(Path(claude_config).expanduser())
         return env_arg
 
     # --- Dispatch ---
 
-    if args.command == 'search':
+    if args.command == "search":
         searcher = SessionSearch(db_path=db_path)
         searcher.connect()
         try:
@@ -188,22 +206,22 @@ def main():
             if not results:
                 print(f"No results for: {args.query}")
                 return
-            print(f"\n🔍 {len(results)} results for \"{args.query}\"\n")
+            print(f'\n🔍 {len(results)} results for "{args.query}"\n')
             for r in results:
                 print(format_result(r))
                 if args.context:
-                    ctx = get_context(r['session_id'], query=args.query, limit=3, db_path=db_path)
-                    if ctx.get('exchanges'):
-                        for ex in ctx['exchanges']:
-                            ts = ex['timestamp'][:16] if ex['timestamp'] else ''
+                    ctx = get_context(r["session_id"], query=args.query, limit=3, db_path=db_path)
+                    if ctx.get("exchanges"):
+                        for ex in ctx["exchanges"]:
+                            ts = ex["timestamp"][:16] if ex["timestamp"] else ""
                             try:
                                 dt = datetime.fromisoformat(ts)
                                 ts_display = dt.strftime("%b %d, %H:%M")
                             except (ValueError, TypeError):
                                 ts_display = ts
                             print(f"    ┌─ {ts_display} {'─' * max(1, 36 - len(ts_display))}")
-                            user_preview = ex['user'][:250].replace('\n', ' ')
-                            asst_preview = ex['assistant'][:250].replace('\n', ' ')
+                            user_preview = ex["user"][:250].replace("\n", " ")
+                            asst_preview = ex["assistant"][:250].replace("\n", " ")
                             print(f"    │ 🧑 {user_preview}")
                             print(f"    │ 🤖 {asst_preview}")
                             print(f"    └{'─' * 42}")
@@ -211,30 +229,31 @@ def main():
         finally:
             searcher.close()
 
-    elif args.command == 'context':
-        result = get_context(args.session_id, query=args.query,
-                             limit=args.limit, db_path=db_path)
+    elif args.command == "context":
+        result = get_context(args.session_id, query=args.query, limit=args.limit, db_path=db_path)
         print(format_context(result))
 
-    elif args.command == 'analytics':
-        env = resolve_env(args.env) if getattr(args, 'env', None) else None
+    elif args.command == "analytics":
+        env = resolve_env(args.env) if getattr(args, "env", None) else None
         result = analytics(
-            client=args.client, project=args.project,
-            week=args.week, month=args.month,
+            client=args.client,
+            project=args.project,
+            week=args.week,
+            month=args.month,
             env=env,
             db_path=db_path,
         )
         print(format_analytics(result))
 
-    elif args.command == 'synthesize':
+    elif args.command == "synthesize":
         result = synthesize(args.query, limit=args.limit, db_path=db_path)
         print(format_synthesis(result))
 
-    elif args.command == 'recent':
+    elif args.command == "recent":
         searcher = SessionSearch(db_path=db_path)
         searcher.connect()
         try:
-            env = resolve_env(args.env) if getattr(args, 'env', None) else None
+            env = resolve_env(args.env) if getattr(args, "env", None) else None
             results = searcher.recent(args.n, env=env)
             print(f"\n📋 Last {len(results)} sessions\n")
             for r in results:
@@ -243,17 +262,21 @@ def main():
         finally:
             searcher.close()
 
-    elif args.command == 'find':
+    elif args.command == "find":
         searcher = SessionSearch(db_path=db_path)
         searcher.connect()
         try:
-            env = resolve_env(args.env) if getattr(args, 'env', None) else None
+            env = resolve_env(args.env) if getattr(args, "env", None) else None
             results = searcher.find(
-                client=args.client, tag=args.tag, tool=args.tool,
-                agent=args.agent, date=args.date, week=args.week,
-                days=getattr(args, 'days', None),
+                client=args.client,
+                tag=args.tag,
+                tool=args.tool,
+                agent=args.agent,
+                date=args.date,
+                week=args.week,
+                days=getattr(args, "days", None),
                 project=args.project,
-                exclude_project=getattr(args, 'exclude_project', None),
+                exclude_project=getattr(args, "exclude_project", None),
                 has_compaction=True if args.compacted else None,
                 env=env,
                 limit=args.limit,
@@ -268,26 +291,26 @@ def main():
         finally:
             searcher.close()
 
-    elif args.command == 'tools':
+    elif args.command == "tools":
         searcher = SessionSearch(db_path=db_path)
         searcher.connect()
         try:
-            tool_name = getattr(args, 'tool_name', None)
+            tool_name = getattr(args, "tool_name", None)
             results = searcher.tools_usage(tool_name)
             if tool_name:
                 print(f"\n🔧 Sessions using '{tool_name}'\n")
                 for r in results:
-                    sid = r['session_id'][:8]
-                    title = r.get('title_display') or r.get('title') or '(unnamed)'
+                    sid = r["session_id"][:8]
+                    title = r.get("title_display") or r.get("title") or "(unnamed)"
                     print(f"  ◆ {sid} · {r['tool_name']} ×{r['use_count']}  {title}")
             else:
-                print(f"\n🔧 Top tools across all sessions\n")
+                print("\n🔧 Top tools across all sessions\n")
                 for r in results:
                     print(f"  {r['tool_name']:25s}  {r['total']:>6d} uses  ({r['session_count']} sessions)")
         finally:
             searcher.close()
 
-    elif args.command == 'topics':
+    elif args.command == "topics":
         searcher = SessionSearch(db_path=db_path)
         searcher.connect()
         try:
@@ -297,7 +320,7 @@ def main():
                     "SELECT session_id FROM sessions WHERE session_id LIKE ?", (f"{sid}%",)
                 ).fetchone()
                 if row:
-                    sid = row['session_id']
+                    sid = row["session_id"]
                 else:
                     print(f"No session found matching: {sid}")
                     return
@@ -308,61 +331,60 @@ def main():
                 return
 
             session = searcher.conn.execute(
-                "SELECT title_display, start_time, project_name FROM sessions WHERE session_id=?",
-                (sid,)
+                "SELECT title_display, start_time, project_name FROM sessions WHERE session_id=?", (sid,)
             ).fetchone()
 
             if session:
-                title = session['title_display'] or '(unnamed)'
+                title = session["title_display"] or "(unnamed)"
                 print(f"\n╭─── {title} {'─' * max(1, 44 - len(title))}")
                 meta = []
-                if session['start_time']:
-                    meta.append(session['start_time'][:16])
-                if session['project_name']:
-                    meta.append(session['project_name'])
+                if session["start_time"]:
+                    meta.append(session["start_time"][:16])
+                if session["project_name"]:
+                    meta.append(session["project_name"])
                 print(f"│ {' · '.join(meta)}")
                 print(f"╰{'─' * 48}")
 
             print(f"\n💬 Topic timeline ({len(topics)} entries)\n")
             for t in topics:
-                ts = t['captured_at'][:16] if t['captured_at'] else ''
-                ex = f" (exchange {t['exchange_number']})" if t['exchange_number'] else ''
-                src = t['source']
+                ts = t["captured_at"][:16] if t["captured_at"] else ""
+                ex = f" (exchange {t['exchange_number']})" if t["exchange_number"] else ""
+                src = t["source"]
                 print(f"  [{src:20s}] {ts}{ex}")
                 print(f"                       {t['topic']}")
                 print()
         finally:
             searcher.close()
 
-    elif args.command == 'stats':
+    elif args.command == "stats":
         searcher = SessionSearch(db_path=db_path)
         searcher.connect()
         try:
             stats = searcher.stats()
-            print(f"\n📊 Database overview")
+            print("\n📊 Database overview")
             print(f"{'═' * 40}")
             print(f"  Sessions:  {stats.get('total_sessions', 0)}")
             print(f"  Topics:    {stats.get('total_topics', 0)}")
             print(f"  Tools:     {stats.get('total_tools', 0)} distinct")
             print(f"  Agents:    {stats.get('total_agents', 0)} distinct")
-            dr = stats.get('date_range', {})
-            if dr.get('earliest'):
+            dr = stats.get("date_range", {})
+            if dr.get("earliest"):
                 print(f"  Range:     {dr['earliest']} → {dr['latest']}")
-            if stats.get('by_project'):
-                print(f"\n  📁 By project")
+            if stats.get("by_project"):
+                print("\n  📁 By project")
                 print(f"  {'─' * 36}")
-                for name, cnt in list(stats['by_project'].items())[:10]:
+                for name, cnt in list(stats["by_project"].items())[:10]:
                     print(f"  {name:25s}  {cnt:>5d}")
-            if stats.get('top_tools'):
-                print(f"\n  🔧 Top tools")
+            if stats.get("top_tools"):
+                print("\n  🔧 Top tools")
                 print(f"  {'─' * 36}")
-                for name, cnt in list(stats['top_tools'].items())[:10]:
+                for name, cnt in list(stats["top_tools"].items())[:10]:
                     print(f"  {name:25s}  {cnt:>5d}")
             print()
         finally:
             searcher.close()
 
-    elif args.command == 'index':
+    elif args.command == "index":
         try:
             from session_index.indexer import SessionIndexer
         except ImportError:
@@ -375,7 +397,7 @@ def main():
         indexer.connect()
         try:
             if args.backfill:
-                indexer.backfill_all()
+                indexer.backfill_all(force=args.force)
             elif args.session:
                 if indexer.index_session(session_id=args.session):
                     print(f"Indexed: {args.session}")
@@ -383,9 +405,11 @@ def main():
                     print(f"Failed to index: {args.session}", file=sys.stderr)
                     sys.exit(1)
             else:
-                stats = indexer.index_incremental()
-                print(f"Incremental: {stats['indexed']} new/updated, "
-                      f"{stats['unchanged']} unchanged, {stats['errors']} errors")
+                stats = indexer.index_incremental(force=args.force)
+                print(
+                    f"Incremental: {stats['indexed']} new/updated, "
+                    f"{stats['unchanged']} unchanged, {stats['errors']} errors"
+                )
         finally:
             indexer.close()
 
