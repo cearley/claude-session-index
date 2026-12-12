@@ -22,8 +22,10 @@ from pathlib import Path
 
 try:
     from . import config
+    from . import text as text_rules
 except ImportError:
     import config
+    import text as text_rules
 
 # Bump whenever _parse_session's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
@@ -217,18 +219,11 @@ class SessionIndexer:
                     if entry_type == "assistant" and not model:
                         model = entry.get("message", {}).get("model", "")
 
-                    # Extract user messages
+                    # Extract user messages (noise-filtered: F1, fixes B1/B2)
                     if entry_type == "user":
-                        content = entry.get("message", {}).get("content", "")
-                        if isinstance(content, list):
-                            text_parts = [
-                                item.get("text", "")
-                                for item in content
-                                if isinstance(item, dict) and item.get("type") == "text"
-                            ]
-                            content = " ".join(text_parts)
-                        if content and len(content) > 10:
-                            user_prompts.append(content)
+                        cleaned = text_rules.clean_user_text(entry)
+                        if cleaned and len(cleaned) > 10:
+                            user_prompts.append(cleaned)
 
                     # Extract tool usage
                     if entry_type == "assistant":

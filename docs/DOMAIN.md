@@ -1,8 +1,9 @@
 # Domain baseline: objects and ontology
 
-Status: **in progress — updated through roadmap F0** (parser versioning + the
-session_id collision warning), on top of the v0.5.0 baseline (commit `318425c`).
-Will be updated again as each further Phase 1 item (F1-F8) lands.
+Status: **in progress — updated through roadmap F1** (parser versioning, the
+session_id collision warning, and the shared `text.py` noise-classification module),
+on top of the v0.5.0 baseline (commit `318425c`). Will be updated again as each
+further Phase 1 item (F2-F8) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -16,11 +17,16 @@ The real domain object is a **Claude Code session transcript**: one JSONL file a
 *derived projection* of that file, rebuilt from it on (re)index. Two independent code
 paths read the raw JSONL and derive facts from it — `SessionIndexer._parse_session`
 (full parse, batch/hook-triggered) and `topic_capture.py`'s tail-reader (live, hook-only,
-no DB dependency for its primary output, the status-line topic file). This is a real
-seam: both parsers encode their own idea of "what counts as noise" in a user message,
-and they've already drifted (the roadmap's F1 is exactly this: unify into one
-`clean_user_text()`). Treat "what is a user message, for indexing purposes" as one
-concept with two live implementations, not two concepts.
+no DB dependency for its primary output, the status-line topic file). Both now answer
+"what counts as noise in a user message" the same way, via `session_index/text.py`
+(roadmap F1): `classify_user_entry()` labels a raw `type:"user"` entry as real text, a
+slash command, an injected skill body, harness-wrapper noise, a compaction summary, an
+interrupt marker, or a tool-result-only entry; `clean_user_text()` is the convenience
+form used for titles and the search index. `text.py` only strips harness wrappers
+(`<system-reminder>`, `<local-command-*>`, `<task-notification>`, `<command-message>`)
+and classifies entry shape — it has no opinion on whether a message is a *good topic*
+candidate; `topic_capture.py` keeps its own filler-word skip list for that, layered on
+top of `text.py`'s classification.
 
 ## Core entities (persisted, each with a table)
 
