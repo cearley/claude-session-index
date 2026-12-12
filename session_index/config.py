@@ -10,20 +10,20 @@ Priority order:
 import json
 import os
 from pathlib import Path
-from typing import Optional
 
 DEFAULTS = {
     "projects_dir": str(Path.home() / ".claude" / "projects"),
     "db_path": str(Path.home() / ".session-index" / "sessions.db"),
     "topics_dir": str(Path.home() / ".claude" / "session-topics"),
     "clients": [],
+    "default_client": "Personal",
     "project_names": {},
     "idle_gap_minutes": 15,
 }
 
 CONFIG_FILE = Path.home() / ".session-index" / "config.json"
 
-_cached_config: Optional[dict] = None
+_cached_config: dict | None = None
 
 
 def _load_config_file() -> dict:
@@ -86,7 +86,7 @@ def get_projects_dirs(overrides: list[str] = None) -> list[Path]:
         val = file_config["projects_dirs"]
         if isinstance(val, list):
             return [Path(p).expanduser() for p in val if p]
-        elif isinstance(val, str):
+        if isinstance(val, str):
             return [Path(val).expanduser()]
 
     if "projects_dir" in file_config:
@@ -130,6 +130,14 @@ def get_topics_dir(override: str = None) -> Path:
 def get_clients() -> list[str]:
     """Get list of known client names (optional — used for auto-detection)."""
     return get_config().get("clients", [])
+
+
+def get_default_client() -> str:
+    """Fallback `client` label for a session that doesn't match any configured
+    client by keyword (F7, fixes B7) -- e.g. your own tooling/non-billable work,
+    as opposed to NULL, which (with no `clients` configured at all) means
+    client-detection wasn't attempted."""
+    return get_config().get("default_client", DEFAULTS["default_client"])
 
 
 def get_idle_gap_minutes() -> int:
@@ -190,12 +198,10 @@ def ensure_indexed(db_path: Path = None) -> bool:
     else:
         try:
             conn = sqlite3.connect(str(db_path))
-            has_table = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name='sessions'"
-            ).fetchone()
+            has_table = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone()
             if has_table:
                 count = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
-                needs_backfill = (count == 0)
+                needs_backfill = count == 0
             else:
                 needs_backfill = True
             conn.close()

@@ -195,8 +195,11 @@ strings).
   `search.py:_env_label()` from that path, every time — never stored.
 - **Client.** An optional label matched by substring from `config.get_clients()` (a
   flat name list) against a session's early user text or its project name. No
-  client table; `clients` isn't configured today, so this is structurally present but
-  semantically empty on all current data.
+  client table. F7, fixes B7: once `clients` is configured (live config now has
+  `["Willdan"]`), a session that matches none of them gets `config.get_default_client()`
+  ("Personal" by default) instead of staying NULL -- "no match" means "your own
+  tooling/non-billable work," not "unknown." With `clients` left empty (the
+  pre-F7 default), client-detection isn't attempted at all and `client` stays NULL.
 - **Tag.** A string parsed out of the legacy `>>> NAME ...... [tags]` custom-title
   convention. Same situation as Client: a real parsing path exists, but nothing in
   current usage populates it.

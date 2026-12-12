@@ -31,7 +31,7 @@ except ImportError:
 # Bump whenever _parse_session's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 6
+PARSER_VERSION = 7
 
 
 def resolve_project_identity(cwd_path: str | None) -> tuple[str | None, str | None]:
@@ -71,6 +71,7 @@ class SessionIndexer:
             self.projects_dirs = config.get_projects_dirs()
         self.project_name_map = config.get_project_names()
         self.clients = config.get_clients()
+        self.default_client = config.get_default_client()
         self.conn = None
 
     def connect(self):
@@ -503,6 +504,10 @@ class SessionIndexer:
                     if c.lower() in project_name.lower():
                         client = c
                         break
+            # No configured client matched -- this is your own tooling or other
+            # non-billable work, not "unknown" (F7, fixes B7).
+            if not client:
+                client = self.default_client
 
         # Calculate duration
         duration = None
