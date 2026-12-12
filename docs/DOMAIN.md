@@ -1,9 +1,10 @@
 # Domain baseline: objects and ontology
 
-Status: **in progress — updated through roadmap F1** (parser versioning, the
-session_id collision warning, and the shared `text.py` noise-classification module),
-on top of the v0.5.0 baseline (commit `318425c`). Will be updated again as each
-further Phase 1 item (F2-F8) lands.
+Status: **in progress — updated through roadmap F3** (parser versioning, the
+session_id collision warning, the shared `text.py` noise-classification module,
+Agent/Skill/slash-command tracking via the new `session_skills` table, and real
+compaction detection), on top of the v0.5.0 baseline (commit `318425c`). Will be
+updated again as each further Phase 1 item (F4-F8) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -44,7 +45,7 @@ The aggregate root. One row per JSONL file.
 | `source_env` | Which configured `projects_dir` this file was found under — see **Environment**. |
 | `start_time`, `end_time`, `duration_minutes` | Wall-clock span of the transcript; `duration_minutes` conflates idle time with active time (roadmap B5). |
 | `exchange_count` | Count of raw `user`+`assistant` JSONL entries, not real conversational turns (roadmap B10). |
-| `model`, `has_compaction` | First assistant model seen; whether a `type: summary` entry was ever present. |
+| `model`, `has_compaction`, `compaction_count` | First assistant model seen; whether compaction was ever detected (F3: either a legacy `type:"summary"` entry, or the current `type:"system", subtype:"compact_boundary"` marker); how many times. |
 | `client`, `tags` | Optional labels — see **Client** and **Tag** below. Currently always NULL on live data. |
 | `indexed_at`, `last_modified` | Bookkeeping, not domain facts. |
 
@@ -88,11 +89,23 @@ in the roadmap).
 
 ### Agent — `session_agents`, composite PK `(session_id, agent_name)`
 
-Same snapshot-replace semantics as Tool. Meant to record subagent invocations
-(`agent_name` = `input.subagent_type` on a dispatching tool call), but the parser only
-recognizes `tool == 'Task'`; Claude Code has since renamed that tool to `Agent`, so this
-table is currently always empty (roadmap B3). The *concept* — "a named subagent was
-invoked N times in this session" — is sound; the extraction is stale.
+Same snapshot-replace semantics as Tool. Records subagent invocations: `agent_name` =
+`input.subagent_type` on a dispatching `Agent` or `Task` tool_use block (F3 fixes B3 --
+the parser now recognizes both tool names, since Claude Code renamed `Task` to `Agent`
+sometime in 2026; `Task` is kept for old session files that still use it). A tool_use
+with no `subagent_type` in its input defaults to `general-purpose`.
+
+### Skill — `session_skills`, composite PK `(session_id, skill_name, source)`
+
+New in F2. Same snapshot-replace semantics as Tool/Agent -- fully derivable from the
+JSONL on every re-parse, no live-only component, so it follows DOMAIN.md invariant 3's
+"snapshot" lifecycle rather than Topic's append-only one. `source` is `tool` (from a
+`Skill` tool_use block's `input.skill`) or `slash` (from a user entry's `<command-name>`
+wrapper, as classified by `session_index/text.py`). `skill_name` for a slash command
+includes the leading `/` (e.g. `/ralph-tui-prd`) to keep the two sources visually
+distinct even though they overlap conceptually (a skill invoked by name vs. invoked as
+a slash command). There is no separate "MCP server" entity for tools, same as before --
+that grouping is still done at query time by string-splitting `tool_name`.
 
 ### SessionContent — FTS5 virtual table `session_content`
 
@@ -138,7 +151,8 @@ Client (config name list) ──labels, 0..1──> Session.client
 
 Session 1 ──* Topic           (append-only timeline; hook_* rows survive re-index)
 Session 1 ──* Tool            (snapshot, replaced on re-index)
-Session 1 ──* Agent           (snapshot, replaced on re-index; currently always empty)
+Session 1 ──* Agent           (snapshot, replaced on re-index)
+Session 1 ──* Skill           (snapshot, replaced on re-index)
 Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
 ```
 

@@ -105,7 +105,7 @@ class SessionSearch:
         return results
 
     def find(self, client: str = None, tag: str = None, tool: str = None,
-             agent: str = None, date: str = None, week: bool = False,
+             agent: str = None, skill: str = None, date: str = None, week: bool = False,
              days: int = None, project: str = None,
              exclude_project: str = None, has_compaction: bool = None,
              env: str = None, limit: int = 20) -> list[dict]:
@@ -128,6 +128,10 @@ class SessionSearch:
         if agent:
             conditions.append("s.session_id IN (SELECT session_id FROM session_agents WHERE agent_name LIKE ?)")
             params.append(f"%{agent}%")
+
+        if skill:
+            conditions.append("s.session_id IN (SELECT session_id FROM session_skills WHERE skill_name LIKE ?)")
+            params.append(f"%{skill}%")
 
         if project:
             conditions.append("(s.project_name LIKE ? OR s.project LIKE ?)")
@@ -227,6 +231,29 @@ class SessionSearch:
                        COUNT(DISTINCT session_id) as session_count
                 FROM session_tools
                 GROUP BY tool_name
+                ORDER BY total DESC
+                LIMIT ?
+            """, (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def skills_usage(self, skill_name: str = None, limit: int = 20) -> list[dict]:
+        """Find sessions using a specific skill/slash command, or show top skills."""
+        if skill_name:
+            rows = self.conn.execute("""
+                SELECT s.session_id, s.title, s.title_display, s.start_time,
+                       sk.skill_name, sk.source, sk.use_count
+                FROM session_skills sk
+                JOIN sessions s ON s.session_id = sk.session_id
+                WHERE sk.skill_name LIKE ?
+                ORDER BY sk.use_count DESC
+                LIMIT ?
+            """, (f"%{skill_name}%", limit)).fetchall()
+        else:
+            rows = self.conn.execute("""
+                SELECT skill_name, source, SUM(use_count) as total,
+                       COUNT(DISTINCT session_id) as session_count
+                FROM session_skills
+                GROUP BY skill_name, source
                 ORDER BY total DESC
                 LIMIT ?
             """, (limit,)).fetchall()

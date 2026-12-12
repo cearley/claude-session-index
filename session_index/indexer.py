@@ -30,7 +30,7 @@ except ImportError:
 # Bump whenever _parse_session's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 1
+PARSER_VERSION = 2
 
 
 class SessionIndexer:
@@ -79,6 +79,7 @@ class SessionIndexer:
                 duration_minutes INTEGER,
                 model TEXT,
                 has_compaction INTEGER DEFAULT 0,
+                compaction_count INTEGER DEFAULT 0,
                 parser_version INTEGER,
                 indexed_at TEXT NOT NULL,
                 last_modified TEXT,
@@ -108,6 +109,15 @@ class SessionIndexer:
                 agent_name TEXT NOT NULL,
                 invocation_count INTEGER DEFAULT 0,
                 PRIMARY KEY (session_id, agent_name),
+                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS session_skills (
+                session_id TEXT NOT NULL,
+                skill_name TEXT NOT NULL,
+                source TEXT NOT NULL,
+                use_count INTEGER DEFAULT 0,
+                PRIMARY KEY (session_id, skill_name, source),
                 FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
             );
 
@@ -141,11 +151,36 @@ class SessionIndexer:
         if "parser_version" not in existing_cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN parser_version INTEGER")
             self.conn.commit()
+        if "compaction_count" not in existing_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN compaction_count INTEGER DEFAULT 0")
+            self.conn.commit()
 
     def _file_hash(self, path: Path) -> str:
         """Quick hash based on size + mtime (not content — too slow for backfill)."""
         stat = path.stat()
         return hashlib.md5(f"{stat.st_size}:{stat.st_mtime}".encode()).hexdigest()
+
+    def _extract_tool_usage(self, entry: dict, tools: dict, agents: dict, skills: dict) -> None:
+        """Count tool_use blocks in one assistant entry; routes Agent/Task to `agents`
+        and Skill to `skills` (F2, fixes B3/G3)."""
+        msg_content = entry.get("message", {}).get("content", [])
+        if not isinstance(msg_content, list):
+            return
+        for item in msg_content:
+            if not (isinstance(item, dict) and item.get("type") == "tool_use"):
+                continue
+            tool = item.get("name", "")
+            tools[tool] = tools.get(tool, 0) + 1
+            tool_input = item.get("input", {}) or {}
+
+            if tool in ("Agent", "Task"):
+                agent_type = tool_input.get("subagent_type") or "general-purpose"
+                agents[agent_type] = agents.get(agent_type, 0) + 1
+            elif tool == "Skill":
+                skill_name = tool_input.get("skill")
+                if skill_name:
+                    key = (skill_name, "tool")
+                    skills[key] = skills.get(key, 0) + 1
 
     def _parse_session(self, session_path: Path, source_env: str = None) -> dict | None:
         """Parse a session JSONL file into indexable data."""
@@ -155,11 +190,13 @@ class SessionIndexer:
         user_prompts = []
         tools = {}
         agents = {}
+        skills = {}
         exchange_count = 0
         start_time = None
         end_time = None
         model = None
         has_compaction = False
+        compaction_count = 0
         title = None
         title_display = None
         tags_str = None
@@ -195,9 +232,10 @@ class SessionIndexer:
                                 if tag_part:
                                     tags_str = tag_part
 
-                    # Compaction summaries
+                    # Legacy compaction marker (pre-compact_boundary format)
                     if entry_type == "summary":
                         has_compaction = True
+                        compaction_count += 1
                         summary_text = entry.get("summary", "")
                         if summary_text:
                             # Parse JSON summaries to extract clean title/text
@@ -211,6 +249,12 @@ class SessionIndexer:
                             else:
                                 summaries.append(summary_text)
 
+                    # Current compaction marker: type:"system", subtype:"compact_boundary"
+                    # (F3, fixes B4 -- verified against real session files Dec 2026).
+                    if entry_type == "system" and entry.get("subtype") == "compact_boundary":
+                        has_compaction = True
+                        compaction_count += 1
+
                     # Count exchanges
                     if entry_type in ("user", "assistant"):
                         exchange_count += 1
@@ -219,26 +263,21 @@ class SessionIndexer:
                     if entry_type == "assistant" and not model:
                         model = entry.get("message", {}).get("model", "")
 
-                    # Extract user messages (noise-filtered: F1, fixes B1/B2)
                     if entry_type == "user":
-                        cleaned = text_rules.clean_user_text(entry)
-                        if cleaned and len(cleaned) > 10:
-                            user_prompts.append(cleaned)
+                        classified = text_rules.classify_user_entry(entry)
+                        if classified.kind == text_rules.EntryKind.COMPACTION_SUMMARY:
+                            summaries.append(classified.text)
+                        elif classified.kind == text_rules.EntryKind.SLASH_COMMAND:
+                            key = (classified.slash_name, "slash")
+                            skills[key] = skills.get(key, 0) + 1
+                            if len(classified.text) > 10:
+                                user_prompts.append(classified.text)
+                        elif classified.kind == text_rules.EntryKind.REAL and len(classified.text) > 10:
+                            user_prompts.append(classified.text)
 
                     # Extract tool usage
                     if entry_type == "assistant":
-                        msg_content = entry.get("message", {}).get("content", [])
-                        if isinstance(msg_content, list):
-                            for item in msg_content:
-                                if isinstance(item, dict) and item.get("type") == "tool_use":
-                                    tool = item.get("name", "")
-                                    tools[tool] = tools.get(tool, 0) + 1
-
-                                    # Track Task invocations as agents
-                                    if tool == "Task":
-                                        agent_type = item.get("input", {}).get("subagent_type", "")
-                                        if agent_type:
-                                            agents[agent_type] = agents.get(agent_type, 0) + 1
+                        self._extract_tool_usage(entry, tools, agents, skills)
 
         except Exception as e:
             print(f"Error parsing {session_id}: {e}", file=sys.stderr)
@@ -316,10 +355,12 @@ class SessionIndexer:
             "duration_minutes": duration,
             "model": model,
             "has_compaction": 1 if has_compaction else 0,
+            "compaction_count": compaction_count,
             "parser_version": PARSER_VERSION,
             "file_hash": self._file_hash(session_path),
             "tools": tools,
             "agents": agents,
+            "skills": skills,
             "fts_content": fts_content,
             "topics": topic_entries,
         }
@@ -420,8 +461,8 @@ class SessionIndexer:
                     session_id, project, project_name, title, title_display, tags,
                     client, file_path, source_env, file_size, exchange_count,
                     start_time, end_time, duration_minutes, model, has_compaction,
-                    parser_version, indexed_at, last_modified, file_hash
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    compaction_count, parser_version, indexed_at, last_modified, file_hash
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET
                     title=excluded.title, title_display=excluded.title_display,
                     tags=excluded.tags, client=excluded.client,
@@ -429,6 +470,7 @@ class SessionIndexer:
                     file_size=excluded.file_size, exchange_count=excluded.exchange_count,
                     end_time=excluded.end_time, duration_minutes=excluded.duration_minutes,
                     model=excluded.model, has_compaction=excluded.has_compaction,
+                    compaction_count=excluded.compaction_count,
                     parser_version=excluded.parser_version,
                     indexed_at=excluded.indexed_at, last_modified=excluded.last_modified,
                     file_hash=excluded.file_hash
@@ -450,6 +492,7 @@ class SessionIndexer:
                     data["duration_minutes"],
                     data["model"],
                     data["has_compaction"],
+                    data["compaction_count"],
                     data["parser_version"],
                     now,
                     now,
@@ -471,6 +514,14 @@ class SessionIndexer:
                 self.conn.execute(
                     "INSERT INTO session_agents (session_id, agent_name, invocation_count) VALUES (?, ?, ?)",
                     (data["session_id"], agent, count),
+                )
+
+            # Upsert skills (snapshot, like tools/agents -- F2)
+            self.conn.execute("DELETE FROM session_skills WHERE session_id=?", (data["session_id"],))
+            for (skill_name, source), count in data["skills"].items():
+                self.conn.execute(
+                    "INSERT INTO session_skills (session_id, skill_name, source, use_count) VALUES (?, ?, ?, ?)",
+                    (data["session_id"], skill_name, source, count),
                 )
 
             # Upsert FTS content

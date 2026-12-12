@@ -58,6 +58,7 @@ SUBCOMMANDS = {
     "recent",
     "find",
     "tools",
+    "skills",
     "topics",
     "stats",
     "index",
@@ -124,6 +125,7 @@ def main():
     sp.add_argument("--tag", help="Filter by tag")
     sp.add_argument("--tool", help="Filter by tool used")
     sp.add_argument("--agent", help="Filter by agent used")
+    sp.add_argument("--skill", help="Filter by skill/slash-command used")
     sp.add_argument("--date", help="Filter by date (YYYY-MM-DD)")
     sp.add_argument("--week", action="store_true", help="Last 7 days")
     sp.add_argument("--days", type=int, help="Last N days")
@@ -138,6 +140,10 @@ def main():
     # tools
     sp = subparsers.add_parser("tools", help="Tool usage")
     sp.add_argument("tool_name", nargs="?", help="Specific tool")
+
+    # skills
+    sp = subparsers.add_parser("skills", help="Skill/slash-command usage")
+    sp.add_argument("skill_name", nargs="?", help="Specific skill or slash command")
 
     # topics
     sp = subparsers.add_parser("topics", help="Topic timeline for a session")
@@ -272,6 +278,7 @@ def main():
                 tag=args.tag,
                 tool=args.tool,
                 agent=args.agent,
+                skill=args.skill,
                 date=args.date,
                 week=args.week,
                 days=getattr(args, "days", None),
@@ -307,6 +314,26 @@ def main():
                 print("\n🔧 Top tools across all sessions\n")
                 for r in results:
                     print(f"  {r['tool_name']:25s}  {r['total']:>6d} uses  ({r['session_count']} sessions)")
+        finally:
+            searcher.close()
+
+    elif args.command == "skills":
+        searcher = SessionSearch(db_path=db_path)
+        searcher.connect()
+        try:
+            skill_name = getattr(args, "skill_name", None)
+            results = searcher.skills_usage(skill_name)
+            if skill_name:
+                print(f"\n🧩 Sessions using '{skill_name}'\n")
+                for r in results:
+                    sid = r["session_id"][:8]
+                    title = r.get("title_display") or r.get("title") or "(unnamed)"
+                    print(f"  ◆ {sid} · {r['skill_name']} ({r['source']}) ×{r['use_count']}  {title}")
+            else:
+                print("\n🧩 Top skills/slash-commands across all sessions\n")
+                for r in results:
+                    print(f"  {r['skill_name']:30s} ({r['source']:5s})  {r['total']:>5d} uses  "
+                          f"({r['session_count']} sessions)")
         finally:
             searcher.close()
 
