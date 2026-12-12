@@ -221,12 +221,14 @@ Topics are captured every 10 exchanges, before compaction, and at session end.
 Keep the index fresh automatically:
 
 ```bash
-cp launchagent/com.session-indexer.plist ~/Library/LaunchAgents/
-# Edit the plist to point to your Python path
-launchctl load ~/Library/LaunchAgents/com.session-indexer.plist
+./launchagent/install.sh
 ```
 
-Runs `session-index --incremental` every 30 minutes. Only processes new or modified sessions.
+Resolves `which sessions` (the `uv tool`-installed entry point -- not system
+Python, which can't import `session_index`) and installs/loads the LaunchAgent
+pointed at it. Runs `sessions index` every 30 minutes, which only processes
+new or modified sessions. Re-run `./launchagent/install.sh` any time the
+`sessions` install path changes (e.g. after `uv tool install --reinstall .`).
 
 ---
 
