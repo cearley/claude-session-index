@@ -11,7 +11,10 @@ with a `default_client` fallback, and the LaunchAgent pointed at the real
 direct-API `synthesize` CLI command was also removed -- cross-session
 synthesis is now only the in-session, skill-driven subagent path. The schema
 was migrated and force-backfilled against the live `sessions.db` on
-2026-12-12 (see invariant 2). Will be updated again as Phase 2 (N1-N10) lands.
+2026-12-12 (see invariant 2). **Phase 2 in progress:** N1 landed (full-text
+search now covers Claude's replies and compaction summaries, not just the
+user's messages -- see **SessionContent** below). Will be updated again as
+the rest of Phase 2 (N2-N10) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -177,9 +180,25 @@ still overrides the computed `name`, checked first by the raw directory name
 ### SessionContent — FTS5 virtual table `session_content`
 
 Not modeled as a domain entity with its own identity — it's a search-optimized
-projection, one row per `session_id`, of that session's first 50 user-message text
-blocks (capped at 100K chars), rebuilt on every re-index. Queried only through FTS5
-`MATCH`, never read as a record.
+projection, rebuilt on every re-index, queried only through FTS5 `MATCH`, never read
+as a record. Through v0.5.0 it held one row per `session_id`, built only from the
+first 50 user-message text blocks (capped at 100K chars) -- Claude's own replies
+weren't searchable at all (G1). N1 changed the shape to one row per
+`(session_id, role)`, `role` in `{"user", "assistant", "summary"}`:
+- `user`: unchanged -- first 50 cleaned user-message blocks, capped at 100K chars.
+- `assistant`: Claude's reply text blocks only (`tool_use`/`thinking` blocks
+  excluded by `text.extract_text_from_content`'s existing `type == "text"` filter --
+  no new parsing-boundary code needed). Deduped by `message.id` so a streamed
+  duplicate chunk isn't indexed twice. Capped at `assistant_text_cap_chars`
+  (default 200K, configurable) -- but unlike the `user` role, truncation keeps the
+  *end* of the text, not the start: recent exchanges matter more than the opening of
+  a long session.
+- `summary`: full compaction-summary text (the same `summaries` list F3 already
+  collects for the `compaction_summary` topic preview), not capped.
+`SessionSearch.search()` matches across every role by default; `mine=True` /
+`claude=True` narrow to `user` / `assistant` only (`summary` is only reachable from
+the unscoped search). One result per session: the best-ranked matching role wins,
+reported back as `matched_in` so the CLI can tag the snippet with where it matched.
 
 ## Derived concepts (no table — string fields and config, not entities)
 
@@ -266,7 +285,9 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
 ## What this baseline deliberately excludes
 
 Skills/slash-commands used and per-model usage are now modeled (`session_skills`,
-F2; `session_models`, F6). Per-event ordering, files touched, actual *cost*
+F2; `session_models`, F6), and full-text search now covers Claude's own replies
+and compaction summaries, not just the user's messages (`session_content`'s `role`
+column, N1). Per-event ordering, files touched, actual *cost*
 (dollars, not raw token counts), and friction signals are still not modeled
 anywhere in the current schema — real gaps, cataloged with proposed new entities
 (`session_files`, `session_events`, `session_activity`) in the roadmap's Phase 2.

@@ -31,7 +31,7 @@ except ImportError:
 # Bump whenever _parse_session's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 7
+PARSER_VERSION = 8
 
 
 def resolve_project_identity(cwd_path: str | None) -> tuple[str | None, str | None]:
@@ -183,18 +183,7 @@ class SessionIndexer:
             CREATE INDEX IF NOT EXISTS idx_topics_source ON session_topics(source);
         """)
 
-        # FTS5 table — check if exists first
-        row = self.conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='session_content'"
-        ).fetchone()
-        if not row:
-            self.conn.execute("""
-                CREATE VIRTUAL TABLE session_content USING fts5(
-                    session_id,
-                    content,
-                    tokenize='porter unicode61'
-                )
-            """)
+        self._ensure_session_content_table()
 
         self.conn.commit()
 
@@ -226,6 +215,29 @@ class SessionIndexer:
         if "machine" not in existing_cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN machine TEXT")
             self.conn.commit()
+
+    def _ensure_session_content_table(self) -> None:
+        """Create the search FTS5 table, or rebuild it if it's still the pre-N1
+        shape (no `role` column, so only user prompts were ever searchable --
+        fixes G1). FTS5 virtual tables can't ALTER TABLE ADD COLUMN, and this
+        table is a pure snapshot rebuilt by every parse anyway, so the fix is to
+        drop and recreate it; content reappears as sessions get re-parsed
+        (the parser_version bump ensures that happens)."""
+        row = self.conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='session_content'"
+        ).fetchone()
+        if row and "role" not in row[0]:
+            self.conn.execute("DROP TABLE session_content")
+            row = None
+        if not row:
+            self.conn.execute("""
+                CREATE VIRTUAL TABLE session_content USING fts5(
+                    session_id UNINDEXED,
+                    role UNINDEXED,
+                    content,
+                    tokenize='porter unicode61'
+                )
+            """)
 
     def _file_hash(self, path: Path) -> str:
         """Quick hash based on size + mtime (not content — too slow for backfill)."""
@@ -365,6 +377,7 @@ class SessionIndexer:
         project_dir = session_path.parent.name
 
         user_prompts = []
+        assistant_texts = []
         tools = {}
         agents = {}
         skills = {}
@@ -462,10 +475,17 @@ class SessionIndexer:
                             if len(classified.text) > 10:
                                 user_prompts.append(classified.text)
 
-                    # Extract tool usage and model/token usage
+                    # Extract tool usage, model/token usage, and reply text
                     if entry_type == "assistant":
+                        msg = entry.get("message", {})
+                        msg_id = msg.get("id")
+                        is_streamed_duplicate = bool(msg_id) and msg_id in seen_message_ids
                         self._extract_tool_usage(entry, tools, agents, skills)
                         self._extract_model_usage(entry, model_usage, seen_message_ids)
+                        if not is_streamed_duplicate:
+                            reply_text = text_rules.extract_text_from_content(msg.get("content", "")).strip()
+                            if reply_text:
+                                assistant_texts.append(reply_text)
 
         except Exception as e:
             print(f"Error parsing {session_id}: {e}", file=sys.stderr)
@@ -531,6 +551,17 @@ class SessionIndexer:
         if len(fts_content) > 100000:
             fts_content = fts_content[:100000]
 
+        # Claude's reply text, excluding tool_use blocks (N1, fixes G1/serves UC1).
+        # Unlike user prompts above, truncation keeps the *end* -- the most recent
+        # exchanges matter more than the start of a long session.
+        assistant_cap = config.get_assistant_text_cap()
+        fts_assistant_content = "\n".join(assistant_texts)
+        if len(fts_assistant_content) > assistant_cap:
+            fts_assistant_content = fts_assistant_content[-assistant_cap:]
+
+        # Compaction summaries, full text (not the 120-char topic preview below).
+        fts_summary_content = "\n".join(summaries)
+
         # Add summaries as bonus topic data
         topic_entries = []
         for summary in summaries:
@@ -578,6 +609,8 @@ class SessionIndexer:
             "skills": skills,
             "models": models,
             "fts_content": fts_content,
+            "fts_assistant_content": fts_assistant_content,
+            "fts_summary_content": fts_summary_content,
             "topics": topic_entries,
         }
 
@@ -799,13 +832,7 @@ class SessionIndexer:
                     ),
                 )
 
-            # Upsert FTS content
-            self.conn.execute("DELETE FROM session_content WHERE session_id=?", (data["session_id"],))
-            if data["fts_content"]:
-                self.conn.execute(
-                    "INSERT INTO session_content (session_id, content) VALUES (?, ?)",
-                    (data["session_id"], data["fts_content"]),
-                )
+            self._upsert_session_content(data)
 
             # Add topics from compaction summaries (don't delete existing hook-captured topics)
             for topic in data["topics"]:
@@ -833,6 +860,21 @@ class SessionIndexer:
             print(f"Error upserting {data['session_id']}: {e}", file=sys.stderr)
             self.conn.rollback()
             return False
+
+    def _upsert_session_content(self, data: dict) -> None:
+        """Upsert the FTS search rows -- one per role present (N1, fixes G1).
+        Snapshot lifecycle, same as tools/agents/skills/models."""
+        self.conn.execute("DELETE FROM session_content WHERE session_id=?", (data["session_id"],))
+        for role, content in (
+            ("user", data["fts_content"]),
+            ("assistant", data["fts_assistant_content"]),
+            ("summary", data["fts_summary_content"]),
+        ):
+            if content:
+                self.conn.execute(
+                    "INSERT INTO session_content (session_id, role, content) VALUES (?, ?, ?)",
+                    (data["session_id"], role, content),
+                )
 
     def _needs_reparse(self, existing, current_hash: str, force: bool) -> bool:
         """True if a session row must be (re)parsed: forced, missing, hash-changed,

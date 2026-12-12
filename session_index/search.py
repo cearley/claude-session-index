@@ -82,27 +82,63 @@ class SessionSearch:
         if self.conn:
             self.conn.close()
 
-    def search(self, query: str, limit: int = 20) -> list[dict]:
-        """Full-text search across all session content."""
-        rows = self.conn.execute(
-            """
-            SELECT s.session_id, s.project_name, s.title, s.title_display,
-                   s.client, s.tags, s.exchange_count, s.start_time,
-                   s.duration_minutes, s.has_compaction, s.source_env,
-                   snippet(session_content, 1, '>>>', '<<<', '...', 40) as snippet
+    def search(self, query: str, limit: int = 20, mine: bool = False, claude: bool = False) -> list[dict]:
+        """Full-text search across session content.
+
+        By default searches every role (user/assistant/summary -- N1, fixes G1).
+        `mine` restricts to the user's own text, `claude` to Claude's replies; both
+        can't narrow at once, so if both are set the restriction is dropped (same
+        as neither). One result per session: the best-ranked matching role wins,
+        and `matched_in` says which role that was.
+        """
+        role_filter = None
+        if mine and not claude:
+            role_filter = "user"
+        elif claude and not mine:
+            role_filter = "assistant"
+
+        sql = """
+            SELECT session_id, role,
+                   snippet(session_content, 2, '>>>', '<<<', '...', 40) as snippet
             FROM session_content
-            JOIN sessions s ON s.session_id = session_content.session_id
             WHERE session_content MATCH ?
-            ORDER BY rank
-            LIMIT ?
-        """,
-            (_escape_fts_query(query), limit),
-        ).fetchall()
+        """
+        params = [_escape_fts_query(query)]
+        if role_filter:
+            sql += " AND role = ?"
+            params.append(role_filter)
+        sql += " ORDER BY rank LIMIT ?"
+        # Overfetch: several roles of the same session can match: only the first
+        # (best-ranked) is kept, so the candidate pool must be wider than `limit`.
+        params.append(limit * 4)
+
+        matches = []
+        seen = set()
+        for row in self.conn.execute(sql, params).fetchall():
+            if row["session_id"] in seen:
+                continue
+            seen.add(row["session_id"])
+            matches.append(row)
+            if len(matches) >= limit:
+                break
 
         results = []
-        for row in rows:
-            r = dict(row)
-            r["topics"] = self._get_topics(row["session_id"])
+        for match in matches:
+            srow = self.conn.execute(
+                """
+                SELECT session_id, project_name, title, title_display,
+                       client, tags, exchange_count, start_time,
+                       duration_minutes, has_compaction, source_env
+                FROM sessions WHERE session_id = ?
+                """,
+                (match["session_id"],),
+            ).fetchone()
+            if not srow:
+                continue
+            r = dict(srow)
+            r["snippet"] = match["snippet"]
+            r["matched_in"] = match["role"]
+            r["topics"] = self._get_topics(r["session_id"])
             results.append(r)
         return results
 
@@ -329,6 +365,17 @@ def _env_label(source_env: str) -> str:
     return f"env:{name}"
 
 
+def _format_snippet_line(r: dict) -> str | None:
+    """The quoted snippet line, tagged with which role matched when it isn't the
+    user's own text (N1, fixes G1)."""
+    if not r.get("snippet"):
+        return None
+    snippet = r["snippet"].replace(">>>", "").replace("<<<", "").replace("\n", " ")[:120]
+    matched_in = r.get("matched_in")
+    tag = f" ({matched_in})" if matched_in and matched_in != "user" else ""
+    return f'    "{snippet}"{tag}'
+
+
 def format_result(r: dict, show_topics: bool = True) -> str:
     """Format a single search result for CLI output."""
     lines = []
@@ -360,9 +407,9 @@ def format_result(r: dict, show_topics: bool = True) -> str:
         lines.append(f"    {' · '.join(meta)}")
 
     # Snippet (from FTS search)
-    if r.get("snippet"):
-        snippet = r["snippet"].replace(">>>", "").replace("<<<", "").replace("\n", " ")[:120]
-        lines.append(f'    "{snippet}"')
+    snippet_line = _format_snippet_line(r)
+    if snippet_line:
+        lines.append(snippet_line)
 
     # Topics
     if show_topics and r.get("topics"):

@@ -5,8 +5,10 @@ Unified CLI for claude-session-index.
 Plain text defaults to search — no subcommands needed for the common case.
 
 Usage:
-    sessions "webhook debugging"                # search (default)
+    sessions "webhook debugging"                # search (default; searches your text, Claude's replies, and summaries)
     sessions "webhook" --context                # search with conversation excerpts
+    sessions "webhook" --claude                 # only search Claude's replies
+    sessions "webhook" --mine                   # only search your own messages
     sessions context a5b111c6 "failure"         # conversation around matches
     sessions context a5b111c6                   # all exchanges
     sessions analytics --week                   # this week's stats
@@ -110,6 +112,8 @@ def main():
     sp.add_argument("query", help="Search query")
     sp.add_argument("-n", "--limit", type=int, default=20)
     sp.add_argument("--context", action="store_true", help="Show conversation exchanges inline")
+    sp.add_argument("--mine", action="store_true", help="Search only your own messages")
+    sp.add_argument("--claude", action="store_true", help="Search only Claude's replies")
 
     # context
     sp = subparsers.add_parser("context", help="Conversation context for a session")
@@ -225,7 +229,7 @@ def main():
         searcher = SessionSearch(db_path=db_path)
         searcher.connect()
         try:
-            results = searcher.search(args.query, args.limit)
+            results = searcher.search(args.query, args.limit, mine=args.mine, claude=args.claude)
             if not results:
                 print(f"No results for: {args.query}")
                 return

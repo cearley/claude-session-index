@@ -19,6 +19,7 @@ DEFAULTS = {
     "default_client": "Personal",
     "project_names": {},
     "idle_gap_minutes": 15,
+    "assistant_text_cap_chars": 200000,
 }
 
 CONFIG_FILE = Path.home() / ".session-index" / "config.json"
@@ -138,6 +139,14 @@ def get_default_client() -> str:
     as opposed to NULL, which (with no `clients` configured at all) means
     client-detection wasn't attempted."""
     return get_config().get("default_client", DEFAULTS["default_client"])
+
+
+def get_assistant_text_cap() -> int:
+    """Max chars of Claude's reply text to keep per session in the search index
+    (N1, fixes G1). When a session's assistant text exceeds this, the *most recent*
+    text is kept -- recent context tends to matter more than the opening of a long
+    session."""
+    return get_config().get("assistant_text_cap_chars", DEFAULTS["assistant_text_cap_chars"])
 
 
 def get_idle_gap_minutes() -> int:
