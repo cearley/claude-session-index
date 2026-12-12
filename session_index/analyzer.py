@@ -24,8 +24,10 @@ from pathlib import Path
 
 try:
     from . import config
+    from . import text as text_rules
 except ImportError:
     import config
+    import text as text_rules
 
 # ---------------------------------------------------------------------------
 # A. Context retrieval — JSONL parsing
@@ -205,6 +207,42 @@ def extract_exchanges(
             ex["assistant"] = ex["assistant"][:max_chars] + "..."
 
     return exchanges[:limit]
+
+
+def last_messages(session_path: str | Path, n_user: int = 3) -> dict:
+    """The most recent cleaned user prompts and Claude's last substantial reply
+    from a session's raw JSONL (N3, serves UC5's "where did we leave off").
+
+    Reads the transcript directly rather than session_content (N1), which
+    holds one concatenated blob per role and so can't recover individual
+    messages or their order. Uses text.py's F1 cleaning rules, so "cleaned
+    user prompt" means the same thing here as it does to the indexer.
+    """
+    path = Path(session_path)
+    if not path.exists():
+        return {"user_prompts": [], "last_assistant": None}
+
+    user_prompts = []
+    last_assistant = None
+    with open(path, encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+
+            entry_type = entry.get("type")
+            if entry_type == "user":
+                cleaned = text_rules.clean_user_text(entry)
+                if cleaned:
+                    user_prompts.append(cleaned)
+            elif entry_type == "assistant":
+                msg = entry.get("message", {}) or {}
+                reply = text_rules.extract_text_from_content(msg.get("content", "")).strip()
+                if reply:
+                    last_assistant = reply
+
+    return {"user_prompts": user_prompts[-n_user:], "last_assistant": last_assistant}
 
 
 def get_context(session_id: str, query: str = None, limit: int = 10, db_path: Path = None) -> dict:

@@ -14,8 +14,15 @@ was migrated and force-backfilled against the live `sessions.db` on
 2026-12-12 (see invariant 2). **Phase 2 in progress:** N1 landed (full-text
 search now covers Claude's replies and compaction summaries, not just the
 user's messages -- see **SessionContent** below); N2 landed (files touched,
-via the new `session_files` table -- see **Files touched** below). Will be
-updated again as the rest of Phase 2 (N3-N10) lands.
+via the new `session_files` table -- see **Files touched** below); N3 landed
+(`sessions resume [--project .|<name>] [--branch <b>]`, serving UC5 --
+"where did we leave off"). N3 adds no table: it composes existing data
+(`find(branch=...)`, the latest `compaction_summary` topic, files touched)
+with one new raw-JSONL read (`analyzer.last_messages()`, reusing the F1
+`text.py` cleaning rules) for the handful of most recent prompts and
+Claude's last reply, which `session_content`'s one-row-per-role shape can't
+recover on its own. Will be updated again as the rest of Phase 2 (N4-N10)
+lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader

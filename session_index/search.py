@@ -158,6 +158,7 @@ class SessionSearch:
         exclude_project: str = None,
         has_compaction: bool = None,
         env: str = None,
+        branch: str = None,
         limit: int = 20,
     ) -> list[dict]:
         """Filter sessions by various criteria."""
@@ -224,6 +225,10 @@ class SessionSearch:
             conditions.append("s.source_env LIKE ?")
             params.append(f"%{env}%")
 
+        if branch:
+            conditions.append("s.git_branch LIKE ?")
+            params.append(f"%{branch}%")
+
         where = " AND ".join(conditions) if conditions else "1=1"
         params.append(limit)
 
@@ -231,7 +236,9 @@ class SessionSearch:
             f"""
             SELECT s.session_id, s.project_name, s.title, s.title_display,
                    s.client, s.tags, s.exchange_count, s.start_time,
-                   s.duration_minutes, s.has_compaction, s.source_env
+                   s.duration_minutes, s.has_compaction, s.source_env,
+                   s.cwd, s.git_branch, s.cc_version, s.entrypoint,
+                   s.file_path, s.active_minutes, s.project_id
             FROM sessions s
             WHERE {where}
             ORDER BY s.start_time DESC
@@ -368,6 +375,20 @@ class SessionSearch:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def latest_compaction_summary(self, session_id: str) -> str | None:
+        """The most recent compaction-summary topic for a session, if any
+        (N3, serves UC5's "where did we leave off")."""
+        row = self.conn.execute(
+            """
+            SELECT topic FROM session_topics
+            WHERE session_id = ? AND source = 'compaction_summary'
+            ORDER BY captured_at DESC
+            LIMIT 1
+            """,
+            (session_id,),
+        ).fetchone()
+        return row["topic"] if row else None
+
     def _get_topics(self, session_id: str) -> list[dict]:
         """Get topics for a session (compact)."""
         rows = self.conn.execute(
@@ -462,6 +483,24 @@ def format_result(r: dict, show_topics: bool = True) -> str:
     lines.append(f"    → claude --resume {r['session_id']}")
 
     return "\n".join(lines)
+
+
+def _resume_command(r: dict) -> str:
+    """The exact command to resume a session (N3, serves UC5): `cd <cwd> &&
+    [CLAUDE_CONFIG_DIR=<env dir>] claude --resume <id>`. CLAUDE_CONFIG_DIR is
+    left out for the default ~/.claude environment -- recognized by name, not
+    by comparing against this machine's actual home directory, since the
+    session being resumed may not be this machine's."""
+    cwd = r.get("cwd") or "?"
+    prefix = ""
+    source_env = r.get("source_env")
+    if source_env:
+        env_dir = source_env.rstrip("/")
+        if env_dir.endswith("/projects"):
+            env_dir = env_dir[: -len("/projects")]
+        if not env_dir.endswith("/.claude"):
+            prefix = f"CLAUDE_CONFIG_DIR={env_dir} "
+    return f"cd {cwd} && {prefix}claude --resume {r['session_id']}"
 
 
 def main():

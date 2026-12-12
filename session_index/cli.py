@@ -15,6 +15,8 @@ Usage:
     sessions analytics --client "Acme"          # per-client stats
     sessions recent                             # last 10 sessions
     sessions recent 20                          # last 20 sessions
+    sessions resume --project .                 # where did we leave off (current folder)
+    sessions resume --project . --branch oauth  # ...on a specific branch
     sessions find --tool Task --week            # filter sessions
     sessions find --file setup-memory-workflow  # sessions that touched a path
     sessions files setup-memory-workflow        # sessions that touched a path, with op counts
@@ -42,8 +44,9 @@ try:
         format_analytics,
         format_context,
         get_context,
+        last_messages,
     )
-    from .search import SessionSearch, format_result
+    from .search import SessionSearch, _env_label, _resume_command, format_result
 except ImportError:
     import config
     from analyzer import (
@@ -51,8 +54,9 @@ except ImportError:
         format_analytics,
         format_context,
         get_context,
+        last_messages,
     )
-    from search import SessionSearch, format_result
+    from search import SessionSearch, _env_label, _resume_command, format_result
 
 
 SUBCOMMANDS = {
@@ -67,7 +71,59 @@ SUBCOMMANDS = {
     "stats",
     "index",
     "search",
+    "resume",
 }
+
+
+def _format_resume_meta(r: dict) -> str:
+    meta = []
+    if r.get("start_time"):
+        meta.append(r["start_time"][:16])
+    if r.get("source_env"):
+        meta.append(_env_label(r["source_env"]))
+    if r.get("active_minutes") is not None:
+        meta.append(f"{r['active_minutes']}min active")
+    return " · ".join(meta)
+
+
+def _format_resume_messages(file_path: str | None) -> list[str]:
+    ctx = last_messages(file_path) if file_path else {"user_prompts": [], "last_assistant": None}
+    lines = []
+    if ctx["user_prompts"]:
+        lines.append("│")
+        lines.extend(f"│  🧑 {p[:200].replace(chr(10), ' ')}" for p in ctx["user_prompts"])
+    if ctx["last_assistant"]:
+        lines.append("│")
+        lines.append(f"│  🤖 {ctx['last_assistant'][:400].replace(chr(10), ' ')}")
+    return lines
+
+
+def _format_resume_files(files: list[dict]) -> list[str]:
+    if not files:
+        return []
+    lines = ["│", "│  Files touched:"]
+    lines.extend(f"│    {fr['op']:12s}  {fr['path']}" for fr in files[:8])
+    return lines
+
+
+def _format_resume_entry(r: dict, searcher: SessionSearch) -> str:
+    """One session's "where did we leave off" card for `sessions resume` (N3,
+    serves UC5). Kept out of main()'s dispatch so the already-oversized
+    dispatch function doesn't absorb this block's branches too."""
+    title = r.get("title_display") or r.get("title") or "(unnamed)"
+    lines = [f"\n╭─── {title} {'─' * max(1, 44 - len(title))}", f"│ {_format_resume_meta(r)}"]
+    lines.extend(_format_resume_messages(r.get("file_path")))
+    lines.extend(_format_resume_files(searcher.files_usage(session_id=r["session_id"])))
+
+    summary = searcher.latest_compaction_summary(r["session_id"])
+    if summary:
+        lines.append("│")
+        lines.append(f"│  Last compaction summary: {summary.replace(chr(10), ' ')}")
+
+    lines.append("│")
+    lines.append(f"│  → {_resume_command(r)}")
+    lines.append(f"╰{'─' * 48}")
+    return "\n".join(lines)
 
 
 def _resolve_dot_project(args) -> None:
@@ -174,6 +230,12 @@ def main():
     sp.add_argument("path", nargs="?", help="File path substring")
     sp.add_argument("--session", metavar="ID", help="List files touched in one session")
     sp.add_argument("-n", "--limit", type=int, default=20)
+
+    # resume
+    sp = subparsers.add_parser("resume", help="Where did we leave off, per project/branch")
+    sp.add_argument("--project", help='Filter by project, or "." for the current folder')
+    sp.add_argument("--branch", help="Filter by git branch")
+    sp.add_argument("-n", "--limit", type=int, default=3)
 
     # topics
     sp = subparsers.add_parser("topics", help="Topic timeline for a session")
@@ -326,6 +388,24 @@ def main():
             for r in results:
                 print(format_result(r))
                 print()
+        finally:
+            searcher.close()
+
+    elif args.command == "resume":
+        searcher = SessionSearch(db_path=db_path)
+        searcher.connect()
+        try:
+            results = searcher.find(
+                project=args.project,
+                project_id=getattr(args, "project_id", None),
+                branch=args.branch,
+                limit=args.limit,
+            )
+            if not results:
+                print("No matching sessions.")
+            else:
+                for r in results:
+                    print(_format_resume_entry(r, searcher))
         finally:
             searcher.close()
 
