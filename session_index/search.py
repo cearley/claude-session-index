@@ -149,6 +149,7 @@ class SessionSearch:
         tool: str = None,
         agent: str = None,
         skill: str = None,
+        file: str = None,
         date: str = None,
         week: bool = False,
         days: int = None,
@@ -182,6 +183,12 @@ class SessionSearch:
         if skill:
             conditions.append("s.session_id IN (SELECT session_id FROM session_skills WHERE skill_name LIKE ?)")
             params.append(f"%{skill}%")
+
+        if file:
+            conditions.append(
+                "s.session_id IN (SELECT session_id FROM session_files WHERE path LIKE ? OR rel_path LIKE ?)"
+            )
+            params.extend([f"%{file}%", f"%{file}%"])
 
         if project:
             conditions.append("(s.project_name LIKE ? OR s.project LIKE ?)")
@@ -329,6 +336,36 @@ class SessionSearch:
             """,
                 (limit,),
             ).fetchall()
+        return [dict(r) for r in rows]
+
+    def files_usage(self, path_substring: str = None, session_id: str = None, limit: int = 20) -> list[dict]:
+        """Sessions that touched a given file, newest first, or everything
+        touched in one session (N2, fixes G2, serves UC2)."""
+        if session_id:
+            rows = self.conn.execute(
+                """
+                SELECT session_id, path, rel_path, op, count, first_ts, last_ts
+                FROM session_files
+                WHERE session_id = ?
+                ORDER BY last_ts DESC
+                """,
+                (session_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+        like = f"%{path_substring}%" if path_substring else "%"
+        rows = self.conn.execute(
+            """
+            SELECT s.session_id, s.title, s.title_display, s.start_time,
+                   sf.path, sf.rel_path, sf.op, sf.count, sf.last_ts
+            FROM session_files sf
+            JOIN sessions s ON s.session_id = sf.session_id
+            WHERE sf.path LIKE ? OR sf.rel_path LIKE ?
+            ORDER BY s.start_time DESC
+            LIMIT ?
+        """,
+            (like, like, limit),
+        ).fetchall()
         return [dict(r) for r in rows]
 
     def _get_topics(self, session_id: str) -> list[dict]:

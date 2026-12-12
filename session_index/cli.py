@@ -16,6 +16,9 @@ Usage:
     sessions recent                             # last 10 sessions
     sessions recent 20                          # last 20 sessions
     sessions find --tool Task --week            # filter sessions
+    sessions find --file setup-memory-workflow  # sessions that touched a path
+    sessions files setup-memory-workflow        # sessions that touched a path, with op counts
+    sessions files --session a5b111c6           # files touched in one session
     sessions tools                              # top tools across sessions
     sessions tools "Bash"                       # sessions using specific tool
     sessions topics <session_id>                # topic timeline
@@ -59,6 +62,7 @@ SUBCOMMANDS = {
     "find",
     "tools",
     "skills",
+    "files",
     "topics",
     "stats",
     "index",
@@ -145,6 +149,7 @@ def main():
     sp.add_argument("--tool", help="Filter by tool used")
     sp.add_argument("--agent", help="Filter by agent used")
     sp.add_argument("--skill", help="Filter by skill/slash-command used")
+    sp.add_argument("--file", help="Filter by file path touched (substring)")
     sp.add_argument("--date", help="Filter by date (YYYY-MM-DD)")
     sp.add_argument("--week", action="store_true", help="Last 7 days")
     sp.add_argument("--days", type=int, help="Last N days")
@@ -163,6 +168,12 @@ def main():
     # skills
     sp = subparsers.add_parser("skills", help="Skill/slash-command usage")
     sp.add_argument("skill_name", nargs="?", help="Specific skill or slash command")
+
+    # files
+    sp = subparsers.add_parser("files", help="Files touched")
+    sp.add_argument("path", nargs="?", help="File path substring")
+    sp.add_argument("--session", metavar="ID", help="List files touched in one session")
+    sp.add_argument("-n", "--limit", type=int, default=20)
 
     # topics
     sp = subparsers.add_parser("topics", help="Topic timeline for a session")
@@ -297,6 +308,7 @@ def main():
                 tool=args.tool,
                 agent=args.agent,
                 skill=args.skill,
+                file=args.file,
                 date=args.date,
                 week=args.week,
                 days=getattr(args, "days", None),
@@ -355,6 +367,29 @@ def main():
                         f"  {r['skill_name']:30s} ({r['source']:5s})  {r['total']:>5d} uses  "
                         f"({r['session_count']} sessions)"
                     )
+        finally:
+            searcher.close()
+
+    elif args.command == "files":
+        searcher = SessionSearch(db_path=db_path)
+        searcher.connect()
+        try:
+            session_arg = getattr(args, "session", None)
+            results = searcher.files_usage(path_substring=args.path, session_id=session_arg, limit=args.limit)
+            if not results:
+                print("No matching files.")
+            elif session_arg:
+                print(f"\n📄 Files touched in {session_arg[:8]}\n")
+                for r in results:
+                    print(f"  {r['op']:12s}  ×{r['count']:<3d}  {r['path']}")
+            else:
+                print(f"\n📄 {len(results)} matches for '{args.path}'\n")
+                for r in results:
+                    sid = r["session_id"][:8]
+                    title = r.get("title_display") or r.get("title") or "(unnamed)"
+                    date = r["start_time"][:10] if r.get("start_time") else ""
+                    print(f"  ◆ {sid} · {date} · {r['op']} ×{r['count']}  {r['path']}")
+                    print(f"    {title}")
         finally:
             searcher.close()
 

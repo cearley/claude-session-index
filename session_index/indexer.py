@@ -31,7 +31,7 @@ except ImportError:
 # Bump whenever _parse_session's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 8
+PARSER_VERSION = 9
 
 
 def resolve_project_identity(cwd_path: str | None) -> tuple[str | None, str | None]:
@@ -176,11 +176,25 @@ class SessionIndexer:
                 FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS session_files (
+                session_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                rel_path TEXT,
+                op TEXT NOT NULL,
+                count INTEGER DEFAULT 0,
+                first_ts TEXT,
+                last_ts TEXT,
+                PRIMARY KEY (session_id, path, op),
+                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+            );
+
             CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project);
             CREATE INDEX IF NOT EXISTS idx_sessions_client ON sessions(client);
             CREATE INDEX IF NOT EXISTS idx_sessions_start ON sessions(start_time);
             CREATE INDEX IF NOT EXISTS idx_topics_session ON session_topics(session_id);
             CREATE INDEX IF NOT EXISTS idx_topics_source ON session_topics(source);
+            CREATE INDEX IF NOT EXISTS idx_files_path ON session_files(path);
+            CREATE INDEX IF NOT EXISTS idx_files_rel_path ON session_files(rel_path);
         """)
 
         self._ensure_session_content_table()
@@ -289,6 +303,51 @@ class SessionIndexer:
                     skills[key] = skills.get(key, 0) + 1
 
     @staticmethod
+    def _extract_file_usage(entry: dict, files: dict, timestamp: str | None) -> None:
+        """Tally Read/Edit/Write/MultiEdit/NotebookEdit tool_use paths touched in
+        one assistant entry (N2, fixes G2). Grep/Glob path arguments are
+        deliberately excluded -- a search root isn't a file "touched"."""
+        msg_content = entry.get("message", {}).get("content", [])
+        if not isinstance(msg_content, list):
+            return
+        path_keys = {
+            "Read": "file_path",
+            "Edit": "file_path",
+            "Write": "file_path",
+            "MultiEdit": "file_path",
+            "NotebookEdit": "notebook_path",
+        }
+        for item in msg_content:
+            if not (isinstance(item, dict) and item.get("type") == "tool_use"):
+                continue
+            tool = item.get("name", "")
+            path_key = path_keys.get(tool)
+            if not path_key:
+                continue
+            path = (item.get("input", {}) or {}).get(path_key)
+            if not path:
+                continue
+            row = files.setdefault((path, tool), {"count": 0, "first_ts": timestamp, "last_ts": timestamp})
+            row["count"] += 1
+            row["last_ts"] = timestamp
+
+    @staticmethod
+    def _build_file_rows(files: dict, cwd: str | None) -> list[dict]:
+        """Resolve each tallied (path, op) into a session_files row, computing
+        rel_path relative to the session's resolved cwd when possible (N2, fixes
+        G2)."""
+        rows = []
+        for (path, op), usage in files.items():
+            rel_path = None
+            if cwd:
+                try:
+                    rel_path = str(Path(path).relative_to(cwd))
+                except ValueError:
+                    rel_path = None
+            rows.append({"path": path, "rel_path": rel_path, "op": op, **usage})
+        return rows
+
+    @staticmethod
     def _extract_model_usage(entry: dict, model_usage: dict, seen_message_ids: set) -> None:
         """Tally one assistant entry's model + token usage, deduping streamed
         duplicate chunks by `message.id` (F6, shared with N4 -- verified Dec 2026
@@ -378,6 +437,7 @@ class SessionIndexer:
 
         user_prompts = []
         assistant_texts = []
+        files = {}
         tools = {}
         agents = {}
         skills = {}
@@ -482,6 +542,7 @@ class SessionIndexer:
                         is_streamed_duplicate = bool(msg_id) and msg_id in seen_message_ids
                         self._extract_tool_usage(entry, tools, agents, skills)
                         self._extract_model_usage(entry, model_usage, seen_message_ids)
+                        self._extract_file_usage(entry, files, timestamp)
                         if not is_streamed_duplicate:
                             reply_text = text_rules.extract_text_from_content(msg.get("content", "")).strip()
                             if reply_text:
@@ -545,6 +606,7 @@ class SessionIndexer:
             cwd_counts, version_counts, entrypoint_counts, project_dir
         )
         model, models = self._resolve_model(model_usage)
+        file_rows = self._build_file_rows(files, cwd)
 
         # Build FTS content from user prompts (truncated to avoid huge entries)
         fts_content = "\n".join(user_prompts[:50])
@@ -611,6 +673,7 @@ class SessionIndexer:
             "fts_content": fts_content,
             "fts_assistant_content": fts_assistant_content,
             "fts_summary_content": fts_summary_content,
+            "files": file_rows,
             "topics": topic_entries,
         }
 
@@ -833,6 +896,7 @@ class SessionIndexer:
                 )
 
             self._upsert_session_content(data)
+            self._upsert_session_files(data)
 
             # Add topics from compaction summaries (don't delete existing hook-captured topics)
             for topic in data["topics"]:
@@ -875,6 +939,18 @@ class SessionIndexer:
                     "INSERT INTO session_content (session_id, role, content) VALUES (?, ?, ?)",
                     (data["session_id"], role, content),
                 )
+
+    def _upsert_session_files(self, data: dict) -> None:
+        """Upsert the files-touched rows (N2, fixes G2). Snapshot lifecycle,
+        same as tools/agents/skills/models/content."""
+        self.conn.execute("DELETE FROM session_files WHERE session_id=?", (data["session_id"],))
+        for f in data["files"]:
+            self.conn.execute(
+                """INSERT INTO session_files (
+                    session_id, path, rel_path, op, count, first_ts, last_ts
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (data["session_id"], f["path"], f["rel_path"], f["op"], f["count"], f["first_ts"], f["last_ts"]),
+            )
 
     def _needs_reparse(self, existing, current_hash: str, force: bool) -> bool:
         """True if a session row must be (re)parsed: forced, missing, hash-changed,

@@ -13,8 +13,9 @@ synthesis is now only the in-session, skill-driven subagent path. The schema
 was migrated and force-backfilled against the live `sessions.db` on
 2026-12-12 (see invariant 2). **Phase 2 in progress:** N1 landed (full-text
 search now covers Claude's replies and compaction summaries, not just the
-user's messages -- see **SessionContent** below). Will be updated again as
-the rest of Phase 2 (N2-N10) lands.
+user's messages -- see **SessionContent** below); N2 landed (files touched,
+via the new `session_files` table -- see **Files touched** below). Will be
+updated again as the rest of Phase 2 (N3-N10) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -73,6 +74,7 @@ with no enforced FK beyond `ON DELETE CASCADE`, plus one many-to-one relationshi
 - **1 → many Agent**
 - **1 → many Skill**
 - **1 → many Model usage** (F6, one row per distinct model actually used)
+- **1 → many Files touched** (N2, one row per distinct path+op)
 - **1 → 1 SessionContent** (its FTS projection)
 - **many → 1 Project** (NULL when no entry in the file carried a `cwd`)
 
@@ -140,6 +142,25 @@ files Dec 2026), so counting every entry would double- or triple-count both
 messages and tokens. `_extract_model_usage` keeps only the first entry seen for
 each `message.id`. `Session.model` (above) is derived from this table: the
 most-used non-synthetic model by message count.
+
+### Files touched — `session_files`, composite PK `(session_id, path, op)`
+
+New in N2, fixes G2 (serves UC2 -- "when did we last touch X"). Snapshot
+lifecycle, same as Tool/Agent/Skill/Model usage. One row per distinct
+`(path, op)` pair an assistant entry's `tool_use` blocks reported, where `op`
+is the tool name (`Read`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`) and
+`path` is whatever that tool's input gave (`file_path`, or `notebook_path` for
+NotebookEdit) -- usually absolute, since that's what these tools are given in
+practice. `rel_path` is the same path made relative to the session's resolved
+`cwd` (above) when it falls under it, else `NULL`; both are stored and
+searched (`LIKE`) so a query matches whichever form the user has in mind.
+`count`/`first_ts`/`last_ts` tally repeat touches. Grep/Glob path arguments
+are deliberately *not* recorded here -- a search root isn't a file "touched",
+and treating it as one would make "files touched" mean something closer to
+"directories searched," which isn't what UC2 asks. `sessions files <substr>`
+and `sessions find --file <substr>` both query this table (substring match on
+`path` or `rel_path`); `sessions files --session <id>` lists one session's
+full file history.
 
 ### Project — `projects`, PK `project_id`
 
@@ -237,6 +258,7 @@ Session 1 ──* Topic           (append-only timeline; hook_* rows survive re-
 Session 1 ──* Tool            (snapshot, replaced on re-index)
 Session 1 ──* Agent           (snapshot, replaced on re-index)
 Session 1 ──* Skill           (snapshot, replaced on re-index)
+Session 1 ──* Files touched   (snapshot, replaced on re-index)
 Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
 ```
 
@@ -263,8 +285,8 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
    anything indexed before F0). This isn't a bug; it follows directly from "the raw
    file is the source of truth, the DB is a projection" -- a projection of a file that
    no longer exists can't be refreshed.
-3. **Child-table lifecycle is not uniform.** Tool/Agent/Skill/Model usage/SessionContent
-   are snapshots (delete+reinsert every index run). Topic is append-only for
+3. **Child-table lifecycle is not uniform.** Tool/Agent/Skill/Model usage/Files
+   touched/SessionContent are snapshots (delete+reinsert every index run). Topic is append-only for
    hook-sourced rows and add-only-if-absent for compaction-sourced rows. F5's
    `projects` table is a third kind, a shared *dimension*, not a per-session
    child: insert-or-update, never deleted, and pointed at by many sessions rather
@@ -284,13 +306,13 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
 
 ## What this baseline deliberately excludes
 
-Skills/slash-commands used and per-model usage are now modeled (`session_skills`,
-F2; `session_models`, F6), and full-text search now covers Claude's own replies
-and compaction summaries, not just the user's messages (`session_content`'s `role`
-column, N1). Per-event ordering, files touched, actual *cost*
-(dollars, not raw token counts), and friction signals are still not modeled
-anywhere in the current schema — real gaps, cataloged with proposed new entities
-(`session_files`, `session_events`, `session_activity`) in the roadmap's Phase 2.
+Skills/slash-commands used, per-model usage, and files touched are now modeled
+(`session_skills`, F2; `session_models`, F6; `session_files`, N2), and full-text
+search now covers Claude's own replies and compaction summaries, not just the
+user's messages (`session_content`'s `role` column, N1). Per-event ordering,
+actual *cost* (dollars, not raw token counts), and friction signals are still not
+modeled anywhere in the current schema — real gaps, cataloged with proposed new
+entities (`session_events`, `session_activity`) in the roadmap's Phase 2.
 This document is the "what exists now" half of that pair; treat the roadmap as the
 "what's proposed" half, and keep new entities' lifecycle choice (see invariant 3)
 explicit when any of them land.
