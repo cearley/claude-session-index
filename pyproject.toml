@@ -105,3 +105,11 @@ max-module-lines = 500
 [tool.complexipy]
 paths = ["session_index"]
 max-complexity-allowed = 15
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

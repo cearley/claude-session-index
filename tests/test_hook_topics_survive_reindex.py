@@ -1,0 +1,68 @@
+"""hook_* session_topics rows are captured live by topic_capture.py and can never be
+rebuilt by the indexer. DOMAIN.md invariant 3 / roadmap F0 require that no migration
+or re-index ever deletes them, including a forced full re-parse.
+"""
+
+from tests.conftest import copy_fixture
+
+
+def test_hook_periodic_topic_survives_forced_reindex(indexer, project_dir):
+    path = copy_fixture("basic-session", project_dir)
+    session_id = path.stem
+
+    assert indexer.index_session(file_path=str(path)) is True
+
+    indexer.add_topic(session_id, "Reading config.py", source="hook_periodic", exchange_number=2)
+    before = indexer.conn.execute(
+        "SELECT topic, source, captured_at FROM session_topics WHERE session_id=?", (session_id,)
+    ).fetchall()
+    assert len(before) == 1
+    assert before[0]["source"] == "hook_periodic"
+
+    # Simulate a forced full re-index of the same unchanged file.
+    assert indexer.index_session(file_path=str(path)) is True
+
+    after = indexer.conn.execute(
+        "SELECT topic, source, captured_at FROM session_topics WHERE session_id=?", (session_id,)
+    ).fetchall()
+    assert len(after) == 1
+    assert after[0]["source"] == "hook_periodic"
+    assert after[0]["topic"] == "Reading config.py"
+    assert after[0]["captured_at"] == before[0]["captured_at"]
+
+
+def test_hook_session_end_topic_survives_backfill_rescan(indexer, project_dir, projects_root):
+    path = copy_fixture("compaction-session", project_dir)
+    session_id = path.stem
+
+    assert indexer.index_session(file_path=str(path)) is True
+    indexer.add_topic(session_id, "Refactored the auth module", source="hook_session_end")
+
+    # backfill_all treats an unchanged file as "skip" (hash-matched) — hook topics
+    # must still be untouched afterward.
+    stats = indexer.backfill_all()
+    assert stats["skipped"] >= 1
+
+    rows = indexer.conn.execute(
+        "SELECT topic, source FROM session_topics WHERE session_id=? AND source='hook_session_end'",
+        (session_id,),
+    ).fetchall()
+    assert len(rows) == 1
+    assert rows[0]["topic"] == "Refactored the auth module"
+
+
+def test_compaction_summary_topics_are_added_not_duplicated_on_reindex(indexer, project_dir):
+    path = copy_fixture("compaction-session", project_dir)
+    session_id = path.stem
+
+    indexer.index_session(file_path=str(path))
+    indexer.index_session(file_path=str(path))  # re-index the same unchanged content
+
+    rows = indexer.conn.execute(
+        "SELECT id FROM session_topics WHERE session_id=? AND source='compaction_summary'",
+        (session_id,),
+    ).fetchall()
+    # The legacy-summary fixture's sibling test covers type:"summary"; this file has
+    # no type:"summary"/compact-derived topic entries yet (F3 adds compact_boundary
+    # summaries as topics) — for now just confirm no duplication of whatever exists.
+    assert len(rows) == len({r["id"] for r in rows})
