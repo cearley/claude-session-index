@@ -16,11 +16,10 @@ Usage:
 import json
 import os
 import re
-import sys
 import sqlite3
-from pathlib import Path
+import sys
 from datetime import datetime, timedelta
-from typing import Optional
+from pathlib import Path
 
 try:
     from . import config
@@ -31,6 +30,7 @@ except ImportError:
 # A. Context retrieval — JSONL parsing
 # ---------------------------------------------------------------------------
 
+
 def _summarize_tool_call(item: dict) -> str:
     """Collapse a tool_use block into a one-liner."""
     name = item.get("name", "unknown")
@@ -38,29 +38,28 @@ def _summarize_tool_call(item: dict) -> str:
 
     if name == "Read":
         return f"[Read: {inp.get('file_path', '?')}]"
-    elif name == "Edit":
+    if name == "Edit":
         fp = inp.get("file_path", "?")
         old = (inp.get("old_string") or "")[:40]
         return f"[Edit: {fp} ({old}...)]"
-    elif name == "Write":
+    if name == "Write":
         return f"[Write: {inp.get('file_path', '?')}]"
-    elif name == "Bash":
+    if name == "Bash":
         cmd = (inp.get("command") or "")[:60]
         return f"[Bash: {cmd}]"
-    elif name == "Task":
+    if name == "Task":
         desc = inp.get("description", "")
         atype = inp.get("subagent_type", "")
         return f'[Task: "{desc}" → {atype}]'
-    elif name == "Grep":
+    if name == "Grep":
         return f"[Grep: {inp.get('pattern', '?')}]"
-    elif name == "Glob":
+    if name == "Glob":
         return f"[Glob: {inp.get('pattern', '?')}]"
-    elif name == "WebFetch":
+    if name == "WebFetch":
         return f"[WebFetch: {inp.get('url', '?')[:60]}]"
-    elif name == "WebSearch":
+    if name == "WebSearch":
         return f"[WebSearch: {inp.get('query', '?')}]"
-    else:
-        return f"[{name}]"
+    return f"[{name}]"
 
 
 def _extract_assistant_text(content) -> str:
@@ -69,7 +68,7 @@ def _extract_assistant_text(content) -> str:
         return content
 
     parts = []
-    for block in (content or []):
+    for block in content or []:
         if not isinstance(block, dict):
             continue
         if block.get("type") == "text":
@@ -97,8 +96,9 @@ def _extract_user_text(content) -> str:
     return str(content)
 
 
-def extract_exchanges(session_path: str | Path, query: str = None,
-                      limit: int = 10, max_chars: int = 1000) -> list[dict]:
+def extract_exchanges(
+    session_path: str | Path, query: str = None, limit: int = 10, max_chars: int = 1000
+) -> list[dict]:
     """Extract user+assistant exchange pairs from JSONL.
 
     If query provided, only return exchanges where user message matches.
@@ -111,7 +111,7 @@ def extract_exchanges(session_path: str | Path, query: str = None,
     # First pass: collect ordered entries
     entries = []
     try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        with open(path, encoding="utf-8", errors="ignore") as f:
             for line in f:
                 try:
                     entry = json.loads(line)
@@ -131,11 +131,13 @@ def extract_exchanges(session_path: str | Path, query: str = None,
                 else:
                     text = _extract_assistant_text(content)
 
-                entries.append({
-                    "type": etype,
-                    "text": text,
-                    "timestamp": ts,
-                })
+                entries.append(
+                    {
+                        "type": etype,
+                        "text": text,
+                        "timestamp": ts,
+                    }
+                )
     except Exception as e:
         print(f"Error reading {path}: {e}", file=sys.stderr)
         return []
@@ -157,11 +159,13 @@ def extract_exchanges(session_path: str | Path, query: str = None,
                 j += 1
             assistant_text = "\n".join(assistant_parts)
 
-            exchanges.append({
-                "user": user_text,
-                "assistant": assistant_text,
-                "timestamp": user_ts,
-            })
+            exchanges.append(
+                {
+                    "user": user_text,
+                    "assistant": assistant_text,
+                    "timestamp": user_ts,
+                }
+            )
             i = j
         else:
             i += 1
@@ -172,28 +176,22 @@ def extract_exchanges(session_path: str | Path, query: str = None,
         matched = None
         try:
             pattern = re.compile(query, re.IGNORECASE)
-            matched = [
-                ex for ex in exchanges
-                if pattern.search(ex["user"]) or pattern.search(ex["assistant"])
-            ]
+            matched = [ex for ex in exchanges if pattern.search(ex["user"]) or pattern.search(ex["assistant"])]
         except re.error:
             pass
 
         if not matched:
             q = query.lower()
-            matched = [
-                ex for ex in exchanges
-                if q in ex["user"].lower() or q in ex["assistant"].lower()
-            ]
+            matched = [ex for ex in exchanges if q in ex["user"].lower() or q in ex["assistant"].lower()]
 
         # If exact match fails, try matching ANY word from the query
         if not matched:
             words = [w.lower() for w in query.split() if len(w) > 2]
             if words:
                 matched = [
-                    ex for ex in exchanges
-                    if any(w in ex["user"].lower() or w in ex["assistant"].lower()
-                           for w in words)
+                    ex
+                    for ex in exchanges
+                    if any(w in ex["user"].lower() or w in ex["assistant"].lower() for w in words)
                 ]
 
         exchanges = matched or []
@@ -208,8 +206,7 @@ def extract_exchanges(session_path: str | Path, query: str = None,
     return exchanges[:limit]
 
 
-def get_context(session_id: str, query: str = None, limit: int = 10,
-                db_path: Path = None) -> dict:
+def get_context(session_id: str, query: str = None, limit: int = 10, db_path: Path = None) -> dict:
     """Get conversation context for a session.
 
     Returns dict with session info + matching exchanges.
@@ -226,14 +223,14 @@ def get_context(session_id: str, query: str = None, limit: int = 10,
             "SELECT session_id, file_path, title_display, project_name, client, "
             "start_time, exchange_count, duration_minutes "
             "FROM sessions WHERE session_id LIKE ?",
-            (f"{session_id}%",)
+            (f"{session_id}%",),
         ).fetchone()
     else:
         row = conn.execute(
             "SELECT session_id, file_path, title_display, project_name, client, "
             "start_time, exchange_count, duration_minutes "
             "FROM sessions WHERE session_id = ?",
-            (session_id,)
+            (session_id,),
         ).fetchone()
 
     conn.close()
@@ -242,9 +239,7 @@ def get_context(session_id: str, query: str = None, limit: int = 10,
         return {"error": f"Session not found: {session_id}"}
 
     session_info = dict(row)
-    exchanges = extract_exchanges(
-        session_info["file_path"], query=query, limit=limit
-    )
+    exchanges = extract_exchanges(session_info["file_path"], query=query, limit=limit)
 
     return {
         "session": session_info,
@@ -266,20 +261,20 @@ def format_context(result: dict) -> str:
     # Session header card
     lines.append(f"\n╭─── {title} {'─' * max(1, 44 - len(title))}")
     meta = []
-    if s.get('start_time'):
-        meta.append(s['start_time'][:10])
-    if s.get('project_name'):
-        meta.append(s['project_name'])
-    if s.get('exchange_count'):
+    if s.get("start_time"):
+        meta.append(s["start_time"][:10])
+    if s.get("project_name"):
+        meta.append(s["project_name"])
+    if s.get("exchange_count"):
         meta.append(f"{s['exchange_count']} exchanges")
-    if s.get('duration_minutes'):
+    if s.get("duration_minutes"):
         meta.append(f"{s['duration_minutes']}min")
     lines.append(f"│ {' · '.join(meta)}")
     lines.append(f"│ → claude --resume {s['session_id']}")
     lines.append(f"╰{'─' * 48}")
 
     if result["query"]:
-        lines.append(f"\nMatching exchanges for \"{result['query']}\":\n")
+        lines.append(f'\nMatching exchanges for "{result["query"]}":\n')
     else:
         lines.append(f"\nAll exchanges ({result['total_matches']} shown):\n")
 
@@ -291,27 +286,27 @@ def format_context(result: dict) -> str:
         except (ValueError, TypeError):
             ts_display = ts
         lines.append(f"  ┌─ {ts_display} {'─' * max(1, 40 - len(ts_display))}")
-        lines.append(f"  │")
+        lines.append("  │")
 
         # User message — first line gets emoji, rest indented
-        user_lines = ex['user'].split('\n')
+        user_lines = ex["user"].split("\n")
         for j, ul in enumerate(user_lines):
             if j == 0:
                 lines.append(f"  │  🧑 {ul}")
             else:
                 lines.append(f"  │     {ul}")
 
-        lines.append(f"  │")
+        lines.append("  │")
 
         # Assistant message
-        asst_lines = ex['assistant'].split('\n')
+        asst_lines = ex["assistant"].split("\n")
         for j, al in enumerate(asst_lines):
             if j == 0:
                 lines.append(f"  │  🤖 {al}")
             else:
                 lines.append(f"  │     {al}")
 
-        lines.append(f"  │")
+        lines.append("  │")
         lines.append(f"  └{'─' * 44}")
         lines.append("")
 
@@ -322,10 +317,16 @@ def format_context(result: dict) -> str:
 # B. Analytics — pure SQL
 # ---------------------------------------------------------------------------
 
-def analytics(client: str = None, project: str = None,
-              week: bool = False, month: bool = False,
-              env: str = None,
-              db_path: Path = None) -> dict:
+
+def analytics(
+    client: str = None,
+    project: str = None,
+    project_id: str = None,
+    week: bool = False,
+    month: bool = False,
+    env: str = None,
+    db_path: Path = None,
+) -> dict:
     """Run analytics queries against sessions.db. Returns structured dict."""
     if db_path is None:
         db_path = config.get_db_path()
@@ -362,6 +363,9 @@ def analytics(client: str = None, project: str = None,
     if project:
         project_clause = "AND (s.project_name LIKE ? OR s.project LIKE ?)"
         project_params = [f"%{project}%", f"%{project}%"]
+    elif project_id:
+        project_clause = "AND s.project_id = ?"
+        project_params = [project_id]
 
     # Env filter
     env_clause = ""
@@ -374,14 +378,17 @@ def analytics(client: str = None, project: str = None,
     base_params = period_params + client_params + project_params + env_params
 
     # 1. Time per client
-    rows = conn.execute(f"""
+    rows = conn.execute(
+        f"""
         SELECT s.client, COUNT(*) as sessions,
                SUM(s.duration_minutes) as total_minutes,
                ROUND(AVG(s.exchange_count), 1) as avg_exchanges
         FROM sessions s
         {base_where} AND s.client IS NOT NULL
         GROUP BY s.client ORDER BY total_minutes DESC
-    """, base_params).fetchall()
+    """,
+        base_params,
+    ).fetchall()
     results["time_per_client"] = [dict(r) for r in rows]
 
     # 2. Session frequency (last 14 days, ignoring period filter)
@@ -395,7 +402,8 @@ def analytics(client: str = None, project: str = None,
     results["daily_trend"] = [dict(r) for r in rows]
 
     # 3. Overall stats for period
-    row = conn.execute(f"""
+    row = conn.execute(
+        f"""
         SELECT COUNT(*) as total_sessions,
                SUM(duration_minutes) as total_minutes,
                ROUND(AVG(duration_minutes), 1) as avg_duration,
@@ -403,24 +411,30 @@ def analytics(client: str = None, project: str = None,
                SUM(CASE WHEN has_compaction = 1 THEN 1 ELSE 0 END) as compacted_sessions
         FROM sessions s
         {base_where}
-    """, base_params).fetchone()
+    """,
+        base_params,
+    ).fetchone()
     results["overview"] = dict(row)
 
     # 4. Top tools (period-aware)
-    rows = conn.execute(f"""
+    rows = conn.execute(
+        f"""
         SELECT st.tool_name, SUM(st.use_count) as total,
                COUNT(DISTINCT st.session_id) as session_count
         FROM session_tools st
         JOIN sessions s ON s.session_id = st.session_id
         {base_where}
         GROUP BY st.tool_name ORDER BY total DESC LIMIT 15
-    """, base_params).fetchall()
+    """,
+        base_params,
+    ).fetchall()
     results["top_tools"] = [dict(r) for r in rows]
 
     # 5. Tool trends: this week vs last week
     this_week_start = (datetime.now() - timedelta(days=7)).isoformat()
     last_week_start = (datetime.now() - timedelta(days=14)).isoformat()
-    rows = conn.execute("""
+    rows = conn.execute(
+        """
         SELECT tool_name,
                SUM(CASE WHEN s.start_time >= ? THEN use_count ELSE 0 END) as this_week,
                SUM(CASE WHEN s.start_time >= ? AND s.start_time < ? THEN use_count ELSE 0 END) as last_week
@@ -431,11 +445,14 @@ def analytics(client: str = None, project: str = None,
         HAVING this_week > 0 OR last_week > 0
         ORDER BY this_week DESC
         LIMIT 15
-    """, (this_week_start, last_week_start, this_week_start, last_week_start)).fetchall()
+    """,
+        (this_week_start, last_week_start, this_week_start, last_week_start),
+    ).fetchall()
     results["tool_trends"] = [dict(r) for r in rows]
 
     # 6. Most-discussed topics
-    rows = conn.execute(f"""
+    rows = conn.execute(
+        f"""
         SELECT st.topic, COUNT(*) as mentions, st.source
         FROM session_topics st
         JOIN sessions s ON s.session_id = st.session_id
@@ -443,17 +460,22 @@ def analytics(client: str = None, project: str = None,
         GROUP BY st.topic
         ORDER BY mentions DESC
         LIMIT 20
-    """, base_params).fetchall()
+    """,
+        base_params,
+    ).fetchall()
     results["top_topics"] = [dict(r) for r in rows]
 
     # 7. Sessions per project
-    rows = conn.execute(f"""
+    rows = conn.execute(
+        f"""
         SELECT s.project_name, COUNT(*) as sessions,
                SUM(s.duration_minutes) as total_minutes
         FROM sessions s
         {base_where}
         GROUP BY s.project_name ORDER BY sessions DESC
-    """, base_params).fetchall()
+    """,
+        base_params,
+    ).fetchall()
     results["by_project"] = [dict(r) for r in rows]
 
     conn.close()
@@ -473,24 +495,27 @@ def format_analytics(data: dict) -> str:
     total = ov.get("total_sessions", 0)
     mins = ov.get("total_minutes") or 0
     hours = round(mins / 60, 1) if mins else 0
-    lines.append(f"\n  📊 {total} sessions · {hours}h total · "
-                  f"avg {ov.get('avg_duration') or 0}min/session · "
-                  f"avg {ov.get('avg_exchanges') or 0} exchanges")
+    lines.append(
+        f"\n  📊 {total} sessions · {hours}h total · "
+        f"avg {ov.get('avg_duration') or 0}min/session · "
+        f"avg {ov.get('avg_exchanges') or 0} exchanges"
+    )
 
     # Time per client
     tpc = data.get("time_per_client", [])
     if tpc:
-        lines.append(f"\n  ⏱  Time per client")
+        lines.append("\n  ⏱  Time per client")
         lines.append(f"  {'─' * 46}")
         for r in tpc:
             hrs = round((r["total_minutes"] or 0) / 60, 1)
-            lines.append(f"  {r['client']:25s}  {r['sessions']:>4d} sessions  "
-                          f"{hrs:>6.1f}h  avg {r['avg_exchanges']} exchanges")
+            lines.append(
+                f"  {r['client']:25s}  {r['sessions']:>4d} sessions  {hrs:>6.1f}h  avg {r['avg_exchanges']} exchanges"
+            )
 
     # By project
     bp = data.get("by_project", [])
     if bp:
-        lines.append(f"\n  📁 By project")
+        lines.append("\n  📁 By project")
         lines.append(f"  {'─' * 46}")
         for r in bp:
             hrs = round((r["total_minutes"] or 0) / 60, 1)
@@ -499,27 +524,25 @@ def format_analytics(data: dict) -> str:
     # Daily trend
     dt = data.get("daily_trend", [])
     if dt:
-        lines.append(f"\n  📈 Daily trend (last 14 days)")
+        lines.append("\n  📈 Daily trend (last 14 days)")
         lines.append(f"  {'─' * 46}")
         for r in dt:
             mins = r["minutes"] or 0
             bar = "█" * min(int(mins / 15), 40)
-            lines.append(f"  {r['day']}  {r['sessions']:>3d} sessions  "
-                          f"{round(mins / 60, 1):>5.1f}h  {bar}")
+            lines.append(f"  {r['day']}  {r['sessions']:>3d} sessions  {round(mins / 60, 1):>5.1f}h  {bar}")
 
     # Top tools
     tt = data.get("top_tools", [])
     if tt:
-        lines.append(f"\n  🔧 Top tools")
+        lines.append("\n  🔧 Top tools")
         lines.append(f"  {'─' * 46}")
         for r in tt:
-            lines.append(f"  {r['tool_name']:25s}  {r['total']:>6d} uses  "
-                          f"({r['session_count']} sessions)")
+            lines.append(f"  {r['tool_name']:25s}  {r['total']:>6d} uses  ({r['session_count']} sessions)")
 
     # Tool trends
     trends = data.get("tool_trends", [])
     if trends:
-        lines.append(f"\n  📊 Tool trends (this week vs last)")
+        lines.append("\n  📊 Tool trends (this week vs last)")
         lines.append(f"  {'─' * 46}")
         for r in trends:
             tw = r["this_week"] or 0
@@ -537,7 +560,7 @@ def format_analytics(data: dict) -> str:
     # Top topics
     topics = data.get("top_topics", [])
     if topics:
-        lines.append(f"\n  💬 Most discussed topics")
+        lines.append("\n  💬 Most discussed topics")
         lines.append(f"  {'─' * 46}")
         for r in topics[:10]:
             lines.append(f"  {r['mentions']:>3d}×  {r['topic']}")
@@ -549,8 +572,8 @@ def format_analytics(data: dict) -> str:
 # C. Cross-session synthesis — Haiku
 # ---------------------------------------------------------------------------
 
-def synthesize(query: str, limit: int = 10, max_excerpt_chars: int = 2000,
-               db_path: Path = None) -> dict:
+
+def synthesize(query: str, limit: int = 10, max_excerpt_chars: int = 2000, db_path: Path = None) -> dict:
     """Search sessions, extract relevant exchanges, synthesize with Haiku.
 
     Returns dict with synthesis text + source session references.
@@ -569,7 +592,7 @@ def synthesize(query: str, limit: int = 10, max_excerpt_chars: int = 2000,
                 model="claude-3-5-haiku-20241022",
                 max_tokens=max_tokens,
                 system=system,
-                messages=[{"role": "user", "content": prompt}]
+                messages=[{"role": "user", "content": prompt}],
             )
             return response.content[0].text
     except ImportError:
@@ -590,7 +613,8 @@ def synthesize(query: str, limit: int = 10, max_excerpt_chars: int = 2000,
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
 
-    rows = conn.execute("""
+    rows = conn.execute(
+        """
         SELECT s.session_id, s.file_path, s.title_display, s.project_name,
                s.client, s.start_time, s.exchange_count, s.duration_minutes,
                snippet(session_content, 1, '>>>', '<<<', '...', 30) as snippet
@@ -599,7 +623,9 @@ def synthesize(query: str, limit: int = 10, max_excerpt_chars: int = 2000,
         WHERE session_content MATCH ?
         ORDER BY rank
         LIMIT ?
-    """, (query, limit)).fetchall()
+    """,
+        (query, limit),
+    ).fetchall()
 
     conn.close()
 
@@ -615,17 +641,17 @@ def synthesize(query: str, limit: int = 10, max_excerpt_chars: int = 2000,
     sources = []
     for row in rows:
         info = dict(row)
-        sources.append({
-            "session_id": info["session_id"],
-            "title": info.get("title_display") or "(unnamed)",
-            "date": (info.get("start_time") or "")[:10],
-            "project": info.get("project_name", ""),
-            "client": info.get("client", ""),
-        })
-
-        exchanges = extract_exchanges(
-            info["file_path"], query=query, limit=5, max_chars=max_excerpt_chars
+        sources.append(
+            {
+                "session_id": info["session_id"],
+                "title": info.get("title_display") or "(unnamed)",
+                "date": (info.get("start_time") or "")[:10],
+                "project": info.get("project_name", ""),
+                "client": info.get("client", ""),
+            }
         )
+
+        exchanges = extract_exchanges(info["file_path"], query=query, limit=5, max_chars=max_excerpt_chars)
 
         if exchanges:
             excerpt_lines = []
@@ -682,14 +708,15 @@ def format_synthesis(result: dict) -> str:
         return result["error"]
 
     lines = []
-    lines.append(f"\nCross-session synthesis — \"{result.get('query', '')}\"")
+    lines.append(f'\nCross-session synthesis — "{result.get("query", "")}"')
     lines.append("═" * 50)
 
     # Sources
     sources = result.get("sessions", [])
     if sources:
-        lines.append(f"\n  📚 Sources ({len(sources)} sessions, "
-                      f"{result.get('excerpt_count', 0)} with matching exchanges)\n")
+        lines.append(
+            f"\n  📚 Sources ({len(sources)} sessions, {result.get('excerpt_count', 0)} with matching exchanges)\n"
+        )
         for s in sources:
             title = s.get("title") or "(unnamed)"
             if len(title) > 55:
@@ -708,6 +735,7 @@ def format_synthesis(result: dict) -> str:
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
+
 
 def main():
     import argparse
@@ -748,14 +776,15 @@ def main():
     config.ensure_indexed(db_path)
 
     if args.command == "context":
-        result = get_context(args.session_id, query=args.query, limit=args.limit,
-                             db_path=db_path)
+        result = get_context(args.session_id, query=args.query, limit=args.limit, db_path=db_path)
         print(format_context(result))
 
     elif args.command == "analytics":
         result = analytics(
-            client=args.client, project=args.project,
-            week=args.week, month=args.month,
+            client=args.client,
+            project=args.project,
+            week=args.week,
+            month=args.month,
             db_path=db_path,
         )
         print(format_analytics(result))

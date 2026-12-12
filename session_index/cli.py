@@ -66,6 +66,28 @@ SUBCOMMANDS = {
 }
 
 
+def _resolve_dot_project(args) -> None:
+    """If --project was given as '.', resolve the current folder's git-root (or
+    plain) identity and route it through the exact `project_id` filter instead of
+    the substring `--project` one, which `.` would rarely match (F5, fixes B6/G6
+    -- `sessions find --project .`). Sets `args.project_id`; clears `args.project`
+    so the two filters don't conflict."""
+    if getattr(args, "project", None) != ".":
+        return
+    import os
+
+    try:
+        from session_index.indexer import resolve_project_identity
+    except ImportError:
+        try:
+            from .indexer import resolve_project_identity
+        except ImportError:
+            from indexer import resolve_project_identity
+    project_id, _ = resolve_project_identity(os.getcwd())
+    args.project = None
+    args.project_id = project_id
+
+
 def main():
     import argparse
 
@@ -187,6 +209,8 @@ def main():
 
     import os
 
+    _resolve_dot_project(args)
+
     # Resolve paths
     db_path = Path(args.db_path) if args.db_path else config.get_db_path()
     projects_dirs = config.get_projects_dirs(overrides=getattr(args, "projects_dirs", None))
@@ -244,6 +268,7 @@ def main():
         result = analytics(
             client=args.client,
             project=args.project,
+            project_id=getattr(args, "project_id", None),
             week=args.week,
             month=args.month,
             env=env,
@@ -283,6 +308,7 @@ def main():
                 week=args.week,
                 days=getattr(args, "days", None),
                 project=args.project,
+                project_id=getattr(args, "project_id", None),
                 exclude_project=getattr(args, "exclude_project", None),
                 has_compaction=True if args.compacted else None,
                 env=env,
@@ -332,8 +358,10 @@ def main():
             else:
                 print("\n🧩 Top skills/slash-commands across all sessions\n")
                 for r in results:
-                    print(f"  {r['skill_name']:30s} ({r['source']:5s})  {r['total']:>5d} uses  "
-                          f"({r['session_count']} sessions)")
+                    print(
+                        f"  {r['skill_name']:30s} ({r['source']:5s})  {r['total']:>5d} uses  "
+                        f"({r['session_count']} sessions)"
+                    )
         finally:
             searcher.close()
 

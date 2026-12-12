@@ -30,7 +30,32 @@ except ImportError:
 # Bump whenever _parse_session's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 3
+PARSER_VERSION = 4
+
+
+def resolve_project_identity(cwd_path: str | None) -> tuple[str | None, str | None]:
+    """Derive a stable project identity from a session's working directory (F5,
+    fixes B6/G6). Walks up from cwd looking for a git root (only possible when cwd
+    still exists on the indexing machine); falls back to the last path segment
+    otherwise. Returns (project_id, display_name) -- project_id is a lowercase
+    merge key so e.g. 'Time-Tracking' and 'time-tracking' collapse to one project;
+    display_name keeps spaces instead of hyphens/underscores for readability.
+    """
+    if not cwd_path:
+        return None, None
+    path = Path(cwd_path)
+    root = path
+    if path.exists():
+        current = path
+        while True:
+            if (current / ".git").exists():
+                root = current
+                break
+            if current.parent == current:
+                break
+            current = current.parent
+    display = root.name.replace("-", " ").replace("_", " ").strip() or root.name
+    return display.lower(), display
 
 
 class SessionIndexer:
@@ -82,10 +107,22 @@ class SessionIndexer:
                 compaction_count INTEGER DEFAULT 0,
                 active_minutes INTEGER,
                 active_days INTEGER,
+                project_id TEXT,
+                cwd TEXT,
+                git_branch TEXT,
+                cc_version TEXT,
+                entrypoint TEXT,
                 parser_version INTEGER,
                 indexed_at TEXT NOT NULL,
                 last_modified TEXT,
                 file_hash TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS projects (
+                project_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                first_seen TEXT,
+                last_seen TEXT
             );
 
             CREATE TABLE IF NOT EXISTS session_topics (
@@ -160,6 +197,13 @@ class SessionIndexer:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN active_minutes INTEGER")
             self.conn.execute("ALTER TABLE sessions ADD COLUMN active_days INTEGER")
             self.conn.commit()
+        if "project_id" not in existing_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN project_id TEXT")
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN cwd TEXT")
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN git_branch TEXT")
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN cc_version TEXT")
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN entrypoint TEXT")
+            self.conn.commit()
 
     def _file_hash(self, path: Path) -> str:
         """Quick hash based on size + mtime (not content — too slow for backfill)."""
@@ -210,6 +254,43 @@ class SessionIndexer:
                     key = (skill_name, "tool")
                     skills[key] = skills.get(key, 0) + 1
 
+    @staticmethod
+    def _track_session_context(
+        entry: dict, cwd_counts: dict, version_counts: dict, entrypoint_counts: dict
+    ) -> str | None:
+        """Tally one entry's cwd/version/entrypoint (most-common wins) and return
+        its gitBranch, if any, so the caller can keep the last-seen value (F5,
+        fixes B6/G6 -- cwd/version rarely change mid-session, but branch does,
+        e.g. on `git checkout`)."""
+        cwd = entry.get("cwd")
+        if cwd:
+            cwd_counts[cwd] = cwd_counts.get(cwd, 0) + 1
+        version = entry.get("version")
+        if version:
+            version_counts[version] = version_counts.get(version, 0) + 1
+        entrypoint = entry.get("entrypoint")
+        if entrypoint:
+            entrypoint_counts[entrypoint] = entrypoint_counts.get(entrypoint, 0) + 1
+        return entry.get("gitBranch")
+
+    def _resolve_session_context(
+        self, cwd_counts: dict, version_counts: dict, entrypoint_counts: dict, project_dir: str
+    ) -> tuple[str | None, str | None, str | None, str | None, str | None]:
+        """Reduce the per-entry tallies from `_track_session_context` to one
+        cwd/version/entrypoint (most-common) plus the resolved project identity
+        (F5, fixes B6/G6). A config.project_names override -- keyed by the raw
+        dir name (back-compat) or by the new project_id -- wins over the
+        cwd-derived display name."""
+        cwd = max(cwd_counts, key=cwd_counts.get) if cwd_counts else None
+        cc_version = max(version_counts, key=version_counts.get) if version_counts else None
+        entrypoint = max(entrypoint_counts, key=entrypoint_counts.get) if entrypoint_counts else None
+        project_id, project_display = resolve_project_identity(cwd)
+        if project_id:
+            project_display = (
+                self.project_name_map.get(project_dir) or self.project_name_map.get(project_id) or project_display
+            )
+        return cwd, cc_version, entrypoint, project_id, project_display
+
     def _parse_session(self, session_path: Path, source_env: str = None) -> dict | None:
         """Parse a session JSONL file into indexable data."""
         session_id = session_path.stem
@@ -230,6 +311,10 @@ class SessionIndexer:
         title_display = None
         tags_str = None
         summaries = []
+        cwd_counts = {}
+        version_counts = {}
+        entrypoint_counts = {}
+        git_branch = None
 
         try:
             with open(session_path, encoding="utf-8", errors="ignore") as f:
@@ -240,6 +325,9 @@ class SessionIndexer:
                         continue
 
                     entry_type = entry.get("type")
+                    branch = self._track_session_context(entry, cwd_counts, version_counts, entrypoint_counts)
+                    if branch:
+                        git_branch = branch
                     timestamp = entry.get("timestamp")
 
                     # Track timestamps
@@ -353,6 +441,10 @@ class SessionIndexer:
 
         active_minutes, active_days = self._compute_activity(all_timestamps)
 
+        cwd, cc_version, entrypoint, project_id, project_display = self._resolve_session_context(
+            cwd_counts, version_counts, entrypoint_counts, project_dir
+        )
+
         # Build FTS content from user prompts (truncated to avoid huge entries)
         fts_content = "\n".join(user_prompts[:50])
         if len(fts_content) > 100000:
@@ -387,6 +479,12 @@ class SessionIndexer:
             "duration_minutes": duration,
             "active_minutes": active_minutes,
             "active_days": active_days,
+            "project_id": project_id,
+            "project_display": project_display,
+            "cwd": cwd,
+            "git_branch": git_branch,
+            "cc_version": cc_version,
+            "entrypoint": entrypoint,
             "model": model,
             "has_compaction": 1 if has_compaction else 0,
             "compaction_count": compaction_count,
@@ -483,6 +581,26 @@ class SessionIndexer:
                 file=sys.stderr,
             )
 
+    def _upsert_project(self, project_id: str | None, name: str | None, now: str) -> None:
+        """Insert-or-update the `projects` dimension row for a session's resolved
+        project identity (F5, fixes B6/G6). Unlike a session child table, this
+        isn't replaced per re-index -- it's a shared row across every session that
+        maps to the same project_id, so it's only ever created once and then has
+        its name/last_seen kept current; it is never deleted by a re-index."""
+        if not project_id:
+            return
+        existing = self.conn.execute("SELECT project_id FROM projects WHERE project_id=?", (project_id,)).fetchone()
+        if existing:
+            self.conn.execute(
+                "UPDATE projects SET name=?, last_seen=? WHERE project_id=?",
+                (name, now, project_id),
+            )
+        else:
+            self.conn.execute(
+                "INSERT INTO projects (project_id, name, first_seen, last_seen) VALUES (?, ?, ?, ?)",
+                (project_id, name, now, now),
+            )
+
     def _upsert_session(self, data: dict) -> bool:
         """Insert or update a session in the DB."""
         try:
@@ -496,8 +614,9 @@ class SessionIndexer:
                     client, file_path, source_env, file_size, exchange_count,
                     start_time, end_time, duration_minutes, model, has_compaction,
                     compaction_count, active_minutes, active_days,
+                    project_id, cwd, git_branch, cc_version, entrypoint,
                     parser_version, indexed_at, last_modified, file_hash
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET
                     title=excluded.title, title_display=excluded.title_display,
                     tags=excluded.tags, client=excluded.client,
@@ -507,6 +626,9 @@ class SessionIndexer:
                     model=excluded.model, has_compaction=excluded.has_compaction,
                     compaction_count=excluded.compaction_count,
                     active_minutes=excluded.active_minutes, active_days=excluded.active_days,
+                    project_id=excluded.project_id, cwd=excluded.cwd,
+                    git_branch=excluded.git_branch, cc_version=excluded.cc_version,
+                    entrypoint=excluded.entrypoint,
                     parser_version=excluded.parser_version,
                     indexed_at=excluded.indexed_at, last_modified=excluded.last_modified,
                     file_hash=excluded.file_hash
@@ -531,12 +653,19 @@ class SessionIndexer:
                     data["compaction_count"],
                     data["active_minutes"],
                     data["active_days"],
+                    data["project_id"],
+                    data["cwd"],
+                    data["git_branch"],
+                    data["cc_version"],
+                    data["entrypoint"],
                     data["parser_version"],
                     now,
                     now,
                     data["file_hash"],
                 ),
             )
+
+            self._upsert_project(data.get("project_id"), data.get("project_display"), now)
 
             # Upsert tools
             self.conn.execute("DELETE FROM session_tools WHERE session_id=?", (data["session_id"],))

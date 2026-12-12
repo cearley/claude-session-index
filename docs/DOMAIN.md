@@ -1,10 +1,11 @@
 # Domain baseline: objects and ontology
 
-Status: **in progress — updated through roadmap F4** (parser versioning, the
+Status: **in progress — updated through roadmap F5** (parser versioning, the
 session_id collision warning, the shared `text.py` noise-classification module,
 Agent/Skill/slash-command tracking via the new `session_skills` table, real
-compaction detection, and active-time tracking), on top of the v0.5.0 baseline
-(commit `318425c`). Will be updated again as each further Phase 1 item (F5-F8) lands.
+compaction detection, active-time tracking, and Project promoted to a real entity
+with cwd/git_branch/cc_version/entrypoint capture), on top of the v0.5.0 baseline
+(commit `318425c`). Will be updated again as each further Phase 1 item (F6-F8) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -38,7 +39,9 @@ The aggregate root. One row per JSONL file.
 | Field | What it is |
 |---|---|
 | `session_id` | Natural key = the JSONL filename stem. **Assumed globally unique across every configured `projects_dir`.** Nothing qualifies it by environment — a same-named file in two environments would collide and overwrite. Not currently a known problem, but it's a load-bearing, unenforced assumption. |
-| `project` / `project_name` | Two names for the same project concept — see **Project** below; not a separate table. |
+| `project` / `project_name` | The raw, often path-mangled JSONL parent-directory name, and the older substring-derived friendly label (still computed the same way as before F5; kept for back-compat and because `project` is still how a session is physically found on disk). Superseded for grouping/display purposes by `project_id` below — see **Project**. |
+| `project_id` | F5, fixes B6/G6: a lowercase, cwd-derived merge key — FK (unenforced, like all child-table FKs here) to `projects.project_id`. NULL when no entry in the file carried a `cwd`. |
+| `cwd`, `git_branch`, `cc_version`, `entrypoint` | F5: `cwd` and `cc_version` are the most-common value seen across the file's entries (they almost never change mid-session); `git_branch` is the *last-seen* value (this one does change, e.g. on `git checkout`); `entrypoint` is most-common too. All four come from per-entry JSONL fields (`cwd`, `gitBranch`, `version`, `entrypoint`), not session-level fields. |
 | `title` / `title_display` | Auto- or user-derived label. `title_display` is latest-custom-title-wins; falls back to a compaction summary, then a heuristically-picked first user prompt. |
 | `file_path`, `file_size`, `file_hash` | Identity/change-detection for the source file. `file_hash` = `md5(size:mtime)` — shallow by design (fast backfill). |
 | `parser_version` | Stamped with the indexer's `PARSER_VERSION` constant on every (re)parse. `backfill_all`/`index_incremental` re-parse a row when its hash changed **or** `parser_version < PARSER_VERSION` (NULL counts as stale) — this is what lets a parser-logic fix reach existing rows without requiring `file_hash` to change (closes the gap in old roadmap item B9; carries out invariant 2 below). `sessions index --force` bypasses both checks and re-parses everything. |
@@ -50,13 +53,16 @@ The aggregate root. One row per JSONL file.
 | `client`, `tags` | Optional labels — see **Client** and **Tag** below. Currently always NULL on live data. |
 | `indexed_at`, `last_modified` | Bookkeeping, not domain facts. |
 
-A Session has four derived relationships, all keyed by `session_id` with no enforced
-FK beyond `ON DELETE CASCADE`:
+A Session has several derived one-to-many relationships, all keyed by `session_id`
+with no enforced FK beyond `ON DELETE CASCADE`, plus one many-to-one relationship
+(via `project_id`, F5):
 
 - **1 → many Topic**
 - **1 → many Tool**
 - **1 → many Agent**
+- **1 → many Skill**
 - **1 → 1 SessionContent** (its FTS projection)
+- **many → 1 Project** (NULL when no entry in the file carried a `cwd`)
 
 ### Topic — `session_topics`, PK `id` (autoincrement), FK `session_id`
 
@@ -108,6 +114,42 @@ distinct even though they overlap conceptually (a skill invoked by name vs. invo
 a slash command). There is no separate "MCP server" entity for tools, same as before --
 that grouping is still done at query time by string-splitting `tool_name`.
 
+### Project — `projects`, PK `project_id`
+
+New in F5, fixes B6/G6. Promoted from a derived label to a real entity, at the
+user's explicit choice (the alternative considered was keeping it a label and just
+improving the name heuristic). Identity is `project_id`: a lowercase key derived from
+a session's resolved `cwd` -- the enclosing git repository's root folder name when
+`cwd` still exists on the indexing machine and a `.git` is found by walking up from
+it, otherwise the last path segment of `cwd`. This makes identity robust to the raw
+`project` JSONL-parent-directory name being path-mangled or differing across
+environments, and merges case-only variants (`Time-Tracking` and `time-tracking`
+both resolve to `project_id = "time tracking"`). A `config.project_names` entry
+still overrides the computed `name`, checked first by the raw directory name
+(back-compat with pre-F5 config) and then by `project_id`.
+
+- `name`: display name, hyphens/underscores rendered as spaces.
+- `first_seen`, `last_seen`: bookkeeping, updated on every session that resolves to
+  this `project_id`.
+- **Lifecycle differs from every session-child table above.** `projects` isn't a
+  child of one session replaced wholesale on that session's re-index -- it's a
+  shared dimension row that many sessions point into. `_upsert_project` does a
+  plain insert-or-update: created the first time any session resolves to a given
+  `project_id`, then only ever has `name`/`last_seen` refreshed. It is never
+  deleted by a re-index or migration, the same hard guarantee Topic's `hook_*`
+  rows have, for a different reason -- there's no "stale" `projects` row to clean
+  up, since nothing but a session's own `project_id` FK ever points at it.
+- Resolving `project_id` requires filesystem access (the git-root walk); it's a
+  lightweight exception to DOMAIN.md invariant 4 -- it doesn't read transcript
+  *format*, only an already-extracted `cwd` string, and gracefully degrades to a
+  pure-string fallback when the path doesn't exist (true for every test fixture,
+  and for a session indexed from a machine other than the one it was recorded on).
+- `sessions find --project .` / `sessions analytics --project .` resolve `.` to the
+  current shell's own `project_id` via the same `resolve_project_identity` helper,
+  then filter on `project_id` exactly (not the substring match `--project <text>`
+  uses) -- a resolved identity like `"claude session index"` would rarely be a
+  substring of the shorter, differently-heuristic `project_name`.
+
 ### SessionContent — FTS5 virtual table `session_content`
 
 Not modeled as a domain entity with its own identity — it's a search-optimized
@@ -117,24 +159,19 @@ blocks (capped at 100K chars), rebuilt on every re-index. Queried only through F
 
 ## Derived concepts (no table — string fields and config, not entities)
 
-These four are *talked about* as if they were first-class domain objects (by the CLI's
-`--client`, `--tag`, by "environment" in conversation), but none has independent
-identity, a table, or a lifecycle. Knowing this matters before adding features that
-assume otherwise (e.g. "list all clients" has nothing to enumerate beyond grouping
-existing `client` strings).
+Project was in this category through v0.5.0; F5 promoted it to a real entity (see
+**Project** above) at the user's request. These three remain derived labels, *talked
+about* as if they were first-class domain objects (by the CLI's `--client`, `--tag`,
+by "environment" in conversation), but none has independent identity, a table, or a
+lifecycle. Knowing this matters before adding features that assume otherwise (e.g.
+"list all clients" has nothing to enumerate beyond grouping existing `client`
+strings).
 
 - **Environment.** Not a row — a label derived from `source_env`, which is the absolute
   path to one of the `projects_dirs` configured in `config.py` (explicit config, or
   `~/.claude/projects` plus auto-discovered sibling `~/.claude-*/projects`). Display
   label (`env:personal`, `env:work`, `env:claude`) is computed on the fly by
   `search.py:_env_label()` from that path, every time — never stored.
-- **Project.** Two representations of one concept, both columns on Session: `project`
-  (the raw, often path-mangled directory name under a `projects_dir`) and
-  `project_name` (a friendly label — either an explicit `config.project_names` entry or
-  auto-generated by joining the last 1–2 hyphen-separated segments of the raw name). A
-  "project" exists only as a grouping value shared by Session rows; there's no table a
-  project could have its own attributes on, which is why a renamed or moved folder
-  produces an orphaned raw name (roadmap B6) rather than updating one record.
 - **Client.** An optional label matched by substring from `config.get_clients()` (a
   flat name list) against a session's early user text or its project name. No
   client table; `clients` isn't configured today, so this is structurally present but
@@ -147,9 +184,9 @@ existing `client` strings).
 
 ```
 Environment (config path) ──labels──> Session.source_env
-Project (raw name + friendly name) ──groups──> Session.project / .project_name
 Client (config name list) ──labels, 0..1──> Session.client
 
+Project 1 ──* Session         (via Session.project_id; upsert dimension, never deleted)
 Session 1 ──* Topic           (append-only timeline; hook_* rows survive re-index)
 Session 1 ──* Tool            (snapshot, replaced on re-index)
 Session 1 ──* Agent           (snapshot, replaced on re-index)
@@ -173,18 +210,24 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
    so a parser bug fix alone never changes it — `parser_version` (above) is what makes
    "unchanged file" and "already correctly parsed" two separate, separately-checked
    facts.
-3. **Child-table lifecycle is not uniform.** Tool/Agent/SessionContent are snapshots
-   (delete+reinsert every index run). Topic is append-only for hook-sourced rows and
-   add-only-if-absent for compaction-sourced rows. A future child table (per the
-   roadmap's planned `session_skills`, `session_files`, `session_events`) needs to pick
-   one of these two lifecycles deliberately, not inherit one by accident.
+3. **Child-table lifecycle is not uniform.** Tool/Agent/Skill/SessionContent are
+   snapshots (delete+reinsert every index run). Topic is append-only for
+   hook-sourced rows and add-only-if-absent for compaction-sourced rows. F5's
+   `projects` table is a third kind, a shared *dimension*, not a per-session
+   child: insert-or-update, never deleted, and pointed at by many sessions rather
+   than owned by one (see **Project** above). A future table (per the roadmap's
+   planned `session_files`, `session_events`) needs to pick one of these
+   lifecycles deliberately, not inherit one by accident.
 4. **Raw-JSONL parsing is (mostly) boundary-isolated.** Only `SessionIndexer._parse_session`
    and `topic_capture.py`'s own tail-reader touch transcript format assumptions
    directly. `search.py`, `analyzer.py`, and `cli.py` only ever query SQLite — except
    `analyzer.extract_exchanges`/`get_context`, which re-reads a JSONL file, but only for
    display of an already-identified session, never to establish identity or do
    indexing. Any new transcript-format assumption belongs in the indexer or the hook
-   script, not spread into the query layer.
+   script, not spread into the query layer. F5's `resolve_project_identity` is a
+   narrow, deliberate exception: it touches the filesystem (walking up from `cwd`
+   looking for `.git`), not transcript format, and degrades to a pure-string
+   fallback when the path isn't there to walk.
 
 ## What this baseline deliberately excludes
 
