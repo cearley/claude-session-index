@@ -1,14 +1,17 @@
 # Domain baseline: objects and ontology
 
-Status: **in progress — updated through roadmap F7** (parser versioning, the
-session_id collision warning, the shared `text.py` noise-classification module,
+Status: **Phase 1 complete (F0-F8)** (parser versioning, the session_id
+collision warning, the shared `text.py` noise-classification module,
 Agent/Skill/slash-command tracking via the new `session_skills` table, real
 compaction detection, active-time tracking, Project promoted to a real entity
 with cwd/git_branch/cc_version/entrypoint capture, model/exchange-count accuracy
-via the new `session_models` table, and `machine`/`tags` cleanup (the direct-API
-`synthesize` CLI command was also removed -- cross-session synthesis is now only
-the in-session, skill-driven subagent path), on top of the v0.5.0 baseline
-(commit `318425c`). Will be updated again when F8 lands.
+via the new `session_models` table, `machine`/`tags` cleanup, client attribution
+with a `default_client` fallback, and the LaunchAgent pointed at the real
+`uv tool` entrypoint), on top of the v0.5.0 baseline (commit `318425c`). The
+direct-API `synthesize` CLI command was also removed -- cross-session
+synthesis is now only the in-session, skill-driven subagent path. The schema
+was migrated and force-backfilled against the live `sessions.db` on
+2026-12-12 (see invariant 2). Will be updated again as Phase 2 (N1-N10) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -233,7 +236,14 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
 2. **Re-parse is hash- and version-triggered.** `_file_hash` only looks at size+mtime,
    so a parser bug fix alone never changes it — `parser_version` (above) is what makes
    "unchanged file" and "already correctly parsed" two separate, separately-checked
-   facts.
+   facts. A real consequence, confirmed during the Phase 1 live backfill: when a
+   session's raw JSONL has since been deleted (Claude Code itself rotates/prunes old
+   transcript files), there is nothing left to re-derive truth from, so its row can
+   never be upgraded to a newer `parser_version` -- it stays frozen with whatever
+   fields the schema had when it was last parsed (`parser_version IS NULL` for
+   anything indexed before F0). This isn't a bug; it follows directly from "the raw
+   file is the source of truth, the DB is a projection" -- a projection of a file that
+   no longer exists can't be refreshed.
 3. **Child-table lifecycle is not uniform.** Tool/Agent/Skill/Model usage/SessionContent
    are snapshots (delete+reinsert every index run). Topic is append-only for
    hook-sourced rows and add-only-if-absent for compaction-sourced rows. F5's
