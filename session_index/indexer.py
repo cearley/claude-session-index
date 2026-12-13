@@ -31,7 +31,7 @@ except ImportError:
 # Bump whenever _parse_session's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 9
+PARSER_VERSION = 10
 
 
 def resolve_project_identity(cwd_path: str | None) -> tuple[str | None, str | None]:
@@ -72,6 +72,7 @@ class SessionIndexer:
         self.project_name_map = config.get_project_names()
         self.clients = config.get_clients()
         self.default_client = config.get_default_client()
+        self.exclude_projects = config.get_exclude_projects()
         self.conn = None
 
     def connect(self):
@@ -116,6 +117,7 @@ class SessionIndexer:
                 git_branch TEXT,
                 cc_version TEXT,
                 entrypoint TEXT,
+                is_automated INTEGER DEFAULT 0,
                 parser_version INTEGER,
                 indexed_at TEXT NOT NULL,
                 last_modified TEXT,
@@ -225,6 +227,9 @@ class SessionIndexer:
             self.conn.commit()
         if "message_count" not in existing_cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN message_count INTEGER DEFAULT 0")
+            self.conn.commit()
+        if "is_automated" not in existing_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN is_automated INTEGER DEFAULT 0")
             self.conn.commit()
         if "machine" not in existing_cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN machine TEXT")
@@ -346,6 +351,33 @@ class SessionIndexer:
                     rel_path = None
             rows.append({"path": path, "rel_path": rel_path, "op": op, **usage})
         return rows
+
+    @staticmethod
+    def _is_automated_session(
+        context: dict, real_user_turns: int, file_rows: list[dict], exclude_projects: list[str]
+    ) -> bool:
+        """True when a session looks automated rather than real interactive
+        work (N6, fixes G5): a scratch/plugin-test run, an SDK/headless
+        invocation, a near-empty session, or an explicitly excluded project.
+        `context` holds cwd/entrypoint/project_dir/project_name -- bundled
+        into one dict so this doesn't trip too-many-arguments.
+
+        `entrypoint` was sampled across ~500 real session files (Dec 2026):
+        the only two values seen are "cli" and "sdk-cli" -- there's no
+        separate marker for `-p`/print mode, so "sdk-cli" is taken to cover
+        both, matching the roadmap's "SDK or -p (verify the field)"."""
+        cwd = context.get("cwd")
+        # Scratch/plugin-test cwd, not an actual insecure-tempfile use (no file
+        # is created or opened here -- just a prefix check on an existing path).
+        tmp_prefixes = ("/private/tmp", "/tmp")  # noqa: S108
+        if cwd and cwd.startswith(tmp_prefixes):
+            return True
+        if context.get("entrypoint") == "sdk-cli":
+            return True
+        if real_user_turns <= 1 and not file_rows:
+            return True
+        haystack = f"{context.get('project_dir', '')} {context.get('project_name') or ''}".lower()
+        return any(excluded.lower() in haystack for excluded in exclude_projects)
 
     @staticmethod
     def _extract_model_usage(entry: dict, model_usage: dict, seen_message_ids: set) -> None:
@@ -607,6 +639,13 @@ class SessionIndexer:
         )
         model, models = self._resolve_model(model_usage)
         file_rows = self._build_file_rows(files, cwd)
+        project_name = self.project_name_map.get(project_dir, project_dir)
+        is_automated = self._is_automated_session(
+            {"cwd": cwd, "entrypoint": entrypoint, "project_dir": project_dir, "project_name": project_name},
+            real_user_turns,
+            file_rows,
+            getattr(self, "exclude_projects", []),
+        )
 
         # Build FTS content from user prompts (truncated to avoid huge entries)
         fts_content = "\n".join(user_prompts[:50])
@@ -639,7 +678,7 @@ class SessionIndexer:
         return {
             "session_id": session_id,
             "project": project_dir,
-            "project_name": self.project_name_map.get(project_dir, project_dir),
+            "project_name": project_name,
             "title": title,
             "title_display": title_display,
             "tags": tags_str,
@@ -661,6 +700,7 @@ class SessionIndexer:
             "git_branch": git_branch,
             "cc_version": cc_version,
             "entrypoint": entrypoint,
+            "is_automated": 1 if is_automated else 0,
             "model": model,
             "has_compaction": 1 if has_compaction else 0,
             "compaction_count": compaction_count,
@@ -795,9 +835,9 @@ class SessionIndexer:
                     message_count,
                     start_time, end_time, duration_minutes, model, has_compaction,
                     compaction_count, active_minutes, active_days,
-                    project_id, cwd, git_branch, cc_version, entrypoint,
+                    project_id, cwd, git_branch, cc_version, entrypoint, is_automated,
                     parser_version, indexed_at, last_modified, file_hash
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET
                     title=excluded.title, title_display=excluded.title_display,
                     tags=excluded.tags, client=excluded.client,
@@ -812,6 +852,7 @@ class SessionIndexer:
                     project_id=excluded.project_id, cwd=excluded.cwd,
                     git_branch=excluded.git_branch, cc_version=excluded.cc_version,
                     entrypoint=excluded.entrypoint,
+                    is_automated=excluded.is_automated,
                     parser_version=excluded.parser_version,
                     indexed_at=excluded.indexed_at, last_modified=excluded.last_modified,
                     file_hash=excluded.file_hash
@@ -843,6 +884,7 @@ class SessionIndexer:
                     data["git_branch"],
                     data["cc_version"],
                     data["entrypoint"],
+                    data["is_automated"],
                     data["parser_version"],
                     now,
                     now,

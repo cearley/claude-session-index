@@ -159,11 +159,15 @@ class SessionSearch:
         has_compaction: bool = None,
         env: str = None,
         branch: str = None,
+        include_automated: bool = False,
         limit: int = 20,
     ) -> list[dict]:
         """Filter sessions by various criteria."""
         conditions = []
         params = []
+
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
 
         if client:
             conditions.append("s.client LIKE ?")
@@ -267,9 +271,9 @@ class SessionSearch:
         ).fetchall()
         return [dict(r) for r in rows]
 
-    def recent(self, n: int = 10, env: str = None) -> list[dict]:
+    def recent(self, n: int = 10, env: str = None, include_automated: bool = False) -> list[dict]:
         """Get N most recent sessions."""
-        return self.find(limit=n, env=env)
+        return self.find(limit=n, env=env, include_automated=include_automated)
 
     def stats(self) -> dict:
         """Get overall statistics."""

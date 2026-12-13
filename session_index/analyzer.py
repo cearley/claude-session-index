@@ -364,6 +364,7 @@ def analytics(
     week: bool = False,
     month: bool = False,
     env: str = None,
+    include_automated: bool = False,
     db_path: Path = None,
 ) -> dict:
     """Run analytics queries against sessions.db. Returns structured dict."""
@@ -413,7 +414,11 @@ def analytics(
         env_clause = "AND s.source_env LIKE ?"
         env_params = [f"%{env}%"]
 
-    base_where = f"WHERE 1=1 {period_clause} {client_clause} {project_clause} {env_clause}"
+    # Automated sessions (N6, fixes G5) are excluded by default -- scratch/plugin
+    # runs and SDK/headless invocations would otherwise skew these numbers.
+    automated_clause = "" if include_automated else "AND COALESCE(s.is_automated, 0) = 0"
+
+    base_where = f"WHERE 1=1 {period_clause} {client_clause} {project_clause} {env_clause} {automated_clause}"
     base_params = period_params + client_params + project_params + env_params
 
     # 1. Time per client

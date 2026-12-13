@@ -17,6 +17,7 @@ Usage:
     sessions recent 20                          # last 20 sessions
     sessions resume --project .                 # where did we leave off (current folder)
     sessions resume --project . --branch oauth  # ...on a specific branch
+    sessions recent --include-automated         # include scratch/SDK/near-empty sessions
     sessions find --tool Task --week            # filter sessions
     sessions find --file setup-memory-workflow  # sessions that touched a path
     sessions files setup-memory-workflow        # sessions that touched a path, with op counts
@@ -190,6 +191,7 @@ def main():
     sp.add_argument(
         "--env", metavar="ENV", help='Filter to a specific Claude environment (substring match, or "current")'
     )
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
 
     # recent
     sp = subparsers.add_parser("recent", help="Recent sessions")
@@ -197,6 +199,7 @@ def main():
     sp.add_argument(
         "--env", metavar="ENV", help='Filter to a specific Claude environment (substring match, or "current")'
     )
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
 
     # find
     sp = subparsers.add_parser("find", help="Filter sessions")
@@ -215,6 +218,7 @@ def main():
     sp.add_argument(
         "--env", metavar="ENV", help='Filter to a specific Claude environment (substring match, or "current")'
     )
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.add_argument("-n", "--limit", type=int, default=20)
 
     # tools
@@ -342,6 +346,7 @@ def main():
             week=args.week,
             month=args.month,
             env=env,
+            include_automated=args.include_automated,
             db_path=db_path,
         )
         print(format_analytics(result))
@@ -351,7 +356,7 @@ def main():
         searcher.connect()
         try:
             env = resolve_env(args.env) if getattr(args, "env", None) else None
-            results = searcher.recent(args.n, env=env)
+            results = searcher.recent(args.n, env=env, include_automated=args.include_automated)
             print(f"\n📋 Last {len(results)} sessions\n")
             for r in results:
                 print(format_result(r))
@@ -379,6 +384,7 @@ def main():
                 exclude_project=getattr(args, "exclude_project", None),
                 has_compaction=True if args.compacted else None,
                 env=env,
+                include_automated=args.include_automated,
                 limit=args.limit,
             )
             if not results:

@@ -21,8 +21,10 @@ via the new `session_files` table -- see **Files touched** below); N3 landed
 with one new raw-JSONL read (`analyzer.last_messages()`, reusing the F1
 `text.py` cleaning rules) for the handful of most recent prompts and
 Claude's last reply, which `session_content`'s one-row-per-role shape can't
-recover on its own. Will be updated again as the rest of Phase 2 (N4-N10)
-lands.
+recover on its own. N6 landed (`sessions.is_automated`, fixes G5 -- see the
+**Session** table above); `recent`, `find` and `analytics` now exclude
+automated sessions by default (`--include-automated` opts back in). Will be
+updated again as the rest of Phase 2 (N4, N5, N7-N10) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -70,6 +72,7 @@ The aggregate root. One row per JSONL file.
 | `model`, `has_compaction`, `compaction_count` | F6, fixes B7: `model` is now the most-used *non-synthetic* model by message count (falls back to the most-used model overall if every model seen was synthetic -- see **Model usage** below), not whichever model the first assistant entry happened to use. `has_compaction`/`compaction_count` are whether compaction was ever detected (F3: either a legacy `type:"summary"` entry, or the current `type:"system", subtype:"compact_boundary"` marker) and how many times. |
 | `client`, `tags` | Optional labels — see **Client** and **Tag** below. `client` is still always NULL until `config.clients` is populated. `tags` (F7, fixes B7): the old `>>> NAME ...... [tags]` title convention still wins when present; when it's absent, `tags` is auto-derived from the skills/slash-commands used in the session (`session_skills.skill_name`, leading `/` stripped, sorted, comma-joined) -- so it's no longer always NULL. |
 | `machine` | F7, fixes B7: `socket.gethostname()` of the indexing machine, written on every (re)parse. Pre-F7, this column existed in some live databases (an older version or another tool wrote it) but nothing in this codebase's schema or parser wrote or read it -- F7 makes it a real, current field, useful mainly if a `sessions.db` is synced between machines. |
+| `is_automated` | N6, fixes G5: true for a scratch/plugin-test run (`cwd` under `/private/tmp` or `/tmp`), an SDK/headless invocation (`entrypoint == "sdk-cli"` -- the only two values seen across ~500 sampled real session files are `"cli"` and `"sdk-cli"`; there's no separate `-p`/print-mode marker, so `"sdk-cli"` is taken to cover both), a near-empty session (`exchange_count <= 1` and no files touched), or a project listed in config's `exclude_projects`. `recent`/`find`/`analytics` exclude these by default; `--include-automated` shows them. |
 | `indexed_at`, `last_modified` | Bookkeeping, not domain facts. |
 
 A Session has several derived one-to-many relationships, all keyed by `session_id`

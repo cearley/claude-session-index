@@ -20,6 +20,7 @@ DEFAULTS = {
     "project_names": {},
     "idle_gap_minutes": 15,
     "assistant_text_cap_chars": 200000,
+    "exclude_projects": [],
 }
 
 CONFIG_FILE = Path.home() / ".session-index" / "config.json"
@@ -152,6 +153,13 @@ def get_assistant_text_cap() -> int:
 def get_idle_gap_minutes() -> int:
     """Gaps between timestamped entries longer than this don't count as active time."""
     return get_config().get("idle_gap_minutes", DEFAULTS["idle_gap_minutes"])
+
+
+def get_exclude_projects() -> list[str]:
+    """Project folder/display names to always flag `is_automated` (N6, fixes
+    G5) -- e.g. scratch or test repos that would otherwise skew analytics,
+    timesheets and `recent`."""
+    return get_config().get("exclude_projects", DEFAULTS["exclude_projects"])
 
 
 def get_project_names() -> dict[str, str]:
