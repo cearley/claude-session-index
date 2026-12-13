@@ -379,6 +379,67 @@ class SessionSearch:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def activity(
+        self,
+        by: str = "day",
+        start: str = None,
+        end: str = None,
+        project: str = None,
+        project_id: str = None,
+        client: str = None,
+        include_automated: bool = False,
+        limit: int = 200,
+    ) -> list[dict]:
+        """Active minutes grouped by local day and/or project (N5, serves
+        UC3 -- "what have I been working on"). Each row carries session_ids
+        as evidence: the sessions that make up that bucket's total, traceable
+        back via `sessions resume`/`sessions context`."""
+        group_cols = [c for c in by.split(",") if c in ("day", "project")] or ["day"]
+        col_sql = {"day": "sa.local_date", "project": "s.project_name"}
+        select_cols = ", ".join(f"{col_sql[c]} AS {c}" for c in group_cols)
+        group_by = ", ".join(col_sql[c] for c in group_cols)
+
+        conditions = []
+        params = []
+        if start:
+            conditions.append("sa.local_date >= ?")
+            params.append(start)
+        if end:
+            conditions.append("sa.local_date <= ?")
+            params.append(end)
+        if project:
+            conditions.append("(s.project_name LIKE ? OR s.project LIKE ?)")
+            params.extend([f"%{project}%", f"%{project}%"])
+        if project_id:
+            conditions.append("s.project_id = ?")
+            params.append(project_id)
+        if client:
+            conditions.append("s.client LIKE ?")
+            params.append(f"%{client}%")
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
+        where = " AND ".join(conditions) if conditions else "1=1"
+
+        rows = self.conn.execute(
+            f"""
+            SELECT {select_cols},
+                   SUM(sa.active_minutes) AS active_minutes,
+                   COUNT(DISTINCT sa.session_id) AS session_count,
+                   GROUP_CONCAT(DISTINCT s.client) AS clients,
+                   GROUP_CONCAT(DISTINCT s.project_name) AS projects,
+                   GROUP_CONCAT(DISTINCT sa.session_id) AS session_ids,
+                   GROUP_CONCAT(DISTINCT s.title_display) AS titles
+            FROM session_activity sa
+            JOIN sessions s ON s.session_id = sa.session_id
+            WHERE {where}
+            GROUP BY {group_by}
+            ORDER BY {group_by} DESC
+            LIMIT ?
+            """,
+            [*params, limit],
+        ).fetchall()
+        return [dict(r) for r in rows]
+
     def latest_compaction_summary(self, session_id: str) -> str | None:
         """The most recent compaction-summary topic for a session, if any
         (N3, serves UC5's "where did we leave off")."""

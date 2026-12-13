@@ -18,6 +18,8 @@ Usage:
     sessions resume --project .                 # where did we leave off (current folder)
     sessions resume --project . --branch oauth  # ...on a specific branch
     sessions recent --include-automated         # include scratch/SDK/near-empty sessions
+    sessions activity --week                    # active time per day, this week
+    sessions activity --by project --format freshbooks   # FreshBooks-ready CSV
     sessions find --tool Task --week            # filter sessions
     sessions find --file setup-memory-workflow  # sessions that touched a path
     sessions files setup-memory-workflow        # sessions that touched a path, with op counts
@@ -34,8 +36,9 @@ ask Claude directly; the session-index skill searches, reads matching sessions,
 and synthesizes in-session via a subagent. See skills/session-index/SKILL.md.
 """
 
+import csv
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 try:
@@ -73,6 +76,7 @@ SUBCOMMANDS = {
     "index",
     "search",
     "resume",
+    "activity",
 }
 
 
@@ -125,6 +129,92 @@ def _format_resume_entry(r: dict, searcher: SessionSearch) -> str:
     lines.append(f"│  → {_resume_command(r)}")
     lines.append(f"╰{'─' * 48}")
     return "\n".join(lines)
+
+
+def _minutes_to_hhmm(minutes: int) -> str:
+    h, m = divmod(max(0, minutes), 60)
+    return f"{h:02d}:{m:02d}"
+
+
+def _activity_date_range(args) -> tuple[str | None, str | None]:
+    """Resolve --week/--last-week/--from/--to into (start, end) ISO dates."""
+    if args.from_date or args.to_date:
+        return args.from_date, args.to_date
+    today = datetime.now().date()
+    if args.last_week:
+        return (today - timedelta(days=13)).isoformat(), (today - timedelta(days=7)).isoformat()
+    if args.week:
+        return (today - timedelta(days=6)).isoformat(), today.isoformat()
+    return None, None
+
+
+def _print_activity_table(rows: list[dict], group_cols: list[str]) -> None:
+    for r in rows:
+        label = " / ".join(str(r[c]) for c in group_cols)
+        hhmm = _minutes_to_hhmm(r["active_minutes"] or 0)
+        print(f"  {label:30s}  {hhmm}  ({r['session_count']} sessions)  {r.get('titles') or ''}"[:160])
+
+
+def _write_csv_rows(header: list[str], rows: list[list[str]]) -> None:
+    """Proper CSV quoting (csv.writer) -- a naive comma-join breaks as soon as
+    a title or a multi-client bucket contains a comma, which real session
+    data does."""
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(header)
+    writer.writerows(rows)
+
+
+def _print_activity_freshbooks(rows: list[dict]) -> None:
+    out_rows = []
+    for r in rows:
+        date = r.get("day", "")
+        hhmm = _minutes_to_hhmm(r["active_minutes"] or 0)
+        client_project = r.get("clients") or r.get("projects") or ""
+        description = r.get("titles") or ""
+        out_rows.append([date, hhmm, client_project, description])
+    _write_csv_rows(["Date", "Duration", "Client/Project", "Description"], out_rows)
+
+
+def _print_activity_csv(rows: list[dict], group_cols: list[str]) -> None:
+    out_rows = []
+    for r in rows:
+        vals = [str(r[c]) for c in group_cols]
+        vals += [
+            str(r["active_minutes"] or 0),
+            _minutes_to_hhmm(r["active_minutes"] or 0),
+            str(r["session_count"]),
+            r.get("titles") or "",
+        ]
+        out_rows.append(vals)
+    _write_csv_rows([*group_cols, "active_minutes", "duration", "session_count", "description"], out_rows)
+
+
+def _print_activity_md(rows: list[dict], group_cols: list[str]) -> None:
+    print("| " + " | ".join([*group_cols, "duration", "sessions"]) + " |")
+    print("|" + "---|" * (len(group_cols) + 2))
+    for r in rows:
+        vals = [str(r[c]) for c in group_cols]
+        print("| " + " | ".join([*vals, _minutes_to_hhmm(r["active_minutes"] or 0), str(r["session_count"])]) + " |")
+
+
+def _print_activity(rows: list[dict], group_cols: list[str], fmt: str) -> None:
+    """Render `sessions activity` rows in the requested --format (N5, serves
+    UC3). Kept out of main() so this dispatch doesn't pile its branches onto
+    the already-oversized dispatch function."""
+    if fmt == "json":
+        import json as _json
+
+        print(_json.dumps(rows, indent=2))
+    elif fmt == "csv":
+        _print_activity_csv(rows, group_cols)
+    elif fmt == "md":
+        _print_activity_md(rows, group_cols)
+    elif fmt == "freshbooks":
+        _print_activity_freshbooks(rows)
+    elif not rows:
+        print("No activity in range.")
+    else:
+        _print_activity_table(rows, group_cols)
 
 
 def _resolve_dot_project(args) -> None:
@@ -234,6 +324,20 @@ def main():
     sp.add_argument("path", nargs="?", help="File path substring")
     sp.add_argument("--session", metavar="ID", help="List files touched in one session")
     sp.add_argument("-n", "--limit", type=int, default=20)
+
+    # activity
+    sp = subparsers.add_parser("activity", help="Active time by day/project (serves UC3)")
+    sp.add_argument("--week", action="store_true", help="Last 7 days")
+    sp.add_argument("--last-week", action="store_true", help="The 7 days before that")
+    sp.add_argument("--from", dest="from_date", metavar="DATE", help="Start date (YYYY-MM-DD)")
+    sp.add_argument("--to", dest="to_date", metavar="DATE", help="End date (YYYY-MM-DD)")
+    sp.add_argument("--by", default="day", help="Group by: day, project, or day,project")
+    sp.add_argument(
+        "--format", default="table", choices=["table", "csv", "json", "md", "freshbooks"], help="Output format"
+    )
+    sp.add_argument("--project", help="Filter by project")
+    sp.add_argument("--client", help="Filter by client")
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
 
     # resume
     sp = subparsers.add_parser("resume", help="Where did we leave off, per project/branch")
@@ -394,6 +498,24 @@ def main():
             for r in results:
                 print(format_result(r))
                 print()
+        finally:
+            searcher.close()
+
+    elif args.command == "activity":
+        searcher = SessionSearch(db_path=db_path)
+        searcher.connect()
+        try:
+            start, end = _activity_date_range(args)
+            group_cols = [c for c in args.by.split(",") if c in ("day", "project")] or ["day"]
+            rows = searcher.activity(
+                by=args.by,
+                start=start,
+                end=end,
+                project=args.project,
+                client=args.client,
+                include_automated=args.include_automated,
+            )
+            _print_activity(rows, group_cols, args.format)
         finally:
             searcher.close()
 

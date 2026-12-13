@@ -18,7 +18,7 @@ import json
 import socket
 import sqlite3
 import sys
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from pathlib import Path
 
 try:
@@ -31,7 +31,7 @@ except ImportError:
 # Bump whenever _parse_session's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 10
+PARSER_VERSION = 11
 
 
 def resolve_project_identity(cwd_path: str | None) -> tuple[str | None, str | None]:
@@ -190,6 +190,15 @@ class SessionIndexer:
                 FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS session_activity (
+                session_id TEXT NOT NULL,
+                local_date TEXT NOT NULL,
+                active_minutes INTEGER DEFAULT 0,
+                PRIMARY KEY (session_id, local_date),
+                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_activity_date ON session_activity(local_date);
             CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project);
             CREATE INDEX IF NOT EXISTS idx_sessions_client ON sessions(client);
             CREATE INDEX IF NOT EXISTS idx_sessions_start ON sessions(start_time);
@@ -263,10 +272,26 @@ class SessionIndexer:
         stat = path.stat()
         return hashlib.md5(f"{stat.st_size}:{stat.st_mtime}".encode()).hexdigest()
 
-    def _compute_activity(self, timestamps: list[str]) -> tuple[int, int]:
-        """Active minutes (gaps over idle_gap_minutes don't count) and distinct
-        local-calendar-day count (F4, fixes B5 -- duration_minutes conflated idle
-        time with active time)."""
+    @staticmethod
+    def _split_gap_across_days(start: datetime, end: datetime) -> dict:
+        """One active gap's seconds, bucketed by the local calendar day(s) it
+        spans (N5, serves UC3): a gap that crosses local midnight is split
+        proportionally rather than attributed whole to its start or end day."""
+        seconds_by_day = {}
+        cursor = start
+        while cursor < end:
+            day_end = datetime.combine(cursor.date() + timedelta(days=1), time.min, tzinfo=cursor.tzinfo)
+            segment_end = min(end, day_end)
+            seconds_by_day[cursor.date()] = (
+                seconds_by_day.get(cursor.date(), 0.0) + (segment_end - cursor).total_seconds()
+            )
+            cursor = segment_end
+        return seconds_by_day
+
+    def _compute_activity_by_day(self, timestamps: list[str]) -> dict:
+        """Active minutes per local calendar date (N5, serves UC3 -- feeds
+        `sessions activity`). Same idle-gap exclusion as _compute_activity,
+        but bucketed by day instead of summed into one total."""
         idle_gap_seconds = config.get_idle_gap_minutes() * 60
         parsed = []
         for ts in timestamps:
@@ -274,16 +299,31 @@ class SessionIndexer:
                 parsed.append(datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone())
             except ValueError:
                 continue
-        if not parsed:
-            return 0, 0
         parsed.sort()
-        active_seconds = 0.0
+        seconds_by_day: dict = {}
         for prev, curr in zip(parsed, parsed[1:]):
             gap = (curr - prev).total_seconds()
-            if gap <= idle_gap_seconds:
-                active_seconds += gap
-        active_days = len({p.date() for p in parsed})
-        return int(active_seconds / 60), active_days
+            if gap > idle_gap_seconds:
+                continue
+            for day, secs in self._split_gap_across_days(prev, curr).items():
+                seconds_by_day[day] = seconds_by_day.get(day, 0.0) + secs
+        return {day.isoformat(): int(secs / 60) for day, secs in seconds_by_day.items()}
+
+    def _compute_activity(self, timestamps: list[str]) -> tuple[int, int]:
+        """Active minutes (gaps over idle_gap_minutes don't count) and distinct
+        local-calendar-day count (F4, fixes B5 -- duration_minutes conflated idle
+        time with active time). active_minutes is the sum of the per-day
+        breakdown (N5) so the two always agree exactly, never drifting apart
+        from independent rounding."""
+        by_day_minutes = self._compute_activity_by_day(timestamps)
+        active_minutes = sum(by_day_minutes.values())
+        local_dates = set()
+        for ts in timestamps:
+            try:
+                local_dates.add(datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().date())
+            except ValueError:
+                continue
+        return active_minutes, len(local_dates)
 
     def _extract_tool_usage(self, entry: dict, tools: dict, agents: dict, skills: dict) -> None:
         """Count tool_use blocks in one assistant entry; routes Agent/Task to `agents`
@@ -633,6 +673,7 @@ class SessionIndexer:
                 pass
 
         active_minutes, active_days = self._compute_activity(all_timestamps)
+        activity_by_day = self._compute_activity_by_day(all_timestamps)
 
         cwd, cc_version, entrypoint, project_id, project_display = self._resolve_session_context(
             cwd_counts, version_counts, entrypoint_counts, project_dir
@@ -694,6 +735,7 @@ class SessionIndexer:
             "duration_minutes": duration,
             "active_minutes": active_minutes,
             "active_days": active_days,
+            "activity_by_day": activity_by_day,
             "project_id": project_id,
             "project_display": project_display,
             "cwd": cwd,
@@ -939,6 +981,7 @@ class SessionIndexer:
 
             self._upsert_session_content(data)
             self._upsert_session_files(data)
+            self._upsert_session_activity(data)
 
             # Add topics from compaction summaries (don't delete existing hook-captured topics)
             for topic in data["topics"]:
@@ -992,6 +1035,16 @@ class SessionIndexer:
                     session_id, path, rel_path, op, count, first_ts, last_ts
                 ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (data["session_id"], f["path"], f["rel_path"], f["op"], f["count"], f["first_ts"], f["last_ts"]),
+            )
+
+    def _upsert_session_activity(self, data: dict) -> None:
+        """Upsert the per-local-day active-minutes rows (N5, serves UC3).
+        Snapshot lifecycle, same as the other derived per-session tables."""
+        self.conn.execute("DELETE FROM session_activity WHERE session_id=?", (data["session_id"],))
+        for local_date, minutes in data["activity_by_day"].items():
+            self.conn.execute(
+                "INSERT INTO session_activity (session_id, local_date, active_minutes) VALUES (?, ?, ?)",
+                (data["session_id"], local_date, minutes),
             )
 
     def _needs_reparse(self, existing, current_hash: str, force: bool) -> bool:

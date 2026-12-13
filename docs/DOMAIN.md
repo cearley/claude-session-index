@@ -23,8 +23,11 @@ with one new raw-JSONL read (`analyzer.last_messages()`, reusing the F1
 Claude's last reply, which `session_content`'s one-row-per-role shape can't
 recover on its own. N6 landed (`sessions.is_automated`, fixes G5 -- see the
 **Session** table above); `recent`, `find` and `analytics` now exclude
-automated sessions by default (`--include-automated` opts back in). Will be
-updated again as the rest of Phase 2 (N4, N5, N7-N10) lands.
+automated sessions by default (`--include-automated` opts back in). N5
+landed as `sessions activity` (renamed from the roadmap's "timesheet" --
+see **Activity by day** below), with a `--format freshbooks` opt-in for
+billing use on top of a neutral default. Will be updated again as the rest
+of Phase 2 (N4, N7-N10) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -66,7 +69,7 @@ The aggregate root. One row per JSONL file.
 | `parser_version` | Stamped with the indexer's `PARSER_VERSION` constant on every (re)parse. `backfill_all`/`index_incremental` re-parse a row when its hash changed **or** `parser_version < PARSER_VERSION` (NULL counts as stale) — this is what lets a parser-logic fix reach existing rows without requiring `file_hash` to change (closes the gap in old roadmap item B9; carries out invariant 2 below). `sessions index --force` bypasses both checks and re-parses everything. |
 | `source_env` | Which configured `projects_dir` this file was found under — see **Environment**. |
 | `start_time`, `end_time`, `duration_minutes` | Wall-clock span of the transcript. |
-| `active_minutes`, `active_days` | F4, fixes B5: `active_minutes` sums gaps between consecutive timestamped entries, excluding any gap over `idle_gap_minutes` (config, default 15) entirely -- not capping it, dropping it. `active_days` counts distinct **local** calendar dates with activity (timestamps are UTC in the JSONL; converted via `datetime.astimezone()`, which uses the indexing machine's local timezone). `duration_minutes` is kept as the wall-clock span but is no longer the "time spent" figure.|
+| `active_minutes`, `active_days` | F4, fixes B5: `active_minutes` sums gaps between consecutive timestamped entries, excluding any gap over `idle_gap_minutes` (config, default 15) entirely -- not capping it, dropping it. N5: `active_minutes` is now the sum of the per-local-day breakdown below (**Activity by day**), so the session-level total and the per-day rows never drift apart from independent rounding. `active_days` counts distinct **local** calendar dates with activity (timestamps are UTC in the JSONL; converted via `datetime.astimezone()`, which uses the indexing machine's local timezone). `duration_minutes` is kept as the wall-clock span but is no longer the "time spent" figure.|
 | `exchange_count` | F6, fixes B10: count of real user turns -- `user` entries `text.py` classifies as `REAL` or `SLASH_COMMAND` (so tool-result-only entries, harness noise, skill bodies, interrupts and compaction summaries don't count as a "turn"). |
 | `message_count` | F6: the raw count `exchange_count` used to be -- every `user`+`assistant` JSONL entry, noise and tool-result entries included. Kept because it's still useful as "how much happened," distinct from "how many real turns." |
 | `model`, `has_compaction`, `compaction_count` | F6, fixes B7: `model` is now the most-used *non-synthetic* model by message count (falls back to the most-used model overall if every model seen was synthetic -- see **Model usage** below), not whichever model the first assistant entry happened to use. `has_compaction`/`compaction_count` are whether compaction was ever detected (F3: either a legacy `type:"summary"` entry, or the current `type:"system", subtype:"compact_boundary"` marker) and how many times. |
@@ -85,6 +88,7 @@ with no enforced FK beyond `ON DELETE CASCADE`, plus one many-to-one relationshi
 - **1 → many Skill**
 - **1 → many Model usage** (F6, one row per distinct model actually used)
 - **1 → many Files touched** (N2, one row per distinct path+op)
+- **1 → many Activity by day** (N5, one row per local calendar date with active time)
 - **1 → 1 SessionContent** (its FTS projection)
 - **many → 1 Project** (NULL when no entry in the file carried a `cwd`)
 
@@ -171,6 +175,27 @@ and treating it as one would make "files touched" mean something closer to
 and `sessions find --file <substr>` both query this table (substring match on
 `path` or `rel_path`); `sessions files --session <id>` lists one session's
 full file history.
+
+### Activity by day — `session_activity`, composite PK `(session_id, local_date)`
+
+New in N5, serves UC3 ("what have I been working on," generalized from the
+roadmap's FreshBooks-specific framing -- not everyone using this fork bills
+a client). Snapshot lifecycle, same as the other derived per-session tables.
+One row per local calendar date the session had any active (non-idle) time
+on, with that date's `active_minutes`. A gap that crosses local midnight is
+split proportionally between the two days
+(`SessionIndexer._split_gap_across_days`) rather than attributed whole to
+either one. `sessions.active_minutes` (F4) is now defined as the sum of
+this breakdown, so the session-level total and the per-day rows can never
+drift apart from independent rounding. `SessionSearch.activity()` groups
+these rows by day and/or project, summing minutes and carrying each
+bucket's `session_ids` as evidence (traceable via `sessions resume`/
+`sessions context`). The CLI command is `sessions activity`, not
+`sessions timesheet` as the roadmap first named it -- the capability itself
+(and its `--format table|csv|json|md` output) stays neutral; a
+`--format freshbooks` convenience export (Date, duration HH:MM,
+client/project, description, with real CSV quoting) is the one
+billing-shaped opt-in on top.
 
 ### Project — `projects`, PK `project_id`
 
@@ -269,6 +294,7 @@ Session 1 ──* Tool            (snapshot, replaced on re-index)
 Session 1 ──* Agent           (snapshot, replaced on re-index)
 Session 1 ──* Skill           (snapshot, replaced on re-index)
 Session 1 ──* Files touched   (snapshot, replaced on re-index)
+Session 1 ──* Activity by day (snapshot, replaced on re-index)
 Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
 ```
 
