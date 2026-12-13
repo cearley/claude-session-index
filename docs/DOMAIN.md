@@ -322,12 +322,12 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
    file is the source of truth, the DB is a projection" -- a projection of a file that
    no longer exists can't be refreshed.
 3. **Child-table lifecycle is not uniform.** Tool/Agent/Skill/Model usage/Files
-   touched/SessionContent are snapshots (delete+reinsert every index run). Topic is append-only for
+   touched/Activity by day/SessionContent are snapshots (delete+reinsert every index run). Topic is append-only for
    hook-sourced rows and add-only-if-absent for compaction-sourced rows. F5's
    `projects` table is a third kind, a shared *dimension*, not a per-session
    child: insert-or-update, never deleted, and pointed at by many sessions rather
    than owned by one (see **Project** above). A future table (per the roadmap's
-   planned `session_files`, `session_events`) needs to pick one of these
+   planned `session_events`) needs to pick one of these
    lifecycles deliberately, not inherit one by accident.
 4. **Raw-JSONL parsing is (mostly) boundary-isolated.** Only `SessionIndexer._parse_session`
    and `topic_capture.py`'s own tail-reader touch transcript format assumptions
