@@ -28,8 +28,9 @@ landed as `sessions activity` (renamed from the roadmap's "timesheet" --
 see **Activity by day** below), with a `--format freshbooks` opt-in for
 billing use on top of a neutral default. N4 landed as `sessions cost` (token
 usage, cache-hit-rate, and an opt-in estimated-cost column -- see **Model
-usage** below); it adds no table. Will be updated again as the rest of
-Phase 2 (N7-N10) lands.
+usage** below); it adds no table. N7 landed (the ordered event log,
+`session_events`, and `sessions audit first-tool` -- see **Ordered event
+log** below). Will be updated again as the rest of Phase 2 (N8-N10) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -91,6 +92,7 @@ with no enforced FK beyond `ON DELETE CASCADE`, plus one many-to-one relationshi
 - **1 → many Model usage** (F6, one row per distinct model actually used)
 - **1 → many Files touched** (N2, one row per distinct path+op)
 - **1 → many Activity by day** (N5, one row per local calendar date with active time)
+- **1 → many Ordered event** (N7, one row per event-producing transcript entry, in order)
 - **1 → 1 SessionContent** (its FTS projection)
 - **many → 1 Project** (NULL when no entry in the file carried a `cwd`)
 
@@ -230,6 +232,49 @@ bucket's `session_ids` as evidence (traceable via `sessions resume`/
 client/project, description, with real CSV quoting) is the one
 billing-shaped opt-in on top.
 
+### Ordered event log — `session_events`, composite PK `(session_id, seq)`
+
+New in N7 (serves UC4 -- "did I do X before Y"). Snapshot lifecycle, same as
+the other derived per-session tables: every row is rederivable from the
+transcript, so unlike Topic's `hook_*` rows there's nothing a re-index could
+lose. Where the tables above are per-session *totals*, this one keeps
+*order*: one row per transcript entry (or per `tool_use`/failing
+`tool_result` block within one) that counts as an event, with `seq` a plain
+0-based counter in transcript order. `ts` is the entry's timestamp; it
+often ties between rows, which is why `seq`, not `ts`, is the order.
+`kind` is one of:
+
+| `kind` | From | `name` | `detail` |
+|---|---|---|---|
+| `user` | a `user` entry `text.py` classifies `REAL` | NULL | the cleaned prompt |
+| `slash` | a `user` entry classified `SLASH_COMMAND` | the command, with `/` | its args |
+| `interrupt` | a `user` entry classified `INTERRUPT` | NULL | the marker text |
+| `tool` | an assistant `tool_use` block not covered below | tool name | first of `file_path`/`notebook_path`/`command`/`pattern`/`url`/`query`/`description` in its input |
+| `agent` | an `Agent`/`Task` `tool_use` | `subagent_type` (default `general-purpose`, as in **Agent**) | its `description` |
+| `skill` | a `Skill` `tool_use` with `input.skill` | the skill | its `args` |
+| `compact` | a `compact_boundary` system entry or legacy `type:"summary"` entry | `compactMetadata.trigger` (`manual`/`auto`), else NULL | NULL |
+| `error` | a `tool_result` block with `is_error: true`, or an assistant entry with `isApiErrorMessage` | the failing tool's name (looked up by `tool_use_id`), or `api_error` | the error text |
+
+`detail` is capped at 100 chars -- a hint, not a transcript copy.
+Successful tool results, harness noise, skill bodies and compaction-summary
+user entries produce no row. `kind='tool'` deliberately excludes Agent/Skill
+calls, so "the first N tool calls" means first N ordinary tool calls.
+`SessionSearch.first_tool_audit()` backs `sessions audit first-tool --match
+<substr> [--within N] [--before-edit] [--project ...]`: sessions with at
+least one `tool` row where no `tool` row among the first N has a `name`
+containing `<substr>`. `--before-edit` narrows the window to `tool` rows
+before the session's first `Edit`/`Write`/`MultiEdit`/`NotebookEdit` (the
+same edit tools **Files touched** records) and skips sessions that never
+edited. Sessions with no `tool` rows -- including any not re-parsed since
+N7 -- are never listed.
+
+Known gap (found while sampling real transcripts, Dec 2026, not introduced
+here): some slash commands -- built-in/local ones like `/config` or `/mcp` --
+are logged as `type:"system", subtype:"local_command"` entries carrying the
+`<command-name>` wrapper, not as `user` entries. Neither `slash` events nor
+**Skill**'s `source='slash'` rows pick these up today; both follow the same
+`user`-entry rule.
+
 ### Project — `projects`, PK `project_id`
 
 New in F5, fixes B6/G6. Promoted from a derived label to a real entity, at the
@@ -328,6 +373,7 @@ Session 1 ──* Agent           (snapshot, replaced on re-index)
 Session 1 ──* Skill           (snapshot, replaced on re-index)
 Session 1 ──* Files touched   (snapshot, replaced on re-index)
 Session 1 ──* Activity by day (snapshot, replaced on re-index)
+Session 1 ──* Ordered event   (snapshot, replaced on re-index; ordered by seq)
 Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
 ```
 
@@ -355,13 +401,14 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
    file is the source of truth, the DB is a projection" -- a projection of a file that
    no longer exists can't be refreshed.
 3. **Child-table lifecycle is not uniform.** Tool/Agent/Skill/Model usage/Files
-   touched/Activity by day/SessionContent are snapshots (delete+reinsert every index run). Topic is append-only for
+   touched/Activity by day/Ordered event log/SessionContent are snapshots (delete+reinsert every index run). Topic is append-only for
    hook-sourced rows and add-only-if-absent for compaction-sourced rows. F5's
    `projects` table is a third kind, a shared *dimension*, not a per-session
    child: insert-or-update, never deleted, and pointed at by many sessions rather
-   than owned by one (see **Project** above). A future table (per the roadmap's
-   planned `session_events`) needs to pick one of these
-   lifecycles deliberately, not inherit one by accident.
+   than owned by one (see **Project** above). Any future table needs to pick
+   one of these lifecycles deliberately, not inherit one by accident --
+   `session_events` (N7) picked snapshot because every row is rederivable
+   from the transcript.
 4. **Raw-JSONL parsing is (mostly) boundary-isolated.** Only `SessionIndexer._parse_session`
    and `topic_capture.py`'s own tail-reader touch transcript format assumptions
    directly. `search.py`, `analyzer.py`, and `cli.py` only ever query SQLite — except
@@ -380,9 +427,9 @@ Skills/slash-commands used, per-model usage, and files touched are now modeled
 search now covers Claude's own replies and compaction summaries, not just the
 user's messages (`session_content`'s `role` column, N1). Dollar cost is
 computed at query time from an optional config price table (N4), never
-stored. Per-event ordering and friction signals are still not modeled
-anywhere in the current schema — real gaps, cataloged with a proposed new
-entity (`session_events`) in the roadmap's Phase 2.
+stored. Per-event ordering is now modeled too (`session_events`, N7).
+Friction signals are still not modeled anywhere in the current schema — a
+real gap, cataloged in the roadmap's Phase 2.
 This document is the "what exists now" half of that pair; treat the roadmap as the
 "what's proposed" half, and keep new entities' lifecycle choice (see invariant 3)
 explicit when any of them land.

@@ -25,6 +25,7 @@ Usage:
     sessions find --file setup-memory-workflow  # sessions that touched a path
     sessions files setup-memory-workflow        # sessions that touched a path, with op counts
     sessions files --session a5b111c6           # files touched in one session
+    sessions audit first-tool --match basic-memory --within 10   # sessions that didn't start with it
     sessions tools                              # top tools across sessions
     sessions tools "Bash"                       # sessions using specific tool
     sessions topics <session_id>                # topic timeline
@@ -80,6 +81,7 @@ SUBCOMMANDS = {
     "resume",
     "activity",
     "cost",
+    "audit",
 }
 
 
@@ -614,6 +616,33 @@ def _cmd_files(args) -> None:
         searcher.close()
 
 
+def _cmd_audit_first_tool(args) -> None:
+    searcher = SessionSearch(db_path=args.db_path)
+    searcher.connect()
+    try:
+        results = searcher.first_tool_audit(
+            args.match,
+            within=args.within,
+            before_edit=args.before_edit,
+            project=args.project,
+            project_id=getattr(args, "project_id", None),
+            include_automated=args.include_automated,
+            limit=args.limit,
+        )
+        scope = f"first {args.within} tool calls" + (" before the first edit" if args.before_edit else "")
+        if not results:
+            print(f"No matching sessions lack '{args.match}' in their {scope}.")
+            return
+        print(f"\n🔎 {len(results)} sessions without '{args.match}' in their {scope}\n")
+        for r in results:
+            sid = r["session_id"][:8]
+            title = r.get("title_display") or r.get("title") or "(unnamed)"
+            date = r["start_time"][:10] if r.get("start_time") else ""
+            print(f"  ◆ {sid} · {date} · {r.get('project_name') or ''}  {title}")
+    finally:
+        searcher.close()
+
+
 def _cmd_topics(args) -> None:
     searcher = SessionSearch(db_path=args.db_path)
     searcher.connect()
@@ -839,6 +868,18 @@ def main():
     sp.add_argument("--branch", help="Filter by git branch")
     sp.add_argument("-n", "--limit", type=int, default=3)
     sp.set_defaults(func=_cmd_resume)
+
+    # audit (N7) -- questions answered from the ordered event log
+    sp = subparsers.add_parser("audit", help="Audit tool-call order across sessions")
+    audit_sub = sp.add_subparsers(dest="audit_command", required=True)
+    sp = audit_sub.add_parser("first-tool", help="Sessions whose first N tool calls never matched a tool name")
+    sp.add_argument("--match", required=True, help="Tool name substring, e.g. basic-memory")
+    sp.add_argument("--within", type=int, default=10, help="How many leading tool calls to check (default 10)")
+    sp.add_argument("--before-edit", action="store_true", help="Only count tool calls before the first file edit")
+    sp.add_argument("--project", help='Filter by project, or "." for the current folder')
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
+    sp.add_argument("-n", "--limit", type=int, default=50)
+    sp.set_defaults(func=_cmd_audit_first_tool)
 
     # topics
     sp = subparsers.add_parser("topics", help="Topic timeline for a session")

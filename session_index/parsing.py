@@ -29,7 +29,7 @@ except ImportError:
 # should pick up. backfill_all/index_incremental re-parse a row when its
 # stored parser_version is older than this, even if the source file's hash
 # hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 12
+PARSER_VERSION = 13
 
 
 @dataclass
@@ -46,6 +46,7 @@ class TranscriptFacts:
     models: list[dict]
     model: str | None
     files: list[dict]
+    events: list[dict]
     activity_by_day: dict[str, int]
     active_minutes: int
     active_days: int
@@ -293,6 +294,81 @@ def _resolve_duration(start_time: str | None, end_time: str | None) -> int | Non
         return None
 
 
+_EVENT_DETAIL_CHARS = 100
+# First input key present wins as a tool event's `detail` -- a short hint at
+# what the call was about, not a dump of its arguments.
+_TOOL_DETAIL_KEYS = ("file_path", "notebook_path", "command", "pattern", "url", "query", "description")
+
+
+def _add_event(events: list, ts: str | None, kind: str, name: str | None = None, detail=None) -> None:
+    """Append one ordered event row (N7). `seq` is the row's position in the
+    transcript's event stream -- timestamps tie, `seq` never does."""
+    detail = str(detail).strip()[:_EVENT_DETAIL_CHARS] if detail else None
+    events.append({"seq": len(events), "ts": ts, "kind": kind, "name": name, "detail": detail or None})
+
+
+def _classify_tool_event(item: dict) -> tuple[str, str, str | None]:
+    """(kind, name, detail) for one tool_use block: Agent/Task become `agent`
+    events named by subagent_type, Skill becomes `skill` named by the skill,
+    everything else is a plain `tool` event named by the tool."""
+    tool = item.get("name", "")
+    tool_input = item.get("input", {}) or {}
+    if tool in ("Agent", "Task"):
+        return "agent", tool_input.get("subagent_type") or "general-purpose", tool_input.get("description")
+    if tool == "Skill" and tool_input.get("skill"):
+        return "skill", tool_input["skill"], tool_input.get("args")
+    detail = next((tool_input[k] for k in _TOOL_DETAIL_KEYS if isinstance(tool_input.get(k), str)), None)
+    return "tool", tool, detail
+
+
+def _extract_assistant_events(entry: dict, ts: str | None, events: list, tool_names: dict) -> None:
+    """One event per tool_use block, plus an `error` event for an API-error
+    placeholder reply. Records tool_use ids so a later failing tool_result
+    can be named after the tool that failed."""
+    if entry.get("isApiErrorMessage"):
+        _add_event(events, ts, "error", "api_error", entry.get("error"))
+    msg_content = entry.get("message", {}).get("content", [])
+    if not isinstance(msg_content, list):
+        return
+    for item in msg_content:
+        if isinstance(item, dict) and item.get("type") == "tool_use":
+            tool_names[item.get("id")] = item.get("name", "")
+            _add_event(events, ts, *_classify_tool_event(item))
+
+
+def _extract_user_events(entry: dict, ts: str | None, events: list, tool_names: dict) -> None:
+    """A real prompt, slash command, or interrupt marker is one event; a
+    tool-result entry yields an `error` event per `is_error: true` result.
+    Noise, skill bodies and compaction summaries yield nothing (the
+    compaction itself is logged from its boundary marker)."""
+    classified = text_rules.classify_user_entry(entry)
+    content = entry.get("message", {}).get("content", "")
+    if classified.kind == text_rules.EntryKind.REAL:
+        _add_event(events, ts, "user", None, classified.text)
+    elif classified.kind == text_rules.EntryKind.SLASH_COMMAND:
+        _add_event(events, ts, "slash", classified.slash_name, classified.slash_args)
+    elif classified.kind == text_rules.EntryKind.INTERRUPT:
+        _add_event(events, ts, "interrupt", None, text_rules.extract_text_from_content(content))
+    elif classified.kind == text_rules.EntryKind.TOOL_RESULT_ONLY:
+        for item in content:
+            if item.get("is_error") is True:
+                detail = text_rules.extract_text_from_content(item.get("content", ""))
+                _add_event(events, ts, "error", tool_names.get(item.get("tool_use_id")), detail)
+
+
+def _extract_events(entry: dict, events: list, tool_names: dict) -> None:
+    """Append this entry's ordered event rows, if any (N7) -- one of `user`,
+    `slash`, `interrupt`, `tool`, `skill`, `agent`, `compact`, `error`."""
+    entry_type = entry.get("type")
+    ts = entry.get("timestamp")
+    if entry_type == "assistant":
+        _extract_assistant_events(entry, ts, events, tool_names)
+    elif entry_type == "user":
+        _extract_user_events(entry, ts, events, tool_names)
+    elif entry_type == "summary" or (entry_type == "system" and entry.get("subtype") == "compact_boundary"):
+        _add_event(events, ts, "compact", (entry.get("compactMetadata") or {}).get("trigger"))
+
+
 def scan_transcript(entries: list[dict], idle_gap_minutes: int) -> TranscriptFacts:
     """Single pass over one session's parsed JSONL entries, producing every
     transcript fact `indexer.py` needs to build a `sessions` row. The caller
@@ -310,6 +386,8 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int) -> TranscriptFac
     user_prompts: list[str] = []
     assistant_texts: list[str] = []
     files: dict = {}
+    events: list[dict] = []
+    tool_names_by_id: dict = {}
     tools: dict = {}
     agents: dict = {}
     skills: dict = {}
@@ -337,6 +415,7 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int) -> TranscriptFac
         if branch:
             git_branch = branch
         timestamp = entry.get("timestamp")
+        _extract_events(entry, events, tool_names_by_id)
 
         if timestamp:
             if start_time is None:
@@ -445,6 +524,7 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int) -> TranscriptFac
         models=models,
         model=model,
         files=file_rows,
+        events=events,
         activity_by_day=activity_by_day,
         active_minutes=active_minutes,
         active_days=active_days,

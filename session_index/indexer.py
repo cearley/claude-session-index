@@ -198,7 +198,19 @@ class SessionIndexer:
                 FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS session_events (
+                session_id TEXT NOT NULL,
+                seq INTEGER NOT NULL,
+                ts TEXT,
+                kind TEXT NOT NULL,
+                name TEXT,
+                detail TEXT,
+                PRIMARY KEY (session_id, seq),
+                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+            );
+
             CREATE INDEX IF NOT EXISTS idx_activity_date ON session_activity(local_date);
+            CREATE INDEX IF NOT EXISTS idx_events_kind_name ON session_events(kind, name);
             CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project);
             CREATE INDEX IF NOT EXISTS idx_sessions_client ON sessions(client);
             CREATE INDEX IF NOT EXISTS idx_sessions_start ON sessions(start_time);
@@ -439,6 +451,7 @@ class SessionIndexer:
             "fts_assistant_content": fts_assistant_content,
             "fts_summary_content": fts_summary_content,
             "files": facts.files,
+            "events": facts.events,
             "topics": topic_entries,
         }
 
@@ -644,6 +657,7 @@ class SessionIndexer:
             self._upsert_session_content(data)
             self._upsert_session_files(data)
             self._upsert_session_activity(data)
+            self._upsert_session_events(data)
 
             # Add topics from compaction summaries (don't delete existing hook-captured topics)
             for topic in data["topics"]:
@@ -708,6 +722,16 @@ class SessionIndexer:
                 "INSERT INTO session_activity (session_id, local_date, active_minutes) VALUES (?, ?, ?)",
                 (data["session_id"], local_date, minutes),
             )
+
+    def _upsert_session_events(self, data: dict) -> None:
+        """Upsert the ordered event log (N7). Snapshot lifecycle, same as
+        the other derived per-session tables -- every row is rederivable
+        from the transcript, unlike hook_* topics."""
+        self.conn.execute("DELETE FROM session_events WHERE session_id=?", (data["session_id"],))
+        self.conn.executemany(
+            "INSERT INTO session_events (session_id, seq, ts, kind, name, detail) VALUES (?, ?, ?, ?, ?, ?)",
+            [(data["session_id"], e["seq"], e["ts"], e["kind"], e["name"], e["detail"]) for e in data["events"]],
+        )
 
     def _needs_reparse(self, existing, current_hash: str, force: bool) -> bool:
         """True if a session row must be (re)parsed: forced, missing, hash-changed,

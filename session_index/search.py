@@ -567,6 +567,68 @@ class SessionSearch:
             row["estimated_cost"] = costs.get(row[group])
             row["unpriced_models"] = sorted(unpriced.get(row[group], []))
 
+    def first_tool_audit(
+        self,
+        match: str,
+        within: int = 10,
+        before_edit: bool = False,
+        project: str = None,
+        project_id: str = None,
+        include_automated: bool = False,
+        limit: int = 50,
+    ) -> list[dict]:
+        """Sessions where no tool name matching `match` (substring) appears
+        among their first `within` `kind='tool'` events (N7, AC-N7-1).
+        `before_edit` narrows that window further to tool calls before the
+        session's first file-editing call, and only considers sessions that
+        edited something. Sessions with no tool events at all (including
+        rows not yet re-parsed since N7) are never listed."""
+        conditions = ["s.session_id IN (SELECT session_id FROM tool_rows)"]
+        params: list = [within, f"%{match}%", 1 if before_edit else 0]
+        if before_edit:
+            conditions.append("s.session_id IN (SELECT session_id FROM first_edit)")
+        if project:
+            conditions.append("(s.project_name LIKE ? OR s.project LIKE ?)")
+            params.extend([f"%{project}%", f"%{project}%"])
+        if project_id:
+            conditions.append("s.project_id = ?")
+            params.append(project_id)
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
+        where = " AND ".join(conditions)
+
+        rows = self.conn.execute(
+            f"""
+            WITH tool_rows AS (
+                SELECT session_id, seq, name,
+                       ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY seq) AS rn
+                FROM session_events
+                WHERE kind = 'tool'
+            ),
+            first_edit AS (
+                SELECT session_id, MIN(seq) AS edit_seq
+                FROM session_events
+                WHERE kind = 'tool' AND name IN ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')
+                GROUP BY session_id
+            )
+            SELECT s.session_id, s.title, s.title_display, s.start_time, s.project_name
+            FROM sessions s
+            WHERE NOT EXISTS (
+                SELECT 1 FROM tool_rows t
+                LEFT JOIN first_edit fe ON fe.session_id = t.session_id
+                WHERE t.session_id = s.session_id
+                  AND t.rn <= ?
+                  AND t.name LIKE ?
+                  AND (? = 0 OR t.seq < fe.edit_seq)
+            )
+              AND {where}
+            ORDER BY s.start_time DESC
+            LIMIT ?
+            """,
+            [*params, limit],
+        ).fetchall()
+        return [dict(r) for r in rows]
+
     def latest_compaction_summary(self, session_id: str) -> str | None:
         """The most recent compaction-summary topic for a session, if any
         (N3, serves UC5's "where did we leave off")."""
