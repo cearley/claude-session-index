@@ -1,0 +1,67 @@
+# Tech debt ledger
+
+Durable record for Phase P0 (`.omc/plans/session-roadmap-p0-refactor.md`), the
+refactor done before resuming the roadmap at Phase P1
+(`.omc/plans/session-roadmap-remaining.md`). Created in Step 0 so it exists
+from the start of P0, not as an afterthought (committed, unlike
+`.omc/plans/`, so it survives across sessions/machines).
+
+## Complexipy: before/after
+
+Pinned `complexipy@9.0.0`, run as `uvx complexipy@9.0.0 session_index/`.
+"Before" is the baseline captured at the start of P0 (2026-12-13, commit
+`acd715f`). The two functions in **bold** are P0's actual targets — the ones
+every remaining roadmap item (N4, N7, N8, N9) would otherwise have kept
+adding branches to.
+
+| Function | Before | After Step 1 | After Step 2 | After Step 3 |
+|---|---|---|---|---|
+| **`cli.py::main`** | 165 | TBD | — | TBD |
+| **`indexer.py::SessionIndexer._parse_session`** | 108 | — | TBD | — |
+| `search.py::main` (legacy CLI) | 106 | — | — | TBD (collapses into `cli.main`) |
+| `analyzer.py::format_analytics` | 41 | — | — | deferred (see below) |
+| `analyzer.py::extract_exchanges` | 37 | — | — | deferred (see below) |
+| `indexer.py::SessionIndexer.backfill_all` | 24 | — | — | — |
+| `indexer.py::SessionIndexer.index_incremental` | 24 | — | — | — |
+| `analyzer.py::format_context` | 25 | — | — | deferred (see below) |
+| `search.py::find` | 20 | — | — | TBD (may move/stay) |
+| `config.py::get_project_names` | 18 | — | — | deferred (see below) |
+| `search.py::format_result` | 16 | — | — | TBD (may move/stay) |
+
+`backfill_all`/`index_incremental` and `search.py::find`/`format_result` are
+over complexipy's default threshold but were never in scope for P0 (not named
+in the plan's four steps); listed here for visibility, not as P0 work.
+
+## Key decisions from this phase
+
+- Legacy standalone CLIs (`session-search`, `session-analyze`) collapse into
+  `cli.main` rather than gaining a new `format.py` — `_env_label`,
+  `_resume_command`, `format_result` move into `cli.py`, which already holds
+  the rest of the output-formatting helpers (`_print_activity*`).
+- `session_index/parsing.py` is the sole parsing boundary extracted out of
+  `indexer.py` for P0 — `is_automated_session` stays indexer-side (mixes
+  transcript facts with the `exclude_projects` config policy, not a pure
+  parsing fact).
+- No package split (`cli/`, `indexer/` as directories) — one new
+  well-named module (`parsing.py`) over a deep hierarchy. Considered and
+  rejected for now.
+- `cli.py`'s dispatch flattens to one `_cmd_x(args)` function per subcommand,
+  registered via `sub.set_defaults(func=_cmd_x)` next to its own
+  `add_parser(...)` call — not a separate `COMMANDS` dict kept in sync by
+  hand.
+
+## Deferred (not fixed this phase, tracked here)
+
+| Item | Why deferred |
+|---|---|
+| `analyzer.py`: `format_analytics`, `extract_exchanges`, `format_context` | Out of scope per the plan's Step 3 notes — when tackled, split `analyzer.py` along its actual two responsibilities (reading transcripts for display vs. running SQL analytics + formatting them), not function-by-function by complexity score. |
+| `config.py::get_project_names` | Not named in any P0 step. |
+| `analyzer.extract_exchanges`/`last_messages` as a *third* raw-JSONL reader | DOMAIN.md invariant 4 currently names two parsing-boundary readers (`SessionIndexer._parse_session` / `parsing.scan_transcript` post-P0, and `topic_capture.py`'s tail-reader); these `analyzer.py` functions are a third, narrower one (read for display of an already-identified session, never to establish identity or index). DOMAIN.md invariant 4 should be updated to name all three. |
+| `indexer.py::main()` (the `session-index` entry point) | Explicitly out of scope per the plan: not in complexipy's failure list, and serves direct indexer control (`--backfill`, `--incremental`, single-session re-index, `--stats`) that `sessions index` doesn't fully overlap with. |
+| Complexipy threshold check in CI/lint-delta | Optional follow-up noted in the plan's Verification section, not blocking: would stop N4-N9 from silently re-bloating `main()`/`_parse_session` the way this review caught. |
+
+## After this phase
+
+Resume at Phase P1 of `.omc/plans/session-roadmap-remaining.md` (N4 /
+N7-start / S4 as parallel-capable tracks). N4 can start as soon as Step 1
+lands, without waiting for Step 2 or 3.
