@@ -18,20 +18,20 @@ adding branches to.
 |---|---|---|---|---|
 | **`cli.py::main`** | 165 | 13 | 13 | — |
 | **`indexer.py::SessionIndexer._parse_session`** | 108 | — | 27 | — |
-| `search.py::main` (legacy CLI) | 106 | — | 106 | TBD (collapses into `cli.main`) |
+| `search.py::main` (legacy CLI) | 106 | — | 106 | deleted (collapsed into `cli.main`) |
 | `analyzer.py::format_analytics` | 41 | — | 41 | deferred (see below) |
 | `analyzer.py::extract_exchanges` | 37 | — | 37 | deferred (see below) |
 | `indexer.py::SessionIndexer.backfill_all` | 24 | — | 24 | — |
 | `indexer.py::SessionIndexer.index_incremental` | 24 | — | 24 | — |
 | `analyzer.py::format_context` | 25 | — | 25 | deferred (see below) |
-| `search.py::find` | 20 | — | 20 | TBD (may move/stay) |
+| `search.py::find` | 20 | — | 20 | 20 (stays in `search.py`) |
 | `config.py::get_project_names` | 18 | — | 18 | deferred (see below) |
-| `search.py::format_result` | 16 | — | 16 | TBD (may move/stay) |
+| `cli.py::format_result` (was `search.py`) | 16 | — | 16 | 16 (moved, unchanged) |
 | `session_index/parsing.py::scan_transcript` (new) | n/a | — | 78 | — |
 
-`backfill_all`/`index_incremental` and `search.py::find`/`format_result` are
-over complexipy's default threshold but were never in scope for P0 (not named
-in the plan's four steps); listed here for visibility, not as P0 work.
+`backfill_all`/`index_incremental` and `search.py::find` are over
+complexipy's default threshold but were never in scope for P0 (not named in
+the plan's four steps); listed here for visibility, not as P0 work.
 
 **Step 1 landed** (2026-12-13): `cli.py`'s dispatch is now 13 `_cmd_x(args)`
 functions (plus `_print_search_context`, pulled out of `_cmd_search` for the
@@ -63,6 +63,20 @@ stub N7 event-extraction addition only touches `parsing.py` (a new
 `_extract_n7_events` helper + a `TranscriptFacts` field) plus a schema/
 upsert change in `indexer.py` -- `_parse_session`'s control flow doesn't
 move.
+
+**Step 3 landed** (2026-12-13, two commits): `session-search`/`session-analyze`
+now resolve to `session_index.cli:main` in `pyproject.toml` -- the same
+commands, flags, and output as `sessions`, not their old standalone argparse
+CLIs (confirmed via grep that `skills/`, `hooks/`, and `launchagent/` depend
+on neither CLI's actual flags; `skills/session-index/SKILL.md` has one
+informational mention only). `_env_label`, `_format_snippet_line`,
+`format_result`, and `_resume_command` moved from `search.py` into `cli.py`
+(their only remaining callers); `session_index.search:main` and
+`session_index.analyzer:main` -- now unreferenced by anything -- are deleted.
+`search.py` holds only `SessionSearch` and its private SQL helpers;
+`analyzer.py` holds only its two capabilities (context retrieval, analytics)
+as plain functions. `indexer.py::main()` is untouched, per the plan's
+explicit scope note below. This is the last step of Phase P0.
 
 ## Key decisions from this phase
 
