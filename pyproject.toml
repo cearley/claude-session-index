@@ -29,8 +29,8 @@ classifiers = [
 [project.scripts]
 sessions = "session_index.cli:main"
 session-index = "session_index.indexer:main"
-session-search = "session_index.search:main"
-session-analyze = "session_index.analyzer:main"
+session-search = "session_index.cli:main"
+session-analyze = "session_index.cli:main"
 session-topic-capture = "session_index.topic_capture:main"
 
 [project.urls]
