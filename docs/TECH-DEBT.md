@@ -16,7 +16,7 @@ adding branches to.
 
 | Function | Before | After Step 1 | After Step 2 | After Step 3 |
 |---|---|---|---|---|
-| **`cli.py::main`** | 165 | TBD | — | TBD |
+| **`cli.py::main`** | 165 | 13 | — | — |
 | **`indexer.py::SessionIndexer._parse_session`** | 108 | — | TBD | — |
 | `search.py::main` (legacy CLI) | 106 | — | — | TBD (collapses into `cli.main`) |
 | `analyzer.py::format_analytics` | 41 | — | — | deferred (see below) |
@@ -31,6 +31,15 @@ adding branches to.
 `backfill_all`/`index_incremental` and `search.py::find`/`format_result` are
 over complexipy's default threshold but were never in scope for P0 (not named
 in the plan's four steps); listed here for visibility, not as P0 work.
+
+**Step 1 landed** (2026-12-13): `cli.py`'s dispatch is now 13 `_cmd_x(args)`
+functions (plus `_print_search_context`, pulled out of `_cmd_search` for the
+same reason) registered via `sub.set_defaults(func=_cmd_x)`. Every function in
+`cli.py` now passes complexipy; `main`'s own complexity is 13, almost entirely
+the argparse setup (still flagged by ruff's unrelated `too-many-statements`
+check at 105, down from 323 -- that's a statement-count rule, not
+complexipy's cognitive-complexity score). `search.py::main` (the legacy CLI,
+Step 3's target) is untouched and still at 106.
 
 ## Key decisions from this phase
 
