@@ -57,6 +57,43 @@ def _escape_fts_query(query: str) -> str:
     return " ".join(tokens)
 
 
+# `sessions cost` (N4) grouping columns. "day" is the session's local
+# start-date: session_models has no per-message timestamps, so a session
+# crossing midnight attributes all its tokens to the day it started (unlike
+# session_activity's exact per-day split -- see DOMAIN.md, Model usage).
+_COST_GROUPS = {
+    "project": "s.project_name",
+    "model": "sm.model",
+    "env": "s.source_env",
+    "day": "date(s.start_time, 'localtime')",
+}
+
+_USAGE_SUMS = """
+    SUM(sm.input_tokens) AS input_tokens,
+    SUM(sm.output_tokens) AS output_tokens,
+    SUM(sm.cache_creation_input_tokens) AS cache_creation_input_tokens,
+    SUM(sm.cache_read_input_tokens) AS cache_read_input_tokens,
+    SUM(sm.input_tokens + sm.output_tokens + sm.cache_creation_input_tokens
+        + sm.cache_read_input_tokens) AS total_tokens
+"""
+
+
+def _model_rates(model: str, price_table: dict) -> dict | None:
+    """Rates for a model: exact or longest-prefix key in the price table."""
+    matches = [k for k in price_table if model.startswith(k)]
+    return price_table[max(matches, key=len)] if matches else None
+
+
+def _estimate_cost(row, rates: dict) -> float:
+    """USD for one row of token sums, with rates in USD per million tokens."""
+    return (
+        row["input_tokens"] * rates.get("input", 0)
+        + row["output_tokens"] * rates.get("output", 0)
+        + row["cache_creation_input_tokens"] * rates.get("cache_write", 0)
+        + row["cache_read_input_tokens"] * rates.get("cache_read", 0)
+    ) / 1_000_000
+
+
 class SessionSearch:
     def __init__(self, db_path: Path = None):
         self.db_path = db_path or config.get_db_path()
@@ -450,6 +487,85 @@ class SessionSearch:
             [*params, limit],
         ).fetchall()
         return [dict(r) for r in rows]
+
+    def cost(
+        self,
+        by: str = "model",
+        since: str = None,
+        include_automated: bool = False,
+        price_table: dict = None,
+        limit: int = 200,
+    ) -> list[dict]:
+        """Token usage from session_models grouped by project, model, env or
+        day (N4). Each row carries the four usage sums, session_count and
+        cache_hit_rate (cache_read / (cache_read + input), None when both are
+        0). With a non-empty price_table, rows also get estimated_cost (None
+        if none of the bucket's models is priced) and unpriced_models; without
+        one, those keys are absent. `since` filters on sessions.start_time."""
+        group = by if by in _COST_GROUPS else "model"
+        col = _COST_GROUPS[group]
+
+        conditions = []
+        params = []
+        if since:
+            conditions.append("s.start_time >= ?")
+            params.append(since)
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
+        where = " AND ".join(conditions) if conditions else "1=1"
+        order = "day DESC" if group == "day" else "total_tokens DESC"
+
+        rows = self.conn.execute(
+            f"""
+            SELECT {col} AS {group}, {_USAGE_SUMS},
+                   SUM(sm.messages) AS messages,
+                   COUNT(DISTINCT sm.session_id) AS session_count
+            FROM session_models sm
+            JOIN sessions s ON s.session_id = sm.session_id
+            WHERE {where}
+            GROUP BY {col}
+            ORDER BY {order}
+            LIMIT ?
+            """,
+            [*params, limit],
+        ).fetchall()
+
+        results = []
+        for r in rows:
+            d = dict(r)
+            denom = d["cache_read_input_tokens"] + d["input_tokens"]
+            d["cache_hit_rate"] = d["cache_read_input_tokens"] / denom if denom else None
+            results.append(d)
+        if price_table:
+            self._add_estimated_cost(results, group, where, params, price_table)
+        return results
+
+    def _add_estimated_cost(self, rows: list[dict], group: str, where: str, params: list, price_table: dict) -> None:
+        """Price each (bucket, model) pair separately -- rates are per model,
+        and a project/env/day bucket can mix models."""
+        col = _COST_GROUPS[group]
+        per_model = self.conn.execute(
+            f"""
+            SELECT {col} AS bucket, sm.model AS model, {_USAGE_SUMS}
+            FROM session_models sm
+            JOIN sessions s ON s.session_id = sm.session_id
+            WHERE {where}
+            GROUP BY {col}, sm.model
+            """,
+            params,
+        ).fetchall()
+
+        costs: dict = {}
+        unpriced: dict = {}
+        for r in per_model:
+            rates = _model_rates(r["model"], price_table)
+            if rates is not None:
+                costs[r["bucket"]] = costs.get(r["bucket"], 0.0) + _estimate_cost(r, rates)
+            elif r["total_tokens"]:
+                unpriced.setdefault(r["bucket"], []).append(r["model"])
+        for row in rows:
+            row["estimated_cost"] = costs.get(row[group])
+            row["unpriced_models"] = sorted(unpriced.get(row[group], []))
 
     def latest_compaction_summary(self, session_id: str) -> str | None:
         """The most recent compaction-summary topic for a session, if any

@@ -21,6 +21,7 @@ DEFAULTS = {
     "idle_gap_minutes": 15,
     "assistant_text_cap_chars": 200000,
     "exclude_projects": [],
+    "price_table": {},
 }
 
 CONFIG_FILE = Path.home() / ".session-index" / "config.json"
@@ -160,6 +161,16 @@ def get_exclude_projects() -> list[str]:
     G5) -- e.g. scratch or test repos that would otherwise skew analytics,
     timesheets and `recent`."""
     return get_config().get("exclude_projects", DEFAULTS["exclude_projects"])
+
+
+def get_price_table() -> dict[str, dict[str, float]]:
+    """Optional per-model prices for `sessions cost`'s estimated-cost column
+    (N4). Empty by default, which disables the column -- token counts and
+    cache-hit-rate are still shown. Keys are model names or prefixes (the
+    longest matching prefix wins, so "claude-sonnet-5" covers dated
+    variants); values are USD per million tokens for any of "input",
+    "output", "cache_write", "cache_read" (a missing rate counts as 0)."""
+    return get_config().get("price_table", DEFAULTS["price_table"])
 
 
 def get_project_names() -> dict[str, str]:

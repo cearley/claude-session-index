@@ -20,6 +20,7 @@ Usage:
     sessions recent --include-automated         # include scratch/SDK/near-empty sessions
     sessions activity --week                    # active time per day, this week
     sessions activity --by project --format freshbooks   # FreshBooks-ready CSV
+    sessions cost --week --by model             # tokens + cache-hit-rate per model
     sessions find --tool Task --week            # filter sessions
     sessions find --file setup-memory-workflow  # sessions that touched a path
     sessions files setup-memory-workflow        # sessions that touched a path, with op counts
@@ -39,7 +40,7 @@ and synthesizes in-session via a subagent. See skills/session-index/SKILL.md.
 import csv
 import os
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 try:
@@ -78,6 +79,7 @@ SUBCOMMANDS = {
     "search",
     "resume",
     "activity",
+    "cost",
 }
 
 
@@ -314,6 +316,42 @@ def _print_activity(rows: list[dict], group_cols: list[str], fmt: str) -> None:
         _print_activity_table(rows, group_cols)
 
 
+def _cost_since(args) -> str | None:
+    """Resolve --week/--month/--days into a UTC cutoff comparable with the
+    stored (UTC, `Z`-suffixed) sessions.start_time strings."""
+    days = args.days or (7 if args.week else 30 if args.month else None)
+    if not days:
+        return None
+    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _format_cost(r: dict) -> str:
+    cost = r.get("estimated_cost")
+    text = "n/a" if cost is None else f"${cost:,.2f}" if cost >= 1 else f"${cost:.4f}"
+    return text + ("*" if r.get("unpriced_models") else "")
+
+
+def _print_cost_table(rows: list[dict], group: str, show_cost: bool) -> None:
+    """Render `sessions cost` rows (N4). The est_cost column only appears
+    when a price table is configured -- omitted, not shown as zero."""
+    header = f"  {group:40s} {'input':>12} {'output':>12} {'cache_write':>12} {'cache_read':>13} "
+    header += f"{'hit%':>6} {'sessions':>8}"
+    print(header + (f" {'est_cost':>10}" if show_cost else ""))
+    for r in rows:
+        label = r[group] or "(none)"
+        if group == "env":
+            label = _env_label(label)
+        rate = r["cache_hit_rate"]
+        line = (
+            f"  {label[:40]:40s} {r['input_tokens']:>12,} {r['output_tokens']:>12,} "
+            f"{r['cache_creation_input_tokens']:>12,} {r['cache_read_input_tokens']:>13,} "
+            f"{'-' if rate is None else f'{rate * 100:.1f}%':>6} {r['session_count']:>8}"
+        )
+        print(line + (f" {_format_cost(r):>10}" if show_cost else ""))
+    if show_cost and any(r.get("unpriced_models") for r in rows):
+        print("\n  * excludes models not in price_table")
+
+
 def _resolve_dot_project(args) -> None:
     """If --project was given as '.', resolve the current folder's git-root (or
     plain) identity and route it through the exact `project_id` filter instead of
@@ -467,6 +505,25 @@ def _cmd_activity(args) -> None:
             include_automated=args.include_automated,
         )
         _print_activity(rows, group_cols, args.format)
+    finally:
+        searcher.close()
+
+
+def _cmd_cost(args) -> None:
+    searcher = SessionSearch(db_path=args.db_path)
+    searcher.connect()
+    try:
+        price_table = config.get_price_table()
+        rows = searcher.cost(
+            by=args.by,
+            since=_cost_since(args),
+            include_automated=args.include_automated,
+            price_table=price_table,
+        )
+        if not rows:
+            print("No token usage in range.")
+            return
+        _print_cost_table(rows, args.by, show_cost=bool(price_table))
     finally:
         searcher.close()
 
@@ -762,6 +819,19 @@ def main():
     sp.add_argument("--client", help="Filter by client")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.set_defaults(func=_cmd_activity)
+
+    # cost
+    sp = subparsers.add_parser(
+        "cost",
+        help="Token usage and cache-hit-rate (N4); est. cost once price_table is set in config",
+    )
+    period = sp.add_mutually_exclusive_group()
+    period.add_argument("--week", action="store_true", help="Last 7 days")
+    period.add_argument("--month", action="store_true", help="Last 30 days")
+    period.add_argument("--days", type=int, help="Last N days")
+    sp.add_argument("--by", default="model", choices=["project", "model", "env", "day"], help="Group by")
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
+    sp.set_defaults(func=_cmd_cost)
 
     # resume
     sp = subparsers.add_parser("resume", help="Where did we leave off, per project/branch")

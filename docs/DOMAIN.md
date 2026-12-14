@@ -26,8 +26,10 @@ recover on its own. N6 landed (`sessions.is_automated`, fixes G5 -- see the
 automated sessions by default (`--include-automated` opts back in). N5
 landed as `sessions activity` (renamed from the roadmap's "timesheet" --
 see **Activity by day** below), with a `--format freshbooks` opt-in for
-billing use on top of a neutral default. Will be updated again as the rest
-of Phase 2 (N4, N7-N10) lands.
+billing use on top of a neutral default. N4 landed as `sessions cost` (token
+usage, cache-hit-rate, and an opt-in estimated-cost column -- see **Model
+usage** below); it adds no table. Will be updated again as the rest of
+Phase 2 (N7-N10) lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -156,6 +158,37 @@ files Dec 2026), so counting every entry would double- or triple-count both
 messages and tokens. `_extract_model_usage` keeps only the first entry seen for
 each `message.id`. `Session.model` (above) is derived from this table: the
 most-used non-synthetic model by message count.
+
+This table backs two capabilities: activity analytics (`Session.model`,
+`sessions analytics`) and, since N4, **cost** (`sessions cost`,
+`SessionSearch.cost()`). `cost()` sums the four usage columns per project,
+model, environment (`source_env`) or day, and computes
+`cache_hit_rate = cache_read_input_tokens / (cache_read_input_tokens +
+input_tokens)` (NULL when both are 0, e.g. `<synthetic>`). It excludes
+automated sessions by default (`--include-automated` opts back in), like
+`recent`/`find`/`analytics`/`activity`. Because it reads the deduped rows
+above, a streamed response is counted once in the rollup too (regression-
+tested in `tests/test_cost_query.py`).
+
+- **Estimated cost is opt-in.** `config.price_table` defaults to `{}`; with
+  no entries, `sessions cost` shows tokens and cache-hit-rate only, and the
+  `est_cost` column is omitted entirely, not shown as zero. Entries map a
+  model name or prefix (longest matching prefix wins, so `claude-sonnet-5`
+  covers its dated variants) to USD-per-million-token rates for `input`,
+  `output`, `cache_write`, `cache_read`. Rates apply per model, so a
+  project/env/day bucket that mixes models is priced model by model. A
+  bucket's cost sums only its priced models; models with tokens but no
+  price entry are listed as `unpriced_models` (the CLI marks such a bucket
+  with `*`, or `n/a` if nothing in it is priced). Prices are never stored
+  in the DB -- cost is computed at query time.
+- **`--by day` is an approximation, deliberately.** It buckets by the
+  session's local start-date (`date(sessions.start_time, 'localtime')`),
+  so a session that crosses midnight attributes *all* its tokens to the
+  day it started. This differs on purpose from **Activity by day**'s exact
+  per-day split of active minutes: `session_models` keeps one aggregate row
+  per session+model with no per-message timestamps, so there is nothing to
+  split tokens by. Not a bug -- if exact per-day token attribution is ever
+  needed, it requires a per-message (or per-day) usage table first.
 
 ### Files touched — `session_files`, composite PK `(session_id, path, op)`
 
@@ -345,10 +378,11 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
 Skills/slash-commands used, per-model usage, and files touched are now modeled
 (`session_skills`, F2; `session_models`, F6; `session_files`, N2), and full-text
 search now covers Claude's own replies and compaction summaries, not just the
-user's messages (`session_content`'s `role` column, N1). Per-event ordering,
-actual *cost* (dollars, not raw token counts), and friction signals are still not
-modeled anywhere in the current schema — real gaps, cataloged with proposed new
-entities (`session_events`, `session_activity`) in the roadmap's Phase 2.
+user's messages (`session_content`'s `role` column, N1). Dollar cost is
+computed at query time from an optional config price table (N4), never
+stored. Per-event ordering and friction signals are still not modeled
+anywhere in the current schema — real gaps, cataloged with a proposed new
+entity (`session_events`) in the roadmap's Phase 2.
 This document is the "what exists now" half of that pair; treat the roadmap as the
 "what's proposed" half, and keep new entities' lifecycle choice (see invariant 3)
 explicit when any of them land.
