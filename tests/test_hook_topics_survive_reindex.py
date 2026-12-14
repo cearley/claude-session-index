@@ -51,6 +51,35 @@ def test_hook_session_end_topic_survives_backfill_rescan(indexer, project_dir, p
     assert rows[0]["topic"] == "Refactored the auth module"
 
 
+def test_forced_reindex_replaces_session_events_but_keeps_hook_topics(indexer, project_dir):
+    """AC-N7-2: session_events is a snapshot (delete+reinsert), session_topics'
+    hook_* rows are not -- a forced re-index must do both at once."""
+    path = copy_fixture("events-session", project_dir)
+    session_id = path.stem
+
+    assert indexer.index_session(file_path=str(path)) is True
+    indexer.add_topic(session_id, "Fixing the login redirect", source="hook_periodic", exchange_number=1)
+    events_before = indexer.conn.execute(
+        "SELECT seq, kind, name, detail FROM session_events WHERE session_id=? ORDER BY seq", (session_id,)
+    ).fetchall()
+    assert events_before
+    indexer.conn.execute(
+        "INSERT INTO session_events (session_id, seq, kind, name) VALUES (?, 999, 'tool', 'Stale')", (session_id,)
+    )
+    indexer.conn.commit()
+
+    indexer.backfill_all(force=True)
+
+    events_after = indexer.conn.execute(
+        "SELECT seq, kind, name, detail FROM session_events WHERE session_id=? ORDER BY seq", (session_id,)
+    ).fetchall()
+    assert [tuple(r) for r in events_after] == [tuple(r) for r in events_before]
+    topics = indexer.conn.execute(
+        "SELECT topic, source FROM session_topics WHERE session_id=? AND source='hook_periodic'", (session_id,)
+    ).fetchall()
+    assert [tuple(r) for r in topics] == [("Fixing the login redirect", "hook_periodic")]
+
+
 def test_compaction_summary_topics_are_added_not_duplicated_on_reindex(indexer, project_dir):
     path = copy_fixture("compaction-session", project_dir)
     session_id = path.stem
