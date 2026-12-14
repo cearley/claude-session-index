@@ -18,20 +18,21 @@ import json
 import socket
 import sqlite3
 import sys
-from datetime import datetime, time, timedelta
+from datetime import datetime
 from pathlib import Path
 
 try:
     from . import config
-    from . import text as text_rules
+    from . import parsing
 except ImportError:
     import config
-    import text as text_rules
+    import parsing
 
-# Bump whenever _parse_session's output changes in a way existing rows should pick up.
+# Re-exported from parsing.py, the module that now owns it -- bumped whenever
+# scan_transcript's output changes in a way existing rows should pick up.
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 11
+PARSER_VERSION = parsing.PARSER_VERSION
 
 
 def resolve_project_identity(cwd_path: str | None) -> tuple[str | None, str | None]:
@@ -274,123 +275,30 @@ class SessionIndexer:
 
     @staticmethod
     def _split_gap_across_days(start: datetime, end: datetime) -> dict:
-        """One active gap's seconds, bucketed by the local calendar day(s) it
-        spans (N5, serves UC3): a gap that crosses local midnight is split
-        proportionally rather than attributed whole to its start or end day."""
-        seconds_by_day = {}
-        cursor = start
-        while cursor < end:
-            day_end = datetime.combine(cursor.date() + timedelta(days=1), time.min, tzinfo=cursor.tzinfo)
-            segment_end = min(end, day_end)
-            seconds_by_day[cursor.date()] = (
-                seconds_by_day.get(cursor.date(), 0.0) + (segment_end - cursor).total_seconds()
-            )
-            cursor = segment_end
-        return seconds_by_day
+        """Delegates to parsing.py; kept for direct callers (test_activity_by_day.py)."""
+        return parsing._split_gap_across_days(start, end)
 
     def _compute_activity_by_day(self, timestamps: list[str]) -> dict:
-        """Active minutes per local calendar date (N5, serves UC3 -- feeds
-        `sessions activity`). Same idle-gap exclusion as _compute_activity,
-        but bucketed by day instead of summed into one total."""
-        idle_gap_seconds = config.get_idle_gap_minutes() * 60
-        parsed = []
-        for ts in timestamps:
-            try:
-                parsed.append(datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone())
-            except ValueError:
-                continue
-        parsed.sort()
-        seconds_by_day: dict = {}
-        for prev, curr in zip(parsed, parsed[1:]):
-            gap = (curr - prev).total_seconds()
-            if gap > idle_gap_seconds:
-                continue
-            for day, secs in self._split_gap_across_days(prev, curr).items():
-                seconds_by_day[day] = seconds_by_day.get(day, 0.0) + secs
-        return {day.isoformat(): int(secs / 60) for day, secs in seconds_by_day.items()}
+        """Delegates to parsing.py, supplying the one config value it needs."""
+        return parsing._compute_activity_by_day(timestamps, config.get_idle_gap_minutes())
 
     def _compute_activity(self, timestamps: list[str]) -> tuple[int, int]:
-        """Active minutes (gaps over idle_gap_minutes don't count) and distinct
-        local-calendar-day count (F4, fixes B5 -- duration_minutes conflated idle
-        time with active time). active_minutes is the sum of the per-day
-        breakdown (N5) so the two always agree exactly, never drifting apart
-        from independent rounding."""
-        by_day_minutes = self._compute_activity_by_day(timestamps)
-        active_minutes = sum(by_day_minutes.values())
-        local_dates = set()
-        for ts in timestamps:
-            try:
-                local_dates.add(datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().date())
-            except ValueError:
-                continue
-        return active_minutes, len(local_dates)
+        """Delegates to parsing.py, supplying the one config value it needs."""
+        return parsing._compute_activity(timestamps, config.get_idle_gap_minutes())
 
     def _extract_tool_usage(self, entry: dict, tools: dict, agents: dict, skills: dict) -> None:
-        """Count tool_use blocks in one assistant entry; routes Agent/Task to `agents`
-        and Skill to `skills` (F2, fixes B3/G3)."""
-        msg_content = entry.get("message", {}).get("content", [])
-        if not isinstance(msg_content, list):
-            return
-        for item in msg_content:
-            if not (isinstance(item, dict) and item.get("type") == "tool_use"):
-                continue
-            tool = item.get("name", "")
-            tools[tool] = tools.get(tool, 0) + 1
-            tool_input = item.get("input", {}) or {}
-
-            if tool in ("Agent", "Task"):
-                agent_type = tool_input.get("subagent_type") or "general-purpose"
-                agents[agent_type] = agents.get(agent_type, 0) + 1
-            elif tool == "Skill":
-                skill_name = tool_input.get("skill")
-                if skill_name:
-                    key = (skill_name, "tool")
-                    skills[key] = skills.get(key, 0) + 1
+        """Delegates to parsing.py."""
+        parsing._extract_tool_usage(entry, tools, agents, skills)
 
     @staticmethod
     def _extract_file_usage(entry: dict, files: dict, timestamp: str | None) -> None:
-        """Tally Read/Edit/Write/MultiEdit/NotebookEdit tool_use paths touched in
-        one assistant entry (N2, fixes G2). Grep/Glob path arguments are
-        deliberately excluded -- a search root isn't a file "touched"."""
-        msg_content = entry.get("message", {}).get("content", [])
-        if not isinstance(msg_content, list):
-            return
-        path_keys = {
-            "Read": "file_path",
-            "Edit": "file_path",
-            "Write": "file_path",
-            "MultiEdit": "file_path",
-            "NotebookEdit": "notebook_path",
-        }
-        for item in msg_content:
-            if not (isinstance(item, dict) and item.get("type") == "tool_use"):
-                continue
-            tool = item.get("name", "")
-            path_key = path_keys.get(tool)
-            if not path_key:
-                continue
-            path = (item.get("input", {}) or {}).get(path_key)
-            if not path:
-                continue
-            row = files.setdefault((path, tool), {"count": 0, "first_ts": timestamp, "last_ts": timestamp})
-            row["count"] += 1
-            row["last_ts"] = timestamp
+        """Delegates to parsing.py."""
+        parsing._extract_file_usage(entry, files, timestamp)
 
     @staticmethod
     def _build_file_rows(files: dict, cwd: str | None) -> list[dict]:
-        """Resolve each tallied (path, op) into a session_files row, computing
-        rel_path relative to the session's resolved cwd when possible (N2, fixes
-        G2)."""
-        rows = []
-        for (path, op), usage in files.items():
-            rel_path = None
-            if cwd:
-                try:
-                    rel_path = str(Path(path).relative_to(cwd))
-                except ValueError:
-                    rel_path = None
-            rows.append({"path": path, "rel_path": rel_path, "op": op, **usage})
-        return rows
+        """Delegates to parsing.py."""
+        return parsing._build_file_rows(files, cwd)
 
     @staticmethod
     def _is_automated_session(
@@ -421,231 +329,60 @@ class SessionIndexer:
 
     @staticmethod
     def _extract_model_usage(entry: dict, model_usage: dict, seen_message_ids: set) -> None:
-        """Tally one assistant entry's model + token usage, deduping streamed
-        duplicate chunks by `message.id` (F6, shared with N4 -- verified Dec 2026
-        that a duplicate chunk repeats the *final* usage, not a partial one, so
-        skipping already-seen ids is correct, not just an approximation)."""
-        msg = entry.get("message", {})
-        model = msg.get("model")
-        if not model:
-            return
-        msg_id = msg.get("id")
-        if msg_id:
-            if msg_id in seen_message_ids:
-                return
-            seen_message_ids.add(msg_id)
-        row = model_usage.setdefault(
-            model,
-            {
-                "messages": 0,
-                "input_tokens": 0,
-                "output_tokens": 0,
-                "cache_creation_input_tokens": 0,
-                "cache_read_input_tokens": 0,
-            },
-        )
-        row["messages"] += 1
-        usage = msg.get("usage") or {}
-        for field in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"):
-            row[field] += usage.get(field) or 0
+        """Delegates to parsing.py."""
+        parsing._extract_model_usage(entry, model_usage, seen_message_ids)
 
     @staticmethod
     def _track_session_context(
         entry: dict, cwd_counts: dict, version_counts: dict, entrypoint_counts: dict
     ) -> str | None:
-        """Tally one entry's cwd/version/entrypoint (most-common wins) and return
-        its gitBranch, if any, so the caller can keep the last-seen value (F5,
-        fixes B6/G6 -- cwd/version rarely change mid-session, but branch does,
-        e.g. on `git checkout`)."""
-        cwd = entry.get("cwd")
-        if cwd:
-            cwd_counts[cwd] = cwd_counts.get(cwd, 0) + 1
-        version = entry.get("version")
-        if version:
-            version_counts[version] = version_counts.get(version, 0) + 1
-        entrypoint = entry.get("entrypoint")
-        if entrypoint:
-            entrypoint_counts[entrypoint] = entrypoint_counts.get(entrypoint, 0) + 1
-        return entry.get("gitBranch")
+        """Delegates to parsing.py."""
+        return parsing._track_session_context(entry, cwd_counts, version_counts, entrypoint_counts)
 
-    def _resolve_session_context(
-        self, cwd_counts: dict, version_counts: dict, entrypoint_counts: dict, project_dir: str
-    ) -> tuple[str | None, str | None, str | None, str | None, str | None]:
-        """Reduce the per-entry tallies from `_track_session_context` to one
-        cwd/version/entrypoint (most-common) plus the resolved project identity
-        (F5, fixes B6/G6). A config.project_names override -- keyed by the raw
-        dir name (back-compat) or by the new project_id -- wins over the
-        cwd-derived display name."""
-        cwd = max(cwd_counts, key=cwd_counts.get) if cwd_counts else None
-        cc_version = max(version_counts, key=version_counts.get) if version_counts else None
-        entrypoint = max(entrypoint_counts, key=entrypoint_counts.get) if entrypoint_counts else None
+    def _resolve_project_display(self, cwd: str | None, project_dir: str) -> tuple[str | None, str | None]:
+        """Resolve a session's project identity from its (already-resolved)
+        cwd (F5, fixes B6/G6). A config.project_names override -- keyed by
+        the raw dir name (back-compat) or by the new project_id -- wins over
+        the cwd-derived display name. Needs config, so it stays indexer-side;
+        parsing.py only resolves the cwd itself (a pure per-entry tally)."""
         project_id, project_display = resolve_project_identity(cwd)
         if project_id:
             project_display = (
                 self.project_name_map.get(project_dir) or self.project_name_map.get(project_id) or project_display
             )
-        return cwd, cc_version, entrypoint, project_id, project_display
+        return project_id, project_display
 
     @staticmethod
     def _resolve_model(model_usage: dict) -> tuple[str | None, list[dict]]:
-        """Pick the session-level `model` as the most-used *non-synthetic* model
-        by message count (F6, fixes B7 -- the old code kept whichever model the
-        first assistant entry happened to use, which could be a synthetic/error
-        placeholder like `<synthetic>`). Falls back to the most-used model overall
-        if every model seen was synthetic. Also returns the full per-model
-        breakdown for the `session_models` table (shared with N4)."""
-        models = [{"model": m, **usage} for m, usage in model_usage.items()]
-        if not models:
-            return None, models
-        real = [m for m in models if not m["model"].startswith("<")]
-        candidates = real or models
-        best = max(candidates, key=lambda m: m["messages"])
-        return best["model"], models
+        """Delegates to parsing.py."""
+        return parsing._resolve_model(model_usage)
 
     def _parse_session(self, session_path: Path, source_env: str = None) -> dict | None:
-        """Parse a session JSONL file into indexable data."""
+        """Parse a session JSONL file into indexable data. Reads the file and
+        owns the one broad `try` around that I/O (a malformed file is this
+        method's problem); the per-entry parsing itself is
+        `parsing.scan_transcript`'s single pass, not this method's."""
         session_id = session_path.stem
         project_dir = session_path.parent.name
 
-        user_prompts = []
-        assistant_texts = []
-        files = {}
-        tools = {}
-        agents = {}
-        skills = {}
-        model_usage = {}
-        seen_message_ids = set()
-        real_user_turns = 0
-        message_count = 0
-        start_time = None
-        end_time = None
-        all_timestamps = []
-        has_compaction = False
-        compaction_count = 0
-        title = None
-        title_display = None
-        tags_str = None
-        summaries = []
-        cwd_counts = {}
-        version_counts = {}
-        entrypoint_counts = {}
-        git_branch = None
-
         try:
             with open(session_path, encoding="utf-8", errors="ignore") as f:
+                entries = []
                 for line in f:
                     try:
-                        entry = json.loads(line)
+                        entries.append(json.loads(line))
                     except json.JSONDecodeError:
                         continue
-
-                    entry_type = entry.get("type")
-                    branch = self._track_session_context(entry, cwd_counts, version_counts, entrypoint_counts)
-                    if branch:
-                        git_branch = branch
-                    timestamp = entry.get("timestamp")
-
-                    # Track timestamps
-                    if timestamp:
-                        if start_time is None:
-                            start_time = timestamp
-                        end_time = timestamp
-                        all_timestamps.append(timestamp)
-
-                    # Custom title (latest wins)
-                    if entry_type == "custom-title":
-                        title_display = entry.get("customTitle", "")
-                        # Parse ">>> NAME ... [tags]" format
-                        if title_display.startswith(">>>"):
-                            parts = title_display.split("......")
-                            name_part = parts[0].replace(">>>", "").strip()
-                            title = name_part
-                            if len(parts) > 1:
-                                tag_part = parts[-1].strip().strip("[]<>").strip()
-                                if tag_part:
-                                    tags_str = tag_part
-
-                    # Legacy compaction marker (pre-compact_boundary format)
-                    if entry_type == "summary":
-                        has_compaction = True
-                        compaction_count += 1
-                        summary_text = entry.get("summary", "")
-                        if summary_text:
-                            # Parse JSON summaries to extract clean title/text
-                            if summary_text.strip().startswith("{"):
-                                try:
-                                    parsed = json.loads(summary_text)
-                                    clean = parsed.get("title", "") or parsed.get("summary", "") or summary_text
-                                    summaries.append(clean)
-                                except (json.JSONDecodeError, AttributeError):
-                                    summaries.append(summary_text)
-                            else:
-                                summaries.append(summary_text)
-
-                    # Current compaction marker: type:"system", subtype:"compact_boundary"
-                    # (F3, fixes B4 -- verified against real session files Dec 2026).
-                    if entry_type == "system" and entry.get("subtype") == "compact_boundary":
-                        has_compaction = True
-                        compaction_count += 1
-
-                    # Count raw entries (B10: the old, overcounting exchange_count)
-                    if entry_type in ("user", "assistant"):
-                        message_count += 1
-
-                    if entry_type == "user":
-                        classified = text_rules.classify_user_entry(entry)
-                        if classified.kind == text_rules.EntryKind.COMPACTION_SUMMARY:
-                            summaries.append(classified.text)
-                        elif classified.kind == text_rules.EntryKind.SLASH_COMMAND:
-                            real_user_turns += 1
-                            key = (classified.slash_name, "slash")
-                            skills[key] = skills.get(key, 0) + 1
-                            if len(classified.text) > 10:
-                                user_prompts.append(classified.text)
-                        elif classified.kind == text_rules.EntryKind.REAL:
-                            real_user_turns += 1
-                            if len(classified.text) > 10:
-                                user_prompts.append(classified.text)
-
-                    # Extract tool usage, model/token usage, and reply text
-                    if entry_type == "assistant":
-                        msg = entry.get("message", {})
-                        msg_id = msg.get("id")
-                        is_streamed_duplicate = bool(msg_id) and msg_id in seen_message_ids
-                        self._extract_tool_usage(entry, tools, agents, skills)
-                        self._extract_model_usage(entry, model_usage, seen_message_ids)
-                        self._extract_file_usage(entry, files, timestamp)
-                        if not is_streamed_duplicate:
-                            reply_text = text_rules.extract_text_from_content(msg.get("content", "")).strip()
-                            if reply_text:
-                                assistant_texts.append(reply_text)
-
+            facts = parsing.scan_transcript(entries, config.get_idle_gap_minutes())
         except Exception as e:
             print(f"Error parsing {session_id}: {e}", file=sys.stderr)
             return None
 
-        # Auto-generate title if none was set explicitly
-        if not title_display and summaries:
-            title_display = summaries[0][:80]
-            if len(summaries[0]) > 80:
-                title_display = summaries[0][:77] + "..."
-            title = title_display
-        elif not title_display and user_prompts:
-            # Use first substantial user message, skipping bad title candidates
-            title_display = self._pick_title_from_prompts(user_prompts)
-            if title_display:
-                title = title_display
-
-        # Auto-derive tags from skills/slash-commands used when the old
-        # ">>> NAME ...... [tags]" title convention didn't set any explicitly
-        # (F7, fixes B7). Explicit title-tags always win.
-        if not tags_str and skills:
-            tags_str = ", ".join(sorted({name.lstrip("/") for name, _source in skills}))
-
-        # Detect client from user prompts + file paths in tool calls
+        # Detect client from user prompts + file paths in tool calls (config
+        # policy, so it stays here rather than in parsing.py).
         client = None
         if self.clients:
-            all_text = " ".join(user_prompts[:10]).lower()
+            all_text = " ".join(facts.user_prompts[:10]).lower()
             for c in self.clients:
                 if c.lower() in all_text:
                     client = c
@@ -662,34 +399,22 @@ class SessionIndexer:
             if not client:
                 client = self.default_client
 
-        # Calculate duration
-        duration = None
-        if start_time and end_time:
-            try:
-                s = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
-                e = datetime.fromisoformat(end_time.replace("Z", "+00:00"))
-                duration = int((e - s).total_seconds() / 60)
-            except:
-                pass
-
-        active_minutes, active_days = self._compute_activity(all_timestamps)
-        activity_by_day = self._compute_activity_by_day(all_timestamps)
-
-        cwd, cc_version, entrypoint, project_id, project_display = self._resolve_session_context(
-            cwd_counts, version_counts, entrypoint_counts, project_dir
-        )
-        model, models = self._resolve_model(model_usage)
-        file_rows = self._build_file_rows(files, cwd)
+        project_id, project_display = self._resolve_project_display(facts.cwd, project_dir)
         project_name = self.project_name_map.get(project_dir, project_dir)
         is_automated = self._is_automated_session(
-            {"cwd": cwd, "entrypoint": entrypoint, "project_dir": project_dir, "project_name": project_name},
-            real_user_turns,
-            file_rows,
+            {
+                "cwd": facts.cwd,
+                "entrypoint": facts.entrypoint,
+                "project_dir": project_dir,
+                "project_name": project_name,
+            },
+            facts.real_user_turns,
+            facts.files,
             getattr(self, "exclude_projects", []),
         )
 
         # Build FTS content from user prompts (truncated to avoid huge entries)
-        fts_content = "\n".join(user_prompts[:50])
+        fts_content = "\n".join(facts.user_prompts[:50])
         if len(fts_content) > 100000:
             fts_content = fts_content[:100000]
 
@@ -697,21 +422,21 @@ class SessionIndexer:
         # Unlike user prompts above, truncation keeps the *end* -- the most recent
         # exchanges matter more than the start of a long session.
         assistant_cap = config.get_assistant_text_cap()
-        fts_assistant_content = "\n".join(assistant_texts)
+        fts_assistant_content = "\n".join(facts.assistant_texts)
         if len(fts_assistant_content) > assistant_cap:
             fts_assistant_content = fts_assistant_content[-assistant_cap:]
 
         # Compaction summaries, full text (not the 120-char topic preview below).
-        fts_summary_content = "\n".join(summaries)
+        fts_summary_content = "\n".join(facts.summaries)
 
         # Add summaries as bonus topic data
         topic_entries = []
-        for summary in summaries:
+        for summary in facts.summaries:
             topic_entries.append(
                 {
                     "topic": summary[:120],
                     "source": "compaction_summary",
-                    "captured_at": end_time or datetime.now().isoformat(),
+                    "captured_at": facts.end_time or datetime.now().isoformat(),
                     "exchange_number": None,
                 }
             )
@@ -720,65 +445,48 @@ class SessionIndexer:
             "session_id": session_id,
             "project": project_dir,
             "project_name": project_name,
-            "title": title,
-            "title_display": title_display,
-            "tags": tags_str,
+            "title": facts.title,
+            "title_display": facts.title_display,
+            "tags": facts.tags,
             "client": client,
             "machine": socket.gethostname(),
             "file_path": str(session_path),
             "source_env": source_env,
             "file_size": session_path.stat().st_size,
-            "exchange_count": real_user_turns,
-            "message_count": message_count,
-            "start_time": start_time,
-            "end_time": end_time,
-            "duration_minutes": duration,
-            "active_minutes": active_minutes,
-            "active_days": active_days,
-            "activity_by_day": activity_by_day,
+            "exchange_count": facts.real_user_turns,
+            "message_count": facts.message_count,
+            "start_time": facts.start_time,
+            "end_time": facts.end_time,
+            "duration_minutes": facts.duration_minutes,
+            "active_minutes": facts.active_minutes,
+            "active_days": facts.active_days,
+            "activity_by_day": facts.activity_by_day,
             "project_id": project_id,
             "project_display": project_display,
-            "cwd": cwd,
-            "git_branch": git_branch,
-            "cc_version": cc_version,
-            "entrypoint": entrypoint,
+            "cwd": facts.cwd,
+            "git_branch": facts.git_branch,
+            "cc_version": facts.cc_version,
+            "entrypoint": facts.entrypoint,
             "is_automated": 1 if is_automated else 0,
-            "model": model,
-            "has_compaction": 1 if has_compaction else 0,
-            "compaction_count": compaction_count,
+            "model": facts.model,
+            "has_compaction": 1 if facts.has_compaction else 0,
+            "compaction_count": facts.compaction_count,
             "parser_version": PARSER_VERSION,
             "file_hash": self._file_hash(session_path),
-            "tools": tools,
-            "agents": agents,
-            "skills": skills,
-            "models": models,
+            "tools": facts.tools,
+            "agents": facts.agents,
+            "skills": facts.skills,
+            "models": facts.models,
             "fts_content": fts_content,
             "fts_assistant_content": fts_assistant_content,
             "fts_summary_content": fts_summary_content,
-            "files": file_rows,
+            "files": facts.files,
             "topics": topic_entries,
         }
 
-    # First-line patterns that make bad auto-titles
-    _SKIP_TITLE_PREFIXES = (
-        "#",  # Markdown headers (## Curation Data, etc.)
-        "You are",  # Agent system prompts
-        "Caveat:",  # System caveats injected by hooks
-        "Explore the",  # Agent exploration prompts
-    )
-
     def _pick_title_from_prompts(self, user_prompts: list) -> str | None:
-        """Pick the best user message to use as auto-title, skipping system noise."""
-        for prompt in user_prompts[:5]:
-            first_line = prompt.strip().split("\n")[0].strip()
-            if len(first_line) <= 10:
-                continue
-            if any(first_line.startswith(p) for p in self._SKIP_TITLE_PREFIXES):
-                continue
-            if len(first_line) > 80:
-                return first_line[:77] + "..."
-            return first_line
-        return None
+        """Delegates to parsing.py."""
+        return parsing._pick_title_from_prompts(user_prompts)
 
     def index_session(self, session_id: str = None, file_path: str = None) -> bool:
         """Index a single session. Provide either session_id or file_path."""
