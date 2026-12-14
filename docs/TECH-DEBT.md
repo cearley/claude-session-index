@@ -16,17 +16,18 @@ adding branches to.
 
 | Function | Before | After Step 1 | After Step 2 | After Step 3 |
 |---|---|---|---|---|
-| **`cli.py::main`** | 165 | 13 | — | — |
-| **`indexer.py::SessionIndexer._parse_session`** | 108 | — | TBD | — |
-| `search.py::main` (legacy CLI) | 106 | — | — | TBD (collapses into `cli.main`) |
-| `analyzer.py::format_analytics` | 41 | — | — | deferred (see below) |
-| `analyzer.py::extract_exchanges` | 37 | — | — | deferred (see below) |
-| `indexer.py::SessionIndexer.backfill_all` | 24 | — | — | — |
-| `indexer.py::SessionIndexer.index_incremental` | 24 | — | — | — |
-| `analyzer.py::format_context` | 25 | — | — | deferred (see below) |
-| `search.py::find` | 20 | — | — | TBD (may move/stay) |
-| `config.py::get_project_names` | 18 | — | — | deferred (see below) |
-| `search.py::format_result` | 16 | — | — | TBD (may move/stay) |
+| **`cli.py::main`** | 165 | 13 | 13 | — |
+| **`indexer.py::SessionIndexer._parse_session`** | 108 | — | 27 | — |
+| `search.py::main` (legacy CLI) | 106 | — | 106 | TBD (collapses into `cli.main`) |
+| `analyzer.py::format_analytics` | 41 | — | 41 | deferred (see below) |
+| `analyzer.py::extract_exchanges` | 37 | — | 37 | deferred (see below) |
+| `indexer.py::SessionIndexer.backfill_all` | 24 | — | 24 | — |
+| `indexer.py::SessionIndexer.index_incremental` | 24 | — | 24 | — |
+| `analyzer.py::format_context` | 25 | — | 25 | deferred (see below) |
+| `search.py::find` | 20 | — | 20 | TBD (may move/stay) |
+| `config.py::get_project_names` | 18 | — | 18 | deferred (see below) |
+| `search.py::format_result` | 16 | — | 16 | TBD (may move/stay) |
+| `session_index/parsing.py::scan_transcript` (new) | n/a | — | 78 | — |
 
 `backfill_all`/`index_incremental` and `search.py::find`/`format_result` are
 over complexipy's default threshold but were never in scope for P0 (not named
@@ -40,6 +41,28 @@ the argparse setup (still flagged by ruff's unrelated `too-many-statements`
 check at 105, down from 323 -- that's a statement-count rule, not
 complexipy's cognitive-complexity score). `search.py::main` (the legacy CLI,
 Step 3's target) is untouched and still at 106.
+
+**Step 2 landed** (2026-12-13, Commits A-D): `session_index/parsing.py` now
+owns the single-pass per-entry extraction `_parse_session` used to inline --
+`scan_transcript(entries, idle_gap_minutes) -> TranscriptFacts`, importing
+only `text.py` and the stdlib. `_parse_session` drops from 108 to 27: it's
+now file I/O, client/project-identity resolution (config-dependent, stays
+indexer-side), `is_automated_session`'s check, and building the dict
+`_upsert_session` writes from `facts.*`. `scan_transcript` itself scores 78
+-- still over threshold, and left that way on purpose: the plan's explicit
+design was one pass with one error boundary, not a number to chase, and
+each of the narrower helper functions it calls (`_extract_tool_usage`,
+`_resolve_model`, `_compute_activity_by_day`, etc.) already scores low
+checked individually (see `uvx complexipy@9.0.0 session_index/parsing.py`
+for the per-function breakdown). Commit D additionally narrowed
+`_parse_session`'s `try` to the file-read only -- a bug inside
+`scan_transcript` now propagates instead of being silently caught and
+logged as "file failed to parse" -- and bumped `PARSER_VERSION` 11 -> 12
+since that's an intentional, scoped behavior change. Acceptance check: a
+stub N7 event-extraction addition only touches `parsing.py` (a new
+`_extract_n7_events` helper + a `TranscriptFacts` field) plus a schema/
+upsert change in `indexer.py` -- `_parse_session`'s control flow doesn't
+move.
 
 ## Key decisions from this phase
 
