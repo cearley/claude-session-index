@@ -22,6 +22,23 @@ DEFAULTS = {
     "assistant_text_cap_chars": 200000,
     "exclude_projects": [],
     "price_table": {},
+    # N8: phrases that mark a user turn as correcting Claude. Matched as
+    # case-insensitive substrings (curly apostrophes count as straight
+    # ones). A short starting point, not exhaustive -- override in config.
+    # Left out as too noisy mid-sentence: "actually", "instead", "wrong",
+    # "stop", a bare "no".
+    "correction_patterns": [
+        "i meant",
+        "that's not what i",
+        "that's not right",
+        "that's wrong",
+        "not what i asked",
+        "you misunderstood",
+        "not quite",
+        "try again",
+        "why did you",
+        "didn't work",
+    ],
 }
 
 CONFIG_FILE = Path.home() / ".session-index" / "config.json"
@@ -161,6 +178,13 @@ def get_exclude_projects() -> list[str]:
     G5) -- e.g. scratch or test repos that would otherwise skew analytics,
     timesheets and `recent`."""
     return get_config().get("exclude_projects", DEFAULTS["exclude_projects"])
+
+
+def get_correction_patterns() -> list[str]:
+    """Phrases that make a real user turn count toward a session's
+    `corrections` friction signal (N8). A configured list replaces the
+    defaults rather than extending them."""
+    return get_config().get("correction_patterns", DEFAULTS["correction_patterns"])
 
 
 def get_price_table() -> dict[str, dict[str, float]]:

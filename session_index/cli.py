@@ -82,6 +82,7 @@ SUBCOMMANDS = {
     "activity",
     "cost",
     "audit",
+    "friction",
 }
 
 
@@ -354,6 +355,19 @@ def _print_cost_table(rows: list[dict], group: str, show_cost: bool) -> None:
         print("\n  * excludes models not in price_table")
 
 
+def _print_friction_table(rows: list[dict], group: str) -> None:
+    """Render `sessions friction` rows (N8): each signal column is the
+    number of sessions with at least one occurrence, out of `sessions`."""
+    print(f"  {group:40s} {'sessions':>8} {'interrupt':>9} {'tool_error':>10} {'ask_user':>8} {'correction':>10}")
+    for r in rows:
+        label = r[group] or "(none)"
+        print(
+            f"  {label[:40]:40s} {r['session_count']:>8} {r['interrupted']:>9} {r['tool_errored']:>10} "
+            f"{r['asked_user']:>8} {r['corrected']:>10}"
+        )
+    print("\n  Signal columns count sessions with at least one occurrence.")
+
+
 def _resolve_dot_project(args) -> None:
     """If --project was given as '.', resolve the current folder's git-root (or
     plain) identity and route it through the exact `project_id` filter instead of
@@ -526,6 +540,19 @@ def _cmd_cost(args) -> None:
             print("No token usage in range.")
             return
         _print_cost_table(rows, args.by, show_cost=bool(price_table))
+    finally:
+        searcher.close()
+
+
+def _cmd_friction(args) -> None:
+    searcher = SessionSearch(db_path=args.db_path)
+    searcher.connect()
+    try:
+        rows = searcher.friction(by=args.by, since=_cost_since(args), include_automated=args.include_automated)
+        if not rows:
+            print("No sessions in range.")
+            return
+        _print_friction_table(rows, args.by)
     finally:
         searcher.close()
 
@@ -861,6 +888,14 @@ def main():
     sp.add_argument("--by", default="model", choices=["project", "model", "env", "day"], help="Group by")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.set_defaults(func=_cmd_cost)
+
+    # friction (N8)
+    sp = subparsers.add_parser("friction", help="Interrupts, tool errors, questions and corrections per project/skill")
+    sp.add_argument("--by", default="project", choices=["project", "skill"], help="Group by")
+    sp.add_argument("--days", type=int, help="Last N days")
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
+    # _cost_since also reads --week/--month, which friction doesn't offer.
+    sp.set_defaults(func=_cmd_friction, week=False, month=False)
 
     # resume
     sp = subparsers.add_parser("resume", help="Where did we leave off, per project/branch")

@@ -29,7 +29,7 @@ except ImportError:
 # should pick up. backfill_all/index_incremental re-parse a row when its
 # stored parser_version is older than this, even if the source file's hash
 # hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 13
+PARSER_VERSION = 14
 
 
 @dataclass
@@ -64,6 +64,10 @@ class TranscriptFacts:
     git_branch: str | None
     cc_version: str | None
     entrypoint: str | None
+    interrupts: int
+    tool_errors: int
+    ask_user_questions: int
+    corrections: int
 
 
 # First-line patterns that make bad auto-titles.
@@ -295,6 +299,9 @@ def _resolve_duration(start_time: str | None, end_time: str | None) -> int | Non
 
 
 _EVENT_DETAIL_CHARS = 100
+# `name` of the `error` event for an API-error placeholder reply, as opposed
+# to a failing tool result (named after its tool).
+_API_ERROR_NAME = "api_error"
 # First input key present wins as a tool event's `detail` -- a short hint at
 # what the call was about, not a dump of its arguments.
 _TOOL_DETAIL_KEYS = ("file_path", "notebook_path", "command", "pattern", "url", "query", "description")
@@ -326,7 +333,7 @@ def _extract_assistant_events(entry: dict, ts: str | None, events: list, tool_na
     placeholder reply. Records tool_use ids so a later failing tool_result
     can be named after the tool that failed."""
     if entry.get("isApiErrorMessage"):
-        _add_event(events, ts, "error", "api_error", entry.get("error"))
+        _add_event(events, ts, "error", _API_ERROR_NAME, entry.get("error"))
     msg_content = entry.get("message", {}).get("content", [])
     if not isinstance(msg_content, list):
         return
@@ -369,12 +376,40 @@ def _extract_events(entry: dict, events: list, tool_names: dict) -> None:
         _add_event(events, ts, "compact", (entry.get("compactMetadata") or {}).get("trigger"))
 
 
-def scan_transcript(entries: list[dict], idle_gap_minutes: int) -> TranscriptFacts:
+def _normalize_for_match(text: str) -> str:
+    """Lowercase, with curly apostrophes made straight, so a prompt typed
+    with a curly apostrophe still matches a configured "that's"."""
+    return text.lower().replace("\u2019", "'")
+
+
+def _is_correction(prompt: str, normalized_patterns: list[str]) -> bool:
+    """True when a real user turn contains any correction pattern (N8) --
+    a plain substring check, the patterns already normalized."""
+    haystack = _normalize_for_match(prompt)
+    return any(pattern in haystack for pattern in normalized_patterns)
+
+
+def _count_friction(events: list[dict], tools: dict) -> tuple[int, int, int]:
+    """(interrupts, tool_errors, ask_user_questions) for N8, read off the
+    N7 event log and tool tally rather than detected afresh. Sampled
+    against real transcripts (Dec 2026): an interrupt is a `user` entry
+    starting `[Request interrupted by user` -- a tool result that merely
+    quotes that text is not one; a user rejecting a tool call yields an
+    `is_error: true` tool result (so a tool error) plus, usually, a separate
+    `[Request interrupted by user for tool use]` entry (so an interrupt).
+    API-error replies are `error` events too, but not tool errors."""
+    interrupts = sum(1 for e in events if e["kind"] == "interrupt")
+    tool_errors = sum(1 for e in events if e["kind"] == "error" and e["name"] != _API_ERROR_NAME)
+    return interrupts, tool_errors, tools.get("AskUserQuestion", 0)
+
+
+def scan_transcript(entries: list[dict], idle_gap_minutes: int, correction_patterns: list[str] = ()) -> TranscriptFacts:
     """Single pass over one session's parsed JSONL entries, producing every
     transcript fact `indexer.py` needs to build a `sessions` row. The caller
     owns file I/O and the one `try` around it; nothing in here catches
     broadly -- a malformed `entry` is the caller's problem, not this
-    function's.
+    function's. `correction_patterns` (config, passed in like
+    `idle_gap_minutes`) drives the N8 `corrections` count.
 
     Invariant: `is_streamed_duplicate` is computed by reading
     `seen_message_ids` *before* `_extract_model_usage` mutates that same set.
@@ -408,6 +443,8 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int) -> TranscriptFac
     version_counts: dict = {}
     entrypoint_counts: dict = {}
     git_branch = None
+    corrections = 0
+    normalized_patterns = [_normalize_for_match(p) for p in correction_patterns]
 
     for entry in entries:
         entry_type = entry.get("type")
@@ -474,6 +511,7 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int) -> TranscriptFac
                     user_prompts.append(classified.text)
             elif classified.kind == text_rules.EntryKind.REAL:
                 real_user_turns += 1
+                corrections += _is_correction(classified.text, normalized_patterns)
                 if len(classified.text) > 10:
                     user_prompts.append(classified.text)
 
@@ -513,6 +551,7 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int) -> TranscriptFac
     cwd, cc_version, entrypoint = _resolve_context_counts(cwd_counts, version_counts, entrypoint_counts)
     model, models = _resolve_model(model_usage)
     file_rows = _build_file_rows(files, cwd)
+    interrupts, tool_errors, ask_user_questions = _count_friction(events, tools)
 
     return TranscriptFacts(
         user_prompts=user_prompts,
@@ -542,4 +581,8 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int) -> TranscriptFac
         git_branch=git_branch,
         cc_version=cc_version,
         entrypoint=entrypoint,
+        interrupts=interrupts,
+        tool_errors=tool_errors,
+        ask_user_questions=ask_user_questions,
+        corrections=corrections,
     )

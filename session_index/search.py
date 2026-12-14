@@ -68,6 +68,13 @@ _COST_GROUPS = {
     "day": "date(s.start_time, 'localtime')",
 }
 
+# `sessions friction` (N8) grouping columns. A session with several skills
+# counts once under each; a session with none has no skill bucket.
+_FRICTION_GROUPS = {
+    "project": "s.project_name",
+    "skill": "sk.skill_name",
+}
+
 _USAGE_SUMS = """
     SUM(sm.input_tokens) AS input_tokens,
     SUM(sm.output_tokens) AS output_tokens,
@@ -566,6 +573,56 @@ class SessionSearch:
         for row in rows:
             row["estimated_cost"] = costs.get(row[group])
             row["unpriced_models"] = sorted(unpriced.get(row[group], []))
+
+    def friction(
+        self,
+        by: str = "project",
+        since: str = None,
+        include_automated: bool = False,
+        limit: int = 200,
+    ) -> list[dict]:
+        """Per project or skill (N8, AC-N8-1): how many sessions had at
+        least one interrupt, tool error, AskUserQuestion call and correction
+        (`interrupted`, `tool_errored`, `asked_user`, `corrected`), out of
+        `session_count`. Skill buckets join through session_skills, so each
+        session is counted once per skill it used. Rows not re-parsed since
+        N8 (counts still NULL) are left out. `since` filters on
+        sessions.start_time."""
+        group = by if by in _FRICTION_GROUPS else "project"
+        col = _FRICTION_GROUPS[group]
+        join = (
+            "JOIN (SELECT DISTINCT session_id, skill_name FROM session_skills) sk ON sk.session_id = s.session_id"
+            if group == "skill"
+            else ""
+        )
+
+        conditions = ["s.interrupts IS NOT NULL"]
+        params = []
+        if since:
+            conditions.append("s.start_time >= ?")
+            params.append(since)
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
+        where = " AND ".join(conditions)
+
+        rows = self.conn.execute(
+            f"""
+            SELECT {col} AS {group},
+                   COUNT(*) AS session_count,
+                   SUM(s.interrupts > 0) AS interrupted,
+                   SUM(s.tool_errors > 0) AS tool_errored,
+                   SUM(s.ask_user_questions > 0) AS asked_user,
+                   SUM(s.corrections > 0) AS corrected
+            FROM sessions s
+            {join}
+            WHERE {where}
+            GROUP BY {col}
+            ORDER BY session_count DESC, {group}
+            LIMIT ?
+            """,
+            [*params, limit],
+        ).fetchall()
+        return [dict(r) for r in rows]
 
     def first_tool_audit(
         self,

@@ -73,6 +73,7 @@ class SessionIndexer:
         self.clients = config.get_clients()
         self.default_client = config.get_default_client()
         self.exclude_projects = config.get_exclude_projects()
+        self.correction_patterns = config.get_correction_patterns()
         self.conn = None
 
     def connect(self):
@@ -118,6 +119,10 @@ class SessionIndexer:
                 cc_version TEXT,
                 entrypoint TEXT,
                 is_automated INTEGER DEFAULT 0,
+                interrupts INTEGER,
+                tool_errors INTEGER,
+                ask_user_questions INTEGER,
+                corrections INTEGER,
                 parser_version INTEGER,
                 indexed_at TEXT NOT NULL,
                 last_modified TEXT,
@@ -255,6 +260,14 @@ class SessionIndexer:
         if "machine" not in existing_cols:
             self.conn.execute("ALTER TABLE sessions ADD COLUMN machine TEXT")
             self.conn.commit()
+        # N8 friction counts: NULL (not 0) until the row is re-parsed, so
+        # `sessions friction` can leave unmeasured sessions out.
+        if "interrupts" not in existing_cols:
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN interrupts INTEGER")
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN tool_errors INTEGER")
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN ask_user_questions INTEGER")
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN corrections INTEGER")
+            self.conn.commit()
 
     def _ensure_session_content_table(self) -> None:
         """Create the search FTS5 table, or rebuild it if it's still the pre-N1
@@ -346,7 +359,7 @@ class SessionIndexer:
                 entries.append(json.loads(line))
             except json.JSONDecodeError:
                 continue
-        facts = parsing.scan_transcript(entries, config.get_idle_gap_minutes())
+        facts = parsing.scan_transcript(entries, config.get_idle_gap_minutes(), self.correction_patterns)
 
         # Detect client from user prompts + file paths in tool calls (config
         # policy, so it stays here rather than in parsing.py).
@@ -438,6 +451,10 @@ class SessionIndexer:
             "cc_version": facts.cc_version,
             "entrypoint": facts.entrypoint,
             "is_automated": 1 if is_automated else 0,
+            "interrupts": facts.interrupts,
+            "tool_errors": facts.tool_errors,
+            "ask_user_questions": facts.ask_user_questions,
+            "corrections": facts.corrections,
             "model": facts.model,
             "has_compaction": 1 if facts.has_compaction else 0,
             "compaction_count": facts.compaction_count,
@@ -553,8 +570,10 @@ class SessionIndexer:
                     start_time, end_time, duration_minutes, model, has_compaction,
                     compaction_count, active_minutes, active_days,
                     project_id, cwd, git_branch, cc_version, entrypoint, is_automated,
+                    interrupts, tool_errors, ask_user_questions, corrections,
                     parser_version, indexed_at, last_modified, file_hash
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                          ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET
                     title=excluded.title, title_display=excluded.title_display,
                     tags=excluded.tags, client=excluded.client,
@@ -570,6 +589,8 @@ class SessionIndexer:
                     git_branch=excluded.git_branch, cc_version=excluded.cc_version,
                     entrypoint=excluded.entrypoint,
                     is_automated=excluded.is_automated,
+                    interrupts=excluded.interrupts, tool_errors=excluded.tool_errors,
+                    ask_user_questions=excluded.ask_user_questions, corrections=excluded.corrections,
                     parser_version=excluded.parser_version,
                     indexed_at=excluded.indexed_at, last_modified=excluded.last_modified,
                     file_hash=excluded.file_hash
@@ -602,6 +623,10 @@ class SessionIndexer:
                     data["cc_version"],
                     data["entrypoint"],
                     data["is_automated"],
+                    data["interrupts"],
+                    data["tool_errors"],
+                    data["ask_user_questions"],
+                    data["corrections"],
                     data["parser_version"],
                     now,
                     now,

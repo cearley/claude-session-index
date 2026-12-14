@@ -30,7 +30,9 @@ billing use on top of a neutral default. N4 landed as `sessions cost` (token
 usage, cache-hit-rate, and an opt-in estimated-cost column -- see **Model
 usage** below); it adds no table. N7 landed (the ordered event log,
 `session_events`, and `sessions audit first-tool` -- see **Ordered event
-log** below). Will be updated again as the rest of Phase 2 (N8-N10) lands.
+log** below). N8 landed (friction signals: four counts on **Session**,
+`sessions friction`). Will be updated again as the rest of Phase 2 (N9-N10)
+lands.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -79,6 +81,7 @@ The aggregate root. One row per JSONL file.
 | `client`, `tags` | Optional labels — see **Client** and **Tag** below. `client` is still always NULL until `config.clients` is populated. `tags` (F7, fixes B7): the old `>>> NAME ...... [tags]` title convention still wins when present; when it's absent, `tags` is auto-derived from the skills/slash-commands used in the session (`session_skills.skill_name`, leading `/` stripped, sorted, comma-joined) -- so it's no longer always NULL. |
 | `machine` | F7, fixes B7: `socket.gethostname()` of the indexing machine, written on every (re)parse. Pre-F7, this column existed in some live databases (an older version or another tool wrote it) but nothing in this codebase's schema or parser wrote or read it -- F7 makes it a real, current field, useful mainly if a `sessions.db` is synced between machines. |
 | `is_automated` | N6, fixes G5: true for a scratch/plugin-test run (`cwd` under `/private/tmp` or `/tmp`), an SDK/headless invocation (`entrypoint == "sdk-cli"` -- the only two values seen across ~500 sampled real session files are `"cli"` and `"sdk-cli"`; there's no separate `-p`/print-mode marker, so `"sdk-cli"` is taken to cover both), a near-empty session (`exchange_count <= 1` and no files touched), or a project listed in config's `exclude_projects`. `recent`/`find`/`analytics` exclude these by default; `--include-automated` shows them. |
+| `interrupts`, `tool_errors`, `ask_user_questions`, `corrections` | N8, friction signals: per-session counts, re-derived on every parse (`PARSER_VERSION` 14); NULL, not 0, on a row not parsed since N8 (including one frozen because its transcript is gone -- invariant 2). `interrupts` = `interrupt` rows in **Ordered event log** (a `user` entry starting `[Request interrupted by user`; a tool result that only quotes that text doesn't count). `tool_errors` = `tool_result` blocks with `is_error: true` -- the `error` events minus `api_error`. A user rejecting a tool call is one of these (its result is `is_error: true`), and usually also an interrupt, via the separate `[Request interrupted by user for tool use]` entry that follows (both shapes sampled from real transcripts, Dec 2026). `ask_user_questions` = `AskUserQuestion` tool_use blocks. `corrections` = real user turns (`REAL`, not slash commands) containing any `config.correction_patterns` phrase, as a case-insensitive substring; a config change reaches existing rows only on re-parse (`sessions index --force`). `sessions friction [--by project\|skill] [--days N]` (`SessionSearch.friction()`) counts, per bucket, the sessions with at least one of each; it leaves out NULL (unmeasured) rows, excludes automated sessions by default, and `--by skill` joins through **Skill**, so a session counts once per skill it used. |
 | `indexed_at`, `last_modified` | Bookkeeping, not domain facts. |
 
 A Session has several derived one-to-many relationships, all keyed by `session_id`
@@ -429,8 +432,8 @@ search now covers Claude's own replies and compaction summaries, not just the
 user's messages (`session_content`'s `role` column, N1). Dollar cost is
 computed at query time from an optional config price table (N4), never
 stored. Per-event ordering is now modeled too (`session_events`, N7).
-Friction signals are still not modeled anywhere in the current schema — a
-real gap, cataloged in the roadmap's Phase 2.
+Friction signals are modeled as four count columns on `sessions` (N8), not
+a table of their own.
 This document is the "what exists now" half of that pair; treat the roadmap as the
 "what's proposed" half, and keep new entities' lifecycle choice (see invariant 3)
 explicit when any of them land.
