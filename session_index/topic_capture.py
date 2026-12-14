@@ -5,13 +5,14 @@ Session topic capture — hook script for live topic tracking.
 Single script handles all 3 hook events via CLAUDE_HOOK_EVENT_NAME env var:
 - UserPromptSubmit: Every 10 exchanges, extract topic from recent messages
 - PreCompact: Always capture (last chance before context loss)
-- SessionEnd: Capture final topic + trigger full session index update
+- SessionEnd: Capture final topic + trigger full session index update, and
+  remove the session's topics_dir/{session_id}.txt file
 
 Topic extraction: parse last 3 user messages from JSONL, take first
 substantive sentence of most recent, truncate to 60 chars. No API calls.
 
 Writes to:
-1. topics_dir/{session_id}.txt (statusLine reads this)
+1. topics_dir/{session_id}.txt (statusLine reads this; removed at SessionEnd)
 2. session_topics table in sessions.db
 """
 
@@ -323,17 +324,22 @@ def handle_pre_compact(session_id: str):
 
 
 def handle_session_end(session_id: str):
-    """Handle SessionEnd — final topic + full index update."""
+    """Handle SessionEnd — final topic + full index update.
+
+    The status-line topic file is removed first: the session is over, so nothing
+    reads it again, and SessionEnd's short hook timeout may cut off the index pass.
+    """
+    (config.get_topics_dir() / f"{session_id}.txt").unlink(missing_ok=True)
+
     session_path = find_session_file(session_id)
     if not session_path:
         return
 
-    # Capture final topic
+    # Capture final topic (DB timeline only -- the topic file is gone)
     messages = extract_recent_user_messages(session_path, count=5)
     topic = extract_topic(messages)
     if topic:
         exchange_count = get_exchange_count(session_path)
-        write_topic_file(session_id, topic)
         write_topic_db(session_id, topic, "hook_session_end", exchange_count)
 
     # Full session index update
