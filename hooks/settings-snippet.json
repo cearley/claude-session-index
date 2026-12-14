@@ -22,6 +22,17 @@
         ]
       }
     ],
+    "PostCompact": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "session-topic-capture PostCompact"
+          }
+        ]
+      }
+    ],
     "SessionEnd": [
       {
         "matcher": "",

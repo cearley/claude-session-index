@@ -2,16 +2,19 @@
 """
 Session topic capture — hook script for live topic tracking.
 
-Single script handles all 3 hook events via CLAUDE_HOOK_EVENT_NAME env var:
+Single script handles all 4 hook events via CLAUDE_HOOK_EVENT_NAME env var:
 - UserPromptSubmit: Every 10 exchanges, extract topic from recent messages
-- PreCompact: Always capture (last chance before context loss)
-- SessionEnd: Capture final topic + trigger full session index update
+- PreCompact: Always capture (last chance before context loss). Fires before
+  the compaction summary exists, so this uses the last real prompt.
+- PostCompact: Capture from the payload's compact_summary (no transcript read)
+- SessionEnd: Capture final topic + trigger full session index update, and
+  remove the session's topics_dir/{session_id}.txt file
 
 Topic extraction: parse last 3 user messages from JSONL, take first
 substantive sentence of most recent, truncate to 60 chars. No API calls.
 
 Writes to:
-1. topics_dir/{session_id}.txt (statusLine reads this)
+1. topics_dir/{session_id}.txt (statusLine reads this; removed at SessionEnd)
 2. session_topics table in sessions.db
 """
 
@@ -44,6 +47,11 @@ SKIP_PATTERNS = [
     r"^implement the following plan",
 ]
 SKIP_RE = [re.compile(p, re.IGNORECASE) for p in SKIP_PATTERNS]
+
+# PostCompact `compact_summary` shape: <summary>1. Primary Request and Intent: ...
+# 2. ...</summary>, sometimes preceded by an <analysis> block.
+_SUMMARY_WRAPPER_RE = re.compile(r"<analysis>.*?</analysis>|</?summary>", re.DOTALL)
+_PRIMARY_REQUEST_RE = re.compile(r"Primary Request and Intent:\s*(.+?)(?=\n\s*\d+\.\s|\Z)", re.DOTALL)
 
 # Read stdin once at module level (hooks receive JSON on stdin)
 _STDIN_DATA = {}
@@ -322,18 +330,53 @@ def handle_pre_compact(session_id: str):
     write_topic_db(session_id, topic, "hook_precompact", exchange_count)
 
 
+def summary_topic_text(summary: str) -> str:
+    """The part of a PostCompact `compact_summary` worth turning into a topic.
+
+    The summary is a <summary> block of numbered sections; section 1 ("Primary
+    Request and Intent") says what the session is about. Without that heading,
+    the whole cleaned summary is used.
+    """
+    body = text_rules.strip_wrappers(_SUMMARY_WRAPPER_RE.sub("", summary))
+    match = _PRIMARY_REQUEST_RE.search(body)
+    return match.group(1).strip() if match else body
+
+
+def handle_post_compact(session_id: str):
+    """Handle PostCompact — store the compaction summary (only this hook receives it).
+
+    Added alongside, not instead of, PreCompact's earlier last-prompt capture.
+    """
+    summary = _STDIN_DATA.get("compact_summary")
+    if not isinstance(summary, str):
+        return
+    topic = extract_topic([summary_topic_text(summary)])
+    if not topic:
+        return
+
+    session_path = find_session_file(session_id)
+    exchange_count = get_exchange_count(session_path) if session_path else None
+    write_topic_file(session_id, topic)
+    write_topic_db(session_id, topic, "hook_postcompact", exchange_count)
+
+
 def handle_session_end(session_id: str):
-    """Handle SessionEnd — final topic + full index update."""
+    """Handle SessionEnd — final topic + full index update.
+
+    The status-line topic file is removed first: the session is over, so nothing
+    reads it again, and SessionEnd's short hook timeout may cut off the index pass.
+    """
+    (config.get_topics_dir() / f"{session_id}.txt").unlink(missing_ok=True)
+
     session_path = find_session_file(session_id)
     if not session_path:
         return
 
-    # Capture final topic
+    # Capture final topic (DB timeline only -- the topic file is gone)
     messages = extract_recent_user_messages(session_path, count=5)
     topic = extract_topic(messages)
     if topic:
         exchange_count = get_exchange_count(session_path)
-        write_topic_file(session_id, topic)
         write_topic_db(session_id, topic, "hook_session_end", exchange_count)
 
     # Full session index update
@@ -356,6 +399,8 @@ def main():
         handle_user_prompt_submit(session_id)
     elif hook_event == "PreCompact":
         handle_pre_compact(session_id)
+    elif hook_event == "PostCompact":
+        handle_post_compact(session_id)
     elif hook_event == "SessionEnd":
         handle_session_end(session_id)
     else:
