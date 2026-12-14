@@ -51,7 +51,7 @@ try:
         get_context,
         last_messages,
     )
-    from .search import SessionSearch, _env_label, _resume_command, format_result
+    from .search import SessionSearch
 except ImportError:
     import config
     from analyzer import (
@@ -61,7 +61,7 @@ except ImportError:
         get_context,
         last_messages,
     )
-    from search import SessionSearch, _env_label, _resume_command, format_result
+    from search import SessionSearch
 
 
 SUBCOMMANDS = {
@@ -79,6 +79,105 @@ SUBCOMMANDS = {
     "resume",
     "activity",
 }
+
+
+def _env_label(source_env: str) -> str:
+    """Derive env:<name> label from a source_env path.
+
+    /Users/craig/.claude-personal/projects → env:personal
+    /Users/craig/.claude-work/projects     → env:work
+    /Users/craig/.claude/projects          → env:claude
+    Custom paths (e.g. /custom/sessions)  → env:sessions (last segment, no stripping)
+    """
+    p = source_env.rstrip("/")
+    if p.endswith("/projects"):
+        p = p[: -len("/projects")]
+    name = p.split("/")[-1]
+    if name.startswith(".claude-"):
+        name = name[len(".claude-") :]
+    elif name == ".claude":
+        name = "claude"
+    return f"env:{name}"
+
+
+def _format_snippet_line(r: dict) -> str | None:
+    """The quoted snippet line, tagged with which role matched when it isn't the
+    user's own text (N1, fixes G1)."""
+    if not r.get("snippet"):
+        return None
+    snippet = r["snippet"].replace(">>>", "").replace("<<<", "").replace("\n", " ")[:120]
+    matched_in = r.get("matched_in")
+    tag = f" ({matched_in})" if matched_in and matched_in != "user" else ""
+    return f'    "{snippet}"{tag}'
+
+
+def format_result(r: dict, show_topics: bool = True) -> str:
+    """Format a single search result for CLI output."""
+    lines = []
+
+    # Title line with bullet
+    sid = r["session_id"][:8]
+    title = r.get("title_display") or r.get("title") or "(unnamed)"
+    if len(title) > 70:
+        title = title[:67] + "..."
+    lines.append(f"  ◆ {sid} · {title}")
+
+    # Metadata line
+    meta = []
+    if r.get("start_time"):
+        meta.append(r["start_time"][:10])
+    if r.get("source_env"):
+        meta.append(_env_label(r["source_env"]))
+    if r.get("project_name"):
+        meta.append(r["project_name"])
+    if r.get("client"):
+        meta.append(r["client"])
+    if r.get("exchange_count"):
+        meta.append(f"{r['exchange_count']} exchanges")
+    if r.get("duration_minutes"):
+        meta.append(f"{r['duration_minutes']}min")
+    if r.get("has_compaction"):
+        meta.append("compacted")
+    if meta:
+        lines.append(f"    {' · '.join(meta)}")
+
+    # Snippet (from FTS search)
+    snippet_line = _format_snippet_line(r)
+    if snippet_line:
+        lines.append(snippet_line)
+
+    # Topics
+    if show_topics and r.get("topics"):
+        topic_strs = [t["topic"] for t in r["topics"][:5]]
+        if topic_strs:
+            lines.append(f"    topics: {' → '.join(topic_strs)}")
+
+    # Tags
+    if r.get("tags"):
+        lines.append(f"    [{r['tags']}]")
+
+    # Resume command — visually distinct as an action
+    lines.append(f"    → claude --resume {r['session_id']}")
+
+    return "\n".join(lines)
+
+
+def _resume_command(r: dict) -> str:
+    """The exact command to resume a session (N3, serves UC5): `cd <cwd> &&
+    [CLAUDE_CONFIG_DIR=<env dir>] claude --resume <id>`. CLAUDE_CONFIG_DIR is
+    left out for the default ~/.claude environment -- recognized by name, not
+    by comparing against this machine's actual home directory, since the
+    session being resumed may not be this machine's."""
+    cwd = r.get("cwd") or "?"
+    prefix = ""
+    source_env = r.get("source_env")
+    if source_env:
+        env_dir = source_env.rstrip("/")
+        if env_dir.endswith("/projects"):
+            env_dir = env_dir[: -len("/projects")]
+        if not env_dir.endswith("/.claude"):
+            prefix = f"CLAUDE_CONFIG_DIR={env_dir} "
+    return f"cd {cwd} && {prefix}claude --resume {r['session_id']}"
 
 
 def _format_resume_meta(r: dict) -> str:

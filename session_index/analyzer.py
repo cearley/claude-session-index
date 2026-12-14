@@ -10,9 +10,9 @@ Cross-session synthesis (F7, fixes B8) is no longer a direct-API CLI command --
 it's done in-session by Claude via the session-index skill, which spawns a
 subagent to read matching sessions and synthesize. See skills/session-index/SKILL.md.
 
-Usage:
-    python3 -m session_index.analyzer context <session_id> "search term"
-    python3 -m session_index.analyzer analytics [--client X] [--week] [--month]
+Importable module only -- cli.py is the CLI built on top of these functions
+(the standalone `session-analyze` entry point now points at cli.main too --
+see pyproject.toml).
 """
 
 import json
@@ -611,59 +611,3 @@ def format_analytics(data: dict) -> str:
 
     return "\n".join(lines)
 
-
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
-
-
-def main():
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Session analyzer")
-    parser.add_argument("--db-path", help="Path to sessions.db (overrides config)")
-    subparsers = parser.add_subparsers(dest="command")
-
-    # context
-    sp = subparsers.add_parser("context", help="Show conversation context for a session")
-    sp.add_argument("session_id", help="Session ID (full or prefix)")
-    sp.add_argument("query", nargs="?", default=None, help="Filter to matching exchanges")
-    sp.add_argument("-n", "--limit", type=int, default=10, help="Max exchanges to show")
-
-    # analytics
-    sp = subparsers.add_parser("analytics", help="Session analytics")
-    sp.add_argument("--client", help="Filter by client")
-    sp.add_argument("--project", help="Filter by project")
-    sp.add_argument("--week", action="store_true", help="This week only")
-    sp.add_argument("--month", action="store_true", help="This month only")
-
-    args = parser.parse_args()
-
-    # Resolve db_path from CLI flag
-    db_path = None
-    if args.db_path:
-        db_path = Path(args.db_path).expanduser()
-
-    if not args.command:
-        parser.print_help()
-        sys.exit(0)
-
-    config.ensure_indexed(db_path)
-
-    if args.command == "context":
-        result = get_context(args.session_id, query=args.query, limit=args.limit, db_path=db_path)
-        print(format_context(result))
-
-    elif args.command == "analytics":
-        result = analytics(
-            client=args.client,
-            project=args.project,
-            week=args.week,
-            month=args.month,
-            db_path=db_path,
-        )
-        print(format_analytics(result))
-
-
-if __name__ == "__main__":
-    main()

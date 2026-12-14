@@ -6,7 +6,8 @@ reply; `latest_compaction_summary()` reads the existing session_topics rows;
 `_resume_command()` builds the exact `claude --resume` invocation."""
 
 from session_index.analyzer import last_messages
-from session_index.search import SessionSearch, _resume_command
+from session_index.cli import _resume_command
+from session_index.search import SessionSearch
 from tests.conftest import copy_fixture
 
 
