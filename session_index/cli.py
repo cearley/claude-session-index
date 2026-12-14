@@ -542,6 +542,7 @@ def _cmd_activity(args) -> None:
             start=start,
             end=end,
             project=args.project,
+            project_id=getattr(args, "project_id", None),
             client=args.client,
             include_automated=args.include_automated,
         )
