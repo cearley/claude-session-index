@@ -258,6 +258,24 @@ class SessionSearch:
             results.append(r)
         return results
 
+    def resolve_session_prefix(self, sid: str) -> str | None:
+        """Resolve a possibly-partial session_id (shorter than a UUID's 36
+        chars) to its full form via a LIKE prefix match. A full-length id is
+        returned unchanged, with no existence check -- matches the lookup
+        `sessions topics`/`sessions context` have always done."""
+        if len(sid) >= 36:
+            return sid
+        row = self.conn.execute("SELECT session_id FROM sessions WHERE session_id LIKE ?", (f"{sid}%",)).fetchone()
+        return row["session_id"] if row else None
+
+    def session_header(self, session_id: str) -> dict | None:
+        """title_display/start_time/project_name for one session's header
+        banner (e.g. `sessions topics`'s box-drawing header)."""
+        row = self.conn.execute(
+            "SELECT title_display, start_time, project_name FROM sessions WHERE session_id=?", (session_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
     def topics(self, session_id: str) -> list[dict]:
         """Get topic timeline for a session."""
         rows = self.conn.execute(

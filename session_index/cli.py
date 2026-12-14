@@ -605,25 +605,17 @@ def main():
         searcher = SessionSearch(db_path=db_path)
         searcher.connect()
         try:
-            sid = args.session_id
-            if len(sid) < 36:
-                row = searcher.conn.execute(
-                    "SELECT session_id FROM sessions WHERE session_id LIKE ?", (f"{sid}%",)
-                ).fetchone()
-                if row:
-                    sid = row["session_id"]
-                else:
-                    print(f"No session found matching: {sid}")
-                    return
+            sid = searcher.resolve_session_prefix(args.session_id)
+            if sid is None:
+                print(f"No session found matching: {args.session_id}")
+                return
 
             topics = searcher.topics(sid)
             if not topics:
                 print(f"No topics recorded for session {sid[:8]}")
                 return
 
-            session = searcher.conn.execute(
-                "SELECT title_display, start_time, project_name FROM sessions WHERE session_id=?", (sid,)
-            ).fetchone()
+            session = searcher.session_header(sid)
 
             if session:
                 title = session["title_display"] or "(unnamed)"
