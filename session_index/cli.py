@@ -83,6 +83,7 @@ SUBCOMMANDS = {
     "cost",
     "audit",
     "friction",
+    "report",
 }
 
 
@@ -366,6 +367,29 @@ def _print_friction_table(rows: list[dict], group: str) -> None:
             f"{r['asked_user']:>8} {r['corrected']:>10}"
         )
     print("\n  Signal columns count sessions with at least one occurrence.")
+
+
+def _print_memory_report(rows: list[dict], within: int, limit: int) -> None:
+    """Render `sessions report memory` (N9): window totals, then the
+    sessions that used basic-memory, most calls first."""
+    used = [r for r in rows if r["memory_calls"]]
+    memory = sum(r["memory_calls"] for r in rows)
+    tools = sum(r["tool_calls"] for r in rows)
+    early = sum(r["memory_first_k"] for r in rows)
+    print(f"\n  {len(used)} of {len(rows)} sessions used basic-memory")
+    print(f"  {memory} of {tools} tool calls ({memory / tools * 100:.1f}%) were basic-memory calls;")
+    print(f"  {early} within the first {within} tool calls of their session\n")
+    first_col = f"first {within}"
+    print(f"  {'session':8s}  {'date':10s} {'memory':>6} {'tools':>6} {'share':>6} {first_col:>8}  title")
+    for r in used[:limit]:
+        title = r.get("title_display") or r.get("title") or "(unnamed)"
+        date = r["start_time"][:10] if r.get("start_time") else ""
+        share = r["memory_calls"] / r["tool_calls"] * 100
+        print(
+            f"  {r['session_id'][:8]:8s}  {date:10s} {r['memory_calls']:>6} {r['tool_calls']:>6} "
+            f"{share:>5.1f}% {r['memory_first_k']:>8}  {title[:60]}"
+        )
+    print("\n  Token cost per call isn't shown: tool-result sizes aren't indexed.")
 
 
 def _resolve_dot_project(args) -> None:
@@ -670,6 +694,21 @@ def _cmd_audit_first_tool(args) -> None:
         searcher.close()
 
 
+def _cmd_report_memory(args) -> None:
+    searcher = SessionSearch(db_path=args.db_path)
+    searcher.connect()
+    try:
+        since = _cost_since(args)
+        rows = searcher.memory_report(since=since, within=args.within, include_automated=args.include_automated)
+        if not rows:
+            print("No sessions with tool calls in range.")
+            return
+        print(f"\n🧠 basic-memory overhead, {f'last {args.days} days' if since else 'all time'}")
+        _print_memory_report(rows, args.within, args.limit)
+    finally:
+        searcher.close()
+
+
 def _cmd_topics(args) -> None:
     searcher = SessionSearch(db_path=args.db_path)
     searcher.connect()
@@ -915,6 +954,17 @@ def main():
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.add_argument("-n", "--limit", type=int, default=50)
     sp.set_defaults(func=_cmd_audit_first_tool)
+
+    # report (N9) -- workflow-overhead reports built from the ordered event log
+    sp = subparsers.add_parser("report", help="Workflow-overhead reports")
+    report_sub = sp.add_subparsers(dest="report_command", required=True)
+    sp = report_sub.add_parser("memory", help="basic-memory call count, share and early-call position per session")
+    sp.add_argument("--days", type=int, default=30, help="Sessions active in the last N days (default 30)")
+    sp.add_argument("--within", type=int, default=10, help="What counts as an early call (default: first 10)")
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
+    sp.add_argument("-n", "--limit", type=int, default=20, help="Max sessions listed (default 20)")
+    # _cost_since also reads --week/--month, which report memory doesn't offer.
+    sp.set_defaults(func=_cmd_report_memory, week=False, month=False)
 
     # topics
     sp = subparsers.add_parser("topics", help="Topic timeline for a session")

@@ -686,6 +686,50 @@ class SessionSearch:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def memory_report(
+        self,
+        since: str = None,
+        within: int = 10,
+        include_automated: bool = False,
+        match: str = "basic-memory",
+    ) -> list[dict]:
+        """Per-session memory-workflow overhead (N9, AC-N9-1): `tool_calls`
+        (`kind='tool'` events), `memory_calls` (those whose name contains
+        `match`) and `memory_first_k` (memory calls among the first `within`
+        tool calls). One row per session with tool events, most memory calls
+        first. `since` filters on the session's last activity (end_time,
+        else start_time)."""
+        conditions = []
+        params: list = [f"%{match}%", f"%{match}%", within]
+        if since:
+            conditions.append("COALESCE(s.end_time, s.start_time) >= ?")
+            params.append(since)
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
+        where = " AND ".join(conditions) if conditions else "1=1"
+
+        rows = self.conn.execute(
+            f"""
+            WITH tool_rows AS (
+                SELECT session_id, name,
+                       ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY seq) AS rn
+                FROM session_events
+                WHERE kind = 'tool'
+            )
+            SELECT s.session_id, s.title, s.title_display, s.start_time, s.project_name,
+                   COUNT(*) AS tool_calls,
+                   SUM(t.name LIKE ?) AS memory_calls,
+                   SUM(t.name LIKE ? AND t.rn <= ?) AS memory_first_k
+            FROM tool_rows t
+            JOIN sessions s ON s.session_id = t.session_id
+            WHERE {where}
+            GROUP BY s.session_id
+            ORDER BY memory_calls DESC, s.start_time DESC
+            """,
+            params,
+        ).fetchall()
+        return [dict(r) for r in rows]
+
     def latest_compaction_summary(self, session_id: str) -> str | None:
         """The most recent compaction-summary topic for a session, if any
         (N3, serves UC5's "where did we leave off")."""

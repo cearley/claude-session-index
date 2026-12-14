@@ -31,8 +31,9 @@ usage, cache-hit-rate, and an opt-in estimated-cost column -- see **Model
 usage** below); it adds no table. N7 landed (the ordered event log,
 `session_events`, and `sessions audit first-tool` -- see **Ordered event
 log** below). N8 landed (friction signals: four counts on **Session**,
-`sessions friction`). Will be updated again as the rest of Phase 2 (N9-N10)
-lands.
+`sessions friction`). N9 landed as `sessions report memory`, a query over
+the event log with no new table (see **Ordered event log** below). N10
+remains deferred.
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -271,6 +272,22 @@ before the session's first `Edit`/`Write`/`MultiEdit`/`NotebookEdit` (the
 same edit tools **Files touched** records) and skips sessions that never
 edited. Sessions with no `tool` rows -- including any not re-parsed since
 N7 -- are never listed.
+
+`SessionSearch.memory_report()` backs `sessions report memory [--days N]
+[--within K] [--include-automated]` (N9): per session with `tool` rows,
+the total `tool` rows, how many have a `name` containing `basic-memory`
+(real names are `mcp__basic-memory__<fn>`; the substring deliberately
+excludes other servers' memory tools, e.g. oh-my-claudecode's
+`project_memory_*`), and how many of those fall among the session's
+first K `tool` rows -- the same window as `audit first-tool`. The window
+filters on a session's last activity (`end_time`, else `start_time`), not
+its start. Failed calls (`error` rows) and `/basic-memory:*` slash
+commands aren't counted. **No token estimate:** the roadmap asked for one
+"where attributable" from tool-result size, but nothing stored records it:
+successful results produce no event, `detail` is a 100-char input hint,
+and **Model usage** is per session+model, not per call. An estimate would
+need a raw-JSONL re-read of every session in the window, so the report
+doesn't offer one.
 
 Known gap (found while sampling real transcripts, Dec 2026, not introduced
 here): some slash commands -- built-in/local ones like `/config` or `/mcp` --
