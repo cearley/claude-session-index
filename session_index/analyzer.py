@@ -25,9 +25,11 @@ from pathlib import Path
 try:
     from . import config
     from . import text as text_rules
+    from .search import SessionSearch
 except ImportError:
     import config
     import text as text_rules
+    from search import SessionSearch
 
 # ---------------------------------------------------------------------------
 # A. Context retrieval — JSONL parsing
@@ -366,8 +368,13 @@ def analytics(
     env: str = None,
     include_automated: bool = False,
     db_path: Path = None,
+    price_table: dict = None,
 ) -> dict:
-    """Run analytics queries against sessions.db. Returns structured dict."""
+    """Run analytics queries against sessions.db. Returns structured dict.
+
+    With a non-empty price_table (N4's `config.price_table`), the env/model
+    breakdowns and the top level also carry estimated_cost/unpriced_models;
+    without one those keys are absent."""
     if db_path is None:
         db_path = config.get_db_path()
 
@@ -522,8 +529,81 @@ def analytics(
     ).fetchall()
     results["by_project"] = [dict(r) for r in rows]
 
+    # 8. Env/model/skill/MCP-server breakdowns, plus cost (S2)
+    results.update(_breakdowns(conn, base_where, base_params, price_table))
+
     conn.close()
     return results
+
+
+# S2: an MCP tool_name is `mcp__<server>__<fn>`; the server is everything
+# between `mcp__` and the next `__`. Server names carry single underscores and
+# hyphens of their own (`mcp__plugin_browser-tools_playwright__browser_click`),
+# so only `__` delimits. Non-MCP tools (Read, Bash, ...) are left out of this
+# breakdown -- top_tools already covers them.
+_MCP_SERVER = "substr(st.tool_name, 6, instr(substr(st.tool_name, 6), '__') - 1)"
+
+
+def _rows(conn, sql: str, params: list) -> list[dict]:
+    return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def _breakdowns(conn, base_where: str, base_params: list, price_table: dict = None) -> dict:
+    """S2: sessions per environment, tokens per model (from session_models,
+    N4's source), and usage per skill and per MCP server, all under the same
+    filters as the rest of analytics()."""
+    out = {
+        "by_env": _rows(
+            conn,
+            f"""SELECT s.source_env AS env, COUNT(*) AS sessions, SUM(s.duration_minutes) AS total_minutes
+                FROM sessions s {base_where}
+                GROUP BY s.source_env ORDER BY sessions DESC""",
+            base_params,
+        ),
+        "by_model": _rows(
+            conn,
+            f"""SELECT sm.model AS model, COUNT(DISTINCT sm.session_id) AS sessions, SUM(sm.messages) AS messages,
+                       SUM(sm.input_tokens + sm.output_tokens + sm.cache_creation_input_tokens
+                           + sm.cache_read_input_tokens) AS total_tokens
+                FROM session_models sm JOIN sessions s ON s.session_id = sm.session_id {base_where}
+                GROUP BY sm.model ORDER BY total_tokens DESC""",
+            base_params,
+        ),
+        "by_skill": _rows(
+            conn,
+            f"""SELECT sk.skill_name, SUM(sk.use_count) AS uses, COUNT(DISTINCT sk.session_id) AS sessions
+                FROM session_skills sk JOIN sessions s ON s.session_id = sk.session_id {base_where}
+                GROUP BY sk.skill_name ORDER BY sessions DESC, uses DESC LIMIT 15""",
+            base_params,
+        ),
+        "by_mcp_server": _rows(
+            conn,
+            f"""SELECT {_MCP_SERVER} AS server, SUM(st.use_count) AS calls,
+                       COUNT(DISTINCT st.tool_name) AS tools, COUNT(DISTINCT st.session_id) AS sessions
+                FROM session_tools st JOIN sessions s ON s.session_id = st.session_id
+                {base_where} AND st.tool_name LIKE 'mcp\\_\\_%\\_\\_%' ESCAPE '\\'
+                GROUP BY server ORDER BY calls DESC LIMIT 15""",
+            base_params,
+        ),
+    }
+    if price_table:
+        _add_cost(conn, out, base_where, base_params, price_table)
+    return out
+
+
+def _add_cost(conn, out: dict, base_where: str, base_params: list, price_table: dict) -> None:
+    """Price the env/model breakdowns through N4's own path
+    (SessionSearch._add_estimated_cost: per-model rates, longest-prefix match,
+    unpriced models listed), so no token math is re-derived here. Cost isn't
+    attributed to skills or MCP servers: a session's tokens can't be split
+    between the several of either it used."""
+    searcher = SessionSearch(db_path=":memory:")
+    searcher.conn = conn
+    where = base_where.removeprefix("WHERE ")
+    searcher._add_estimated_cost(out["by_env"], "env", where, base_params, price_table)
+    searcher._add_estimated_cost(out["by_model"], "model", where, base_params, price_table)
+    out["estimated_cost"] = sum(r["estimated_cost"] or 0.0 for r in out["by_model"])
+    out["unpriced_models"] = sorted({m for r in out["by_model"] for m in r["unpriced_models"]})
 
 
 def format_analytics(data: dict) -> str:
@@ -564,6 +644,8 @@ def format_analytics(data: dict) -> str:
         for r in bp:
             hrs = round((r["total_minutes"] or 0) / 60, 1)
             lines.append(f"  {r['project_name']:25s}  {r['sessions']:>4d} sessions  {hrs:>6.1f}h")
+
+    lines.extend(_format_breakdowns(data))
 
     # Daily trend
     dt = data.get("daily_trend", [])
@@ -611,3 +693,56 @@ def format_analytics(data: dict) -> str:
 
     return "\n".join(lines)
 
+
+def _format_section(title: str, rows: list[dict], cells, cost_cell=None) -> list[str]:
+    """One S2 breakdown section; `cells(row)` renders a row's own columns,
+    `cost_cell(row)`, when given, the trailing est_cost column."""
+    if not rows:
+        return []
+    lines = [f"\n  {title}", f"  {'─' * 46}" + (f" {'est_cost':>10}" if cost_cell else "")]
+    for r in rows:
+        lines.append(cells(r) + (f" {cost_cell(r):>10}" if cost_cell else ""))
+    return lines
+
+
+def _format_breakdowns(data: dict) -> list[str]:
+    """Render analytics()'s S2 breakdowns (env, model, skill, MCP server).
+    Cost follows `sessions cost` (N4): shown only when analytics() was given
+    a price table, never as zero, with `*` marking unpriced models."""
+    try:
+        from .cli import _env_label, _format_cost
+    except ImportError:
+        from cli import _env_label, _format_cost
+    show_cost = "estimated_cost" in data
+    cost_cell = _format_cost if show_cost else None
+    lines = [f"\n  💲 Estimated cost: {_format_cost(data)}"] if show_cost else []
+    lines += _format_section(
+        "🌐 By environment",
+        data.get("by_env", []),
+        lambda r: (
+            f"  {_env_label(r['env'] or '(none)'):25s}  {r['sessions']:>4d} sessions  "
+            f"{round((r['total_minutes'] or 0) / 60, 1):>6.1f}h"
+        ),
+        cost_cell,
+    )
+    lines += _format_section(
+        "🧠 By model",
+        data.get("by_model", []),
+        lambda r: f"  {r['model'][:25]:25s}  {r['sessions']:>4d} sessions  {r['total_tokens'] or 0:>14,} tokens",
+        cost_cell,
+    )
+    lines += _format_section(
+        "🧩 By skill",
+        data.get("by_skill", []),
+        lambda r: f"  {r['skill_name'][:25]:25s}  {r['sessions']:>4d} sessions  {r['uses']:>6d} uses",
+    )
+    lines += _format_section(
+        "🔌 By MCP server",
+        data.get("by_mcp_server", []),
+        lambda r: (
+            f"  {r['server'][:25]:25s}  {r['calls']:>6d} calls  {r['tools']:>3d} tools  ({r['sessions']} sessions)"
+        ),
+    )
+    if show_cost and data["unpriced_models"]:
+        lines.append("\n  * excludes models not in price_table")
+    return lines

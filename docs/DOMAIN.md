@@ -128,7 +128,10 @@ not an append log. Derived from `assistant` entries' `tool_use` content blocks.
 `tool_name` strings for MCP tools follow `mcp__<server>__<tool>` (or
 `mcp__plugin_<plugin>_<server>__<tool>`); there's no separate "MCP server" entity — that
 grouping is done at query time by string-splitting `tool_name` (see the Appendix A query
-in the roadmap).
+in the roadmap). `sessions analytics`' "By MCP server" section (S2) does exactly that:
+the server is everything between `mcp__` and the next `__`, so a plugin server keeps its
+whole `plugin_<plugin>_<server>` segment (server names contain single `_` and `-`, so no
+finer split is reliable). Non-MCP tool names are left out of that section.
 
 ### Agent — `session_agents`, composite PK `(session_id, agent_name)`
 
@@ -186,7 +189,12 @@ tested in `tests/test_cost_query.py`).
   bucket's cost sums only its priced models; models with tokens but no
   price entry are listed as `unpriced_models` (the CLI marks such a bucket
   with `*`, or `n/a` if nothing in it is priced). Prices are never stored
-  in the DB -- cost is computed at query time.
+  in the DB -- cost is computed at query time. `sessions analytics` (S2)
+  prices its by-environment and by-model sections, plus a period total,
+  through the same path (`SessionSearch._add_estimated_cost`) under the
+  same opt-in rule; its skill and MCP-server sections carry no cost, since
+  a session's tokens can't be split among the several skills or servers it
+  used.
 - **`--by day` is an approximation, deliberately.** It buckets by the
   session's local start-date (`date(sessions.start_time, 'localtime')`),
   so a session that crosses midnight attributes *all* its tokens to the

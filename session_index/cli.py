@@ -454,6 +454,7 @@ def _cmd_analytics(args) -> None:
         env=env,
         include_automated=args.include_automated,
         db_path=args.db_path,
+        price_table=config.get_price_table(),
     )
     print(format_analytics(result))
 
