@@ -313,25 +313,28 @@ class SessionIndexer:
         return project_id, project_display
 
     def _parse_session(self, session_path: Path, source_env: str = None) -> dict | None:
-        """Parse a session JSONL file into indexable data. Reads the file and
-        owns the one broad `try` around that I/O (a malformed file is this
-        method's problem); the per-entry parsing itself is
-        `parsing.scan_transcript`'s single pass, not this method's."""
+        """Parse a session JSONL file into indexable data. Owns one narrow
+        `try` around the file I/O itself (a missing/unreadable file is this
+        method's problem); a bug in `parsing.scan_transcript`'s single pass
+        is not caught here and propagates, so it surfaces as a test/CI
+        failure instead of silently dropping the file from the index."""
         session_id = session_path.stem
         project_dir = session_path.parent.name
 
         try:
             with open(session_path, encoding="utf-8", errors="ignore") as f:
-                entries = []
-                for line in f:
-                    try:
-                        entries.append(json.loads(line))
-                    except json.JSONDecodeError:
-                        continue
-            facts = parsing.scan_transcript(entries, config.get_idle_gap_minutes())
-        except Exception as e:
+                lines = f.readlines()
+        except OSError as e:
             print(f"Error parsing {session_id}: {e}", file=sys.stderr)
             return None
+
+        entries = []
+        for line in lines:
+            try:
+                entries.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+        facts = parsing.scan_transcript(entries, config.get_idle_gap_minutes())
 
         # Detect client from user prompts + file paths in tool calls (config
         # policy, so it stays here rather than in parsing.py).

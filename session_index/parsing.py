@@ -29,7 +29,7 @@ except ImportError:
 # should pick up. backfill_all/index_incremental re-parse a row when its
 # stored parser_version is older than this, even if the source file's hash
 # hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 11
+PARSER_VERSION = 12
 
 
 @dataclass
