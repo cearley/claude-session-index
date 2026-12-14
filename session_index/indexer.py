@@ -22,8 +22,7 @@ from datetime import datetime
 from pathlib import Path
 
 try:
-    from . import config
-    from . import parsing
+    from . import config, parsing
 except ImportError:
     import config
     import parsing
@@ -274,33 +273,6 @@ class SessionIndexer:
         return hashlib.md5(f"{stat.st_size}:{stat.st_mtime}".encode()).hexdigest()
 
     @staticmethod
-    def _split_gap_across_days(start: datetime, end: datetime) -> dict:
-        """Delegates to parsing.py; kept for direct callers (test_activity_by_day.py)."""
-        return parsing._split_gap_across_days(start, end)
-
-    def _compute_activity_by_day(self, timestamps: list[str]) -> dict:
-        """Delegates to parsing.py, supplying the one config value it needs."""
-        return parsing._compute_activity_by_day(timestamps, config.get_idle_gap_minutes())
-
-    def _compute_activity(self, timestamps: list[str]) -> tuple[int, int]:
-        """Delegates to parsing.py, supplying the one config value it needs."""
-        return parsing._compute_activity(timestamps, config.get_idle_gap_minutes())
-
-    def _extract_tool_usage(self, entry: dict, tools: dict, agents: dict, skills: dict) -> None:
-        """Delegates to parsing.py."""
-        parsing._extract_tool_usage(entry, tools, agents, skills)
-
-    @staticmethod
-    def _extract_file_usage(entry: dict, files: dict, timestamp: str | None) -> None:
-        """Delegates to parsing.py."""
-        parsing._extract_file_usage(entry, files, timestamp)
-
-    @staticmethod
-    def _build_file_rows(files: dict, cwd: str | None) -> list[dict]:
-        """Delegates to parsing.py."""
-        return parsing._build_file_rows(files, cwd)
-
-    @staticmethod
     def _is_automated_session(
         context: dict, real_user_turns: int, file_rows: list[dict], exclude_projects: list[str]
     ) -> bool:
@@ -327,18 +299,6 @@ class SessionIndexer:
         haystack = f"{context.get('project_dir', '')} {context.get('project_name') or ''}".lower()
         return any(excluded.lower() in haystack for excluded in exclude_projects)
 
-    @staticmethod
-    def _extract_model_usage(entry: dict, model_usage: dict, seen_message_ids: set) -> None:
-        """Delegates to parsing.py."""
-        parsing._extract_model_usage(entry, model_usage, seen_message_ids)
-
-    @staticmethod
-    def _track_session_context(
-        entry: dict, cwd_counts: dict, version_counts: dict, entrypoint_counts: dict
-    ) -> str | None:
-        """Delegates to parsing.py."""
-        return parsing._track_session_context(entry, cwd_counts, version_counts, entrypoint_counts)
-
     def _resolve_project_display(self, cwd: str | None, project_dir: str) -> tuple[str | None, str | None]:
         """Resolve a session's project identity from its (already-resolved)
         cwd (F5, fixes B6/G6). A config.project_names override -- keyed by
@@ -351,11 +311,6 @@ class SessionIndexer:
                 self.project_name_map.get(project_dir) or self.project_name_map.get(project_id) or project_display
             )
         return project_id, project_display
-
-    @staticmethod
-    def _resolve_model(model_usage: dict) -> tuple[str | None, list[dict]]:
-        """Delegates to parsing.py."""
-        return parsing._resolve_model(model_usage)
 
     def _parse_session(self, session_path: Path, source_env: str = None) -> dict | None:
         """Parse a session JSONL file into indexable data. Reads the file and
@@ -410,7 +365,7 @@ class SessionIndexer:
             },
             facts.real_user_turns,
             facts.files,
-            getattr(self, "exclude_projects", []),
+            self.exclude_projects,
         )
 
         # Build FTS content from user prompts (truncated to avoid huge entries)
@@ -483,10 +438,6 @@ class SessionIndexer:
             "files": facts.files,
             "topics": topic_entries,
         }
-
-    def _pick_title_from_prompts(self, user_prompts: list) -> str | None:
-        """Delegates to parsing.py."""
-        return parsing._pick_title_from_prompts(user_prompts)
 
     def index_session(self, session_id: str = None, file_path: str = None) -> bool:
         """Index a single session. Provide either session_id or file_path."""

@@ -2,33 +2,32 @@
 down per model (deduping streamed duplicates by message.id), and exchange_count
 means real user turns rather than every raw JSONL entry (fixes B7, B10)."""
 
-from session_index.indexer import SessionIndexer
-from tests.conftest import copy_fixture, fixture_path
+from session_index.parsing import scan_transcript
+from tests.conftest import copy_fixture, fixture_path, read_entries
+
+IDLE_GAP_MINUTES = 15
 
 
-def parse(session_id: str) -> dict:
-    idx = SessionIndexer.__new__(SessionIndexer)
-    idx.project_name_map = {}
-    idx.clients = []
-    return idx._parse_session(fixture_path(session_id))
+def parse(session_id: str):
+    return scan_transcript(read_entries(fixture_path(session_id)), IDLE_GAP_MINUTES)
 
 
 def test_model_skips_synthetic_in_favor_of_the_real_model():
-    data = parse("synthetic-model-session")
-    assert data["model"] == "claude-sonnet-5-20261001"
+    facts = parse("synthetic-model-session")
+    assert facts.model == "claude-sonnet-5-20261001"
 
 
 def test_session_models_breakdown_has_one_row_per_real_model():
-    data = parse("synthetic-model-session")
-    models = {m["model"]: m for m in data["models"]}
+    facts = parse("synthetic-model-session")
+    models = {m["model"]: m for m in facts.models}
     assert "claude-sonnet-5-20261001" in models
     assert models["claude-sonnet-5-20261001"]["messages"] == 2
     assert models["claude-sonnet-5-20261001"]["output_tokens"] == 12
 
 
 def test_session_models_dedupes_streamed_duplicates_by_message_id():
-    data = parse("streamed-duplicate-session")
-    models = {m["model"]: m for m in data["models"]}
+    facts = parse("streamed-duplicate-session")
+    models = {m["model"]: m for m in facts.models}
     row = models["claude-sonnet-5-20261001"]
     # 3 streamed chunks of msg_dup001 (same usage each) + 1 msg_dup002 --
     # deduped by message.id, this is 2 messages, not 4.
@@ -40,21 +39,21 @@ def test_session_models_dedupes_streamed_duplicates_by_message_id():
 
 
 def test_exchange_count_means_real_user_turns_not_raw_entries():
-    data = parse("noise-session")
+    facts = parse("noise-session")
     # 6 raw user entries, but only 2 are real text and 1 is a slash command --
     # caveat-only, skill-body and interrupt entries don't count as a "turn".
-    assert data["exchange_count"] == 3
+    assert facts.real_user_turns == 3
 
 
 def test_message_count_keeps_the_old_raw_entry_count():
-    data = parse("noise-session")
-    assert data["message_count"] == 11
+    facts = parse("noise-session")
+    assert facts.message_count == 11
 
 
 def test_streamed_duplicate_session_exchange_vs_message_count():
-    data = parse("streamed-duplicate-session")
-    assert data["exchange_count"] == 2  # 2 real user turns
-    assert data["message_count"] == 6  # 2 user + 4 raw assistant entries
+    facts = parse("streamed-duplicate-session")
+    assert facts.real_user_turns == 2  # 2 real user turns
+    assert facts.message_count == 6  # 2 user + 4 raw assistant entries
 
 
 def test_indexing_writes_session_models_and_message_count(indexer, project_dir):

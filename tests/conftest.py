@@ -1,3 +1,4 @@
+import json
 import shutil
 from pathlib import Path
 
@@ -11,6 +12,13 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures"
 def fixture_path(name: str) -> Path:
     """Path to a fixture JSONL file by session_id (its filename stem)."""
     return FIXTURES_DIR / f"{name}.jsonl"
+
+
+def read_entries(path: Path) -> list[dict]:
+    """Parse a JSONL file into entries, for tests that call
+    session_index.parsing.scan_transcript directly instead of going through
+    SessionIndexer._parse_session."""
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
 @pytest.fixture
