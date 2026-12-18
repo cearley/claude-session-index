@@ -10,19 +10,40 @@ Priority order:
 import json
 import os
 from pathlib import Path
-from typing import Optional
 
 DEFAULTS = {
     "projects_dir": str(Path.home() / ".claude" / "projects"),
     "db_path": str(Path.home() / ".session-index" / "sessions.db"),
     "topics_dir": str(Path.home() / ".claude" / "session-topics"),
     "clients": [],
+    "default_client": "Personal",
     "project_names": {},
+    "idle_gap_minutes": 15,
+    "assistant_text_cap_chars": 200000,
+    "exclude_projects": [],
+    "price_table": {},
+    # N8: phrases that mark a user turn as correcting Claude. Matched as
+    # case-insensitive substrings (curly apostrophes count as straight
+    # ones). A short starting point, not exhaustive -- override in config.
+    # Left out as too noisy mid-sentence: "actually", "instead", "wrong",
+    # "stop", a bare "no".
+    "correction_patterns": [
+        "i meant",
+        "that's not what i",
+        "that's not right",
+        "that's wrong",
+        "not what i asked",
+        "you misunderstood",
+        "not quite",
+        "try again",
+        "why did you",
+        "didn't work",
+    ],
 }
 
 CONFIG_FILE = Path.home() / ".session-index" / "config.json"
 
-_cached_config: Optional[dict] = None
+_cached_config: dict | None = None
 
 
 def _load_config_file() -> dict:
@@ -85,7 +106,7 @@ def get_projects_dirs(overrides: list[str] = None) -> list[Path]:
         val = file_config["projects_dirs"]
         if isinstance(val, list):
             return [Path(p).expanduser() for p in val if p]
-        elif isinstance(val, str):
+        if isinstance(val, str):
             return [Path(val).expanduser()]
 
     if "projects_dir" in file_config:
@@ -129,6 +150,51 @@ def get_topics_dir(override: str = None) -> Path:
 def get_clients() -> list[str]:
     """Get list of known client names (optional — used for auto-detection)."""
     return get_config().get("clients", [])
+
+
+def get_default_client() -> str:
+    """Fallback `client` label for a session that doesn't match any configured
+    client by keyword (F7, fixes B7) -- e.g. your own tooling/non-billable work,
+    as opposed to NULL, which (with no `clients` configured at all) means
+    client-detection wasn't attempted."""
+    return get_config().get("default_client", DEFAULTS["default_client"])
+
+
+def get_assistant_text_cap() -> int:
+    """Max chars of Claude's reply text to keep per session in the search index
+    (N1, fixes G1). When a session's assistant text exceeds this, the *most recent*
+    text is kept -- recent context tends to matter more than the opening of a long
+    session."""
+    return get_config().get("assistant_text_cap_chars", DEFAULTS["assistant_text_cap_chars"])
+
+
+def get_idle_gap_minutes() -> int:
+    """Gaps between timestamped entries longer than this don't count as active time."""
+    return get_config().get("idle_gap_minutes", DEFAULTS["idle_gap_minutes"])
+
+
+def get_exclude_projects() -> list[str]:
+    """Project folder/display names to always flag `is_automated` (N6, fixes
+    G5) -- e.g. scratch or test repos that would otherwise skew analytics,
+    timesheets and `recent`."""
+    return get_config().get("exclude_projects", DEFAULTS["exclude_projects"])
+
+
+def get_correction_patterns() -> list[str]:
+    """Phrases that make a real user turn count toward a session's
+    `corrections` friction signal (N8). A configured list replaces the
+    defaults rather than extending them."""
+    return get_config().get("correction_patterns", DEFAULTS["correction_patterns"])
+
+
+def get_price_table() -> dict[str, dict[str, float]]:
+    """Optional per-model prices for `sessions cost`'s estimated-cost column
+    (N4). Empty by default, which disables the column -- token counts and
+    cache-hit-rate are still shown. Keys are model names or prefixes (the
+    longest matching prefix wins, so "claude-sonnet-5" covers dated
+    variants); values are USD per million tokens for any of "input",
+    "output", "cache_write", "cache_read" (a missing rate counts as 0)."""
+    return get_config().get("price_table", DEFAULTS["price_table"])
 
 
 def get_project_names() -> dict[str, str]:
@@ -184,12 +250,10 @@ def ensure_indexed(db_path: Path = None) -> bool:
     else:
         try:
             conn = sqlite3.connect(str(db_path))
-            has_table = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name='sessions'"
-            ).fetchone()
+            has_table = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone()
             if has_table:
                 count = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
-                needs_backfill = (count == 0)
+                needs_backfill = count == 0
             else:
                 needs_backfill = True
             conn.close()

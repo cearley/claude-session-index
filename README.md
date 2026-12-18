@@ -2,11 +2,11 @@
 
 **Every Claude Code session you've ever had, searchable in under a second.**
 
-You've built things across hundreds of sessions. Solved problems, hit walls, found workarounds. But sessions disappear into `~/.claude/projects/` as unlabeled JSONL files — thousands of them, unsearchable, forgettable. This tool indexes them all into a fast SQLite database with full-text search, conversation retrieval, analytics, and cross-session synthesis.
+You've built things across hundreds of sessions. Solved problems, hit walls, found workarounds. But sessions disappear into `~/.claude/projects/` as unlabeled JSONL files — thousands of them, unsearchable, forgettable. This tool indexes them all into a fast SQLite database with full-text search, conversation retrieval, and analytics. Ask Claude about past sessions directly -- the session-index skill handles cross-session synthesis in-session, no separate API key needed.
 
 Ask "what did I try last time I debugged webhooks?" and get an actual answer.
 
-**This is a fork** of [lee-fuhr/claude-session-index](https://github.com/lee-fuhr/claude-session-index) that adds **multi-environment support**: index sessions from multiple Claude Code home directories (e.g. work + personal) into one database, tagged and filterable with `--env`. See [Multiple Claude environments](#multiple-claude-environments). Everything else works the same as upstream. Install via `uv tool install git+...` below, not `pip install claude-session-index` — that PyPI name still belongs to upstream.
+**This is a fork** of [lee-fuhr/claude-session-index](https://github.com/lee-fuhr/claude-session-index) that adds **multi-environment support**: index sessions from multiple Claude Code home directories (e.g. work + personal) into one database, tagged and filterable with `--env`. See [Multiple Claude environments](#multiple-claude-environments). It also adds active-time, cost, friction, file-history, resume and tool-order audit commands on top of a richer schema — see [The CLI](#the-cli). Install via `uv tool install git+...` below, not `pip install claude-session-index` — that PyPI name still belongs to upstream.
 
 ---
 
@@ -80,9 +80,10 @@ Every answer includes `claude --resume` links so you can jump straight back into
 1. **Indexes** all your Claude Code sessions into SQLite with FTS5 full-text search
 2. **Searches** by content, client, project, tool, agent, tag, or date — results in milliseconds
 3. **Retrieves context** — actual conversation exchanges (user + assistant), not just metadata
-4. **Analyzes** your usage — time per client, tool trends, session frequency, topic patterns
-5. **Synthesizes** across sessions — "What approaches have I tried for X?" via in-session Haiku subagent (no extra API cost)
-6. **Tracks topics** live during sessions via Claude Code hooks
+4. **Analyzes** your usage — active time per day/project, tokens and cost, tool/skill/model trends, friction (interrupts, tool errors, corrections)
+5. **Audits** tool-call order from an ordered event log — "did I search memory before editing?"
+6. **Synthesizes** across sessions — "What approaches have I tried for X?" via an in-session subagent on a small, fast model (no extra API key)
+7. **Tracks topics** live during sessions via Claude Code hooks
 
 ---
 
@@ -105,21 +106,44 @@ sessions analytics --client "Acme"        # per-client
 sessions analytics --week                 # this week
 sessions analytics --month                # this month
 
-# Synthesis (requires anthropic package + API key for standalone use)
-sessions synthesize "topic"               # cross-session intelligence
+# Time, cost and friction
+sessions activity --week                  # active time per day (--by project, --format csv|json|md)
+sessions activity --from 2026-12-01 --to 2026-12-15 --by day,project
+sessions cost --month --by model          # tokens, cache-hit rate, est. cost (needs price_table)
+sessions friction --by skill --days 30    # interrupts, tool errors, questions, corrections
+
+# Where did we leave off?
+sessions resume --project .               # latest sessions for the current folder
+sessions resume --branch main
+
+# Audits and reports (from the ordered event log)
+sessions audit first-tool --match basic-memory --before-edit
+sessions report memory --days 30          # basic-memory call share per session
+
+# Cross-session synthesis isn't a CLI command -- ask Claude directly; the
+# session-index skill searches, reads matching sessions, and synthesizes
+# in-session via a subagent.
 
 # Browse & filter
 sessions recent 20                        # last N sessions
 sessions find --client "Acme"             # filter by client
 sessions find --tool Task --week          # filter by tool + date
 sessions topics <session_id>              # topic timeline
+sessions find --file indexer.py          # sessions that touched a file
 sessions tools                            # top tools across sessions
+sessions skills                           # skill/slash-command usage
+sessions files indexer.py                 # when was this file last touched?
+sessions files --session <id>             # files touched in one session
 sessions stats                            # database overview
 
 # Indexing
 sessions index                            # index new/modified sessions
 sessions index --backfill                 # re-index everything
+sessions index --force                    # re-parse everything, ignoring hashes
+sessions index --session <id>             # re-index one session
 ```
+
+`recent`, `find`, `analytics`, `activity`, `cost`, `friction`, `audit` and `report` hide automated sessions (scratch dirs, SDK runs, near-empty sessions) by default; add `--include-automated` to see them.
 
 Plain text defaults to search — `sessions "webhook debugging"` just works, no subcommand needed.
 
@@ -198,6 +222,17 @@ Add to `~/.claude/settings.json` (or merge with your existing hooks):
         ]
       }
     ],
+    "PostCompact": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "session-topic-capture PostCompact"
+          }
+        ]
+      }
+    ],
     "SessionEnd": [
       {
         "matcher": "",
@@ -213,19 +248,21 @@ Add to `~/.claude/settings.json` (or merge with your existing hooks):
 }
 ```
 
-Topics are captured every 10 exchanges, before compaction, and at session end.
+Topics are captured every 10 exchanges, before compaction, from the compaction summary after it, and at session end. The same block is in `hooks/settings-snippet.json`.
 
 ### Background indexing (macOS)
 
 Keep the index fresh automatically:
 
 ```bash
-cp launchagent/com.session-indexer.plist ~/Library/LaunchAgents/
-# Edit the plist to point to your Python path
-launchctl load ~/Library/LaunchAgents/com.session-indexer.plist
+./launchagent/install.sh
 ```
 
-Runs `session-index --incremental` every 30 minutes. Only processes new or modified sessions.
+Resolves `which sessions` (the `uv tool`-installed entry point -- not system
+Python, which can't import `session_index`) and installs/loads the LaunchAgent
+pointed at it. Runs `sessions index` every 30 minutes, which only processes
+new or modified sessions. Re-run `./launchagent/install.sh` any time the
+`sessions` install path changes (e.g. after `uv tool install --reinstall .`).
 
 ---
 
@@ -313,22 +350,29 @@ Single-path `"projects_dir"` still works for backward compatibility.
   └── ...                          │
                                    ▼
                             sessions.db
-                          ┌─────────────────┐
-                          │ sessions        │  metadata, timestamps, tools
-                          │ session_content │  FTS5 full-text index
-                          │ session_topics  │  live topic timeline
-                          │ session_tools   │  tool usage per session
-                          │ session_agents  │  agent invocations
-                          └─────────────────┘
+                          ┌──────────────────┐
+                          │ sessions         │  one row per JSONL file: metadata, active time, friction counts
+                          │ projects         │  cwd-derived project identity, merged across envs
+                          │ session_content  │  FTS5 full-text index
+                          │ session_topics   │  live topic timeline
+                          │ session_tools    │  tool usage counts per session
+                          │ session_agents   │  subagent invocations
+                          │ session_skills   │  skills and slash commands used
+                          │ session_models   │  per-model message and token usage
+                          │ session_files    │  files read/edited/written
+                          │ session_activity │  active minutes per local day
+                          │ session_events   │  ordered event log (prompts, tools, errors, compactions)
+                          └──────────────────┘
 ```
 
-The indexer parses JSONL files once, extracts metadata (timestamps, tools, agents, topics), and stores everything in SQLite. FTS5 handles the full-text search. Context retrieval reads JSONL on-demand — only the files you ask about.
+See [`docs/DOMAIN.md`](docs/DOMAIN.md) for the full schema and its invariants.
+
+The indexer parses JSONL files once, extracts metadata (timestamps, tools, agents, skills, models, files, events, topics), and stores everything in SQLite. FTS5 handles the full-text search. Context retrieval reads JSONL on-demand — only the files you ask about.
 
 ## Tech stack
 
-- **Python 3.10+** — stdlib only for core features (no dependencies)
+- **Python 3.10+** — stdlib only, no dependencies
 - **SQLite + FTS5** — fast full-text search, no server needed
-- **Anthropic SDK** — optional, only for standalone `synthesize` command
 
 ---
 

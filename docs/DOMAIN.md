@@ -1,0 +1,464 @@
+# Domain baseline: objects and ontology
+
+Status: **Phase 1 complete (F0-F8)** (parser versioning, the session_id
+collision warning, the shared `text.py` noise-classification module,
+Agent/Skill/slash-command tracking via the new `session_skills` table, real
+compaction detection, active-time tracking, Project promoted to a real entity
+with cwd/git_branch/cc_version/entrypoint capture, model/exchange-count accuracy
+via the new `session_models` table, `machine`/`tags` cleanup, client attribution
+with a `default_client` fallback, and the LaunchAgent pointed at the real
+`uv tool` entrypoint), on top of the v0.5.0 baseline (commit `318425c`). The
+direct-API `synthesize` CLI command was also removed -- cross-session
+synthesis is now only the in-session, skill-driven subagent path. The schema
+was migrated and force-backfilled against the live `sessions.db` on
+2026-12-12 (see invariant 2). **Phase 2 in progress:** N1 landed (full-text
+search now covers Claude's replies and compaction summaries, not just the
+user's messages -- see **SessionContent** below); N2 landed (files touched,
+via the new `session_files` table -- see **Files touched** below); N3 landed
+(`sessions resume [--project .|<name>] [--branch <b>]`, serving UC5 --
+"where did we leave off"). N3 adds no table: it composes existing data
+(`find(branch=...)`, the latest `compaction_summary` topic, files touched)
+with one new raw-JSONL read (`analyzer.last_messages()`, reusing the F1
+`text.py` cleaning rules) for the handful of most recent prompts and
+Claude's last reply, which `session_content`'s one-row-per-role shape can't
+recover on its own. N6 landed (`sessions.is_automated`, fixes G5 -- see the
+**Session** table above); `recent`, `find` and `analytics` now exclude
+automated sessions by default (`--include-automated` opts back in). N5
+landed as `sessions activity` (renamed from the roadmap's "timesheet" --
+see **Activity by day** below), with a `--format freshbooks` opt-in for
+billing use on top of a neutral default. N4 landed as `sessions cost` (token
+usage, cache-hit-rate, and an opt-in estimated-cost column -- see **Model
+usage** below); it adds no table. N7 landed (the ordered event log,
+`session_events`, and `sessions audit first-tool` -- see **Ordered event
+log** below). N8 landed (friction signals: four counts on **Session**,
+`sessions friction`). N9 landed as `sessions report memory`, a query over
+the event log with no new table (see **Ordered event log** below). N10
+remains deferred.
+Scope: what the code actually models today. For planned additions (skills, files,
+events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
+This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
+can answer "what is a Session, a Topic, a Project, an Environment here?" without
+reverse-engineering four source files first.
+
+## Source of truth
+
+The real domain object is a **Claude Code session transcript**: one JSONL file at
+`<projects_dir>/<project-dir>/<session_id>.jsonl`. Everything in `sessions.db` is a
+*derived projection* of that file, rebuilt from it on (re)index. Two independent code
+paths read the raw JSONL and derive facts from it — `SessionIndexer._parse_session`
+(full parse, batch/hook-triggered) and `topic_capture.py`'s tail-reader (live, hook-only,
+no DB dependency for its primary output, the status-line topic file). Both now answer
+"what counts as noise in a user message" the same way, via `session_index/text.py`
+(roadmap F1): `classify_user_entry()` labels a raw `type:"user"` entry as real text, a
+slash command, an injected skill body, harness-wrapper noise, a compaction summary, an
+interrupt marker, or a tool-result-only entry; `clean_user_text()` is the convenience
+form used for titles and the search index. `text.py` only strips harness wrappers
+(`<system-reminder>`, `<local-command-*>`, `<task-notification>`, `<command-message>`)
+and classifies entry shape — it has no opinion on whether a message is a *good topic*
+candidate; `topic_capture.py` keeps its own filler-word skip list for that, layered on
+top of `text.py`'s classification.
+
+## Core entities (persisted, each with a table)
+
+### Session — `sessions`, PK `session_id`
+
+The aggregate root. One row per JSONL file.
+
+| Field | What it is |
+|---|---|
+| `session_id` | Natural key = the JSONL filename stem. **Assumed globally unique across every configured `projects_dir`.** Nothing qualifies it by environment — a same-named file in two environments would collide and overwrite. Not currently a known problem, but it's a load-bearing, unenforced assumption. |
+| `project` / `project_name` | The raw, often path-mangled JSONL parent-directory name, and the older substring-derived friendly label (still computed the same way as before F5; kept for back-compat and because `project` is still how a session is physically found on disk). Superseded for grouping/display purposes by `project_id` below — see **Project**. |
+| `project_id` | F5, fixes B6/G6: a lowercase, cwd-derived merge key — FK (unenforced, like all child-table FKs here) to `projects.project_id`. NULL when no entry in the file carried a `cwd`. |
+| `cwd`, `git_branch`, `cc_version`, `entrypoint` | F5: `cwd` and `cc_version` are the most-common value seen across the file's entries (they almost never change mid-session); `git_branch` is the *last-seen* value (this one does change, e.g. on `git checkout`); `entrypoint` is most-common too. All four come from per-entry JSONL fields (`cwd`, `gitBranch`, `version`, `entrypoint`), not session-level fields. |
+| `title` / `title_display` | Auto- or user-derived label. `title_display` is latest-custom-title-wins; falls back to a compaction summary, then a heuristically-picked first user prompt. |
+| `file_path`, `file_size`, `file_hash` | Identity/change-detection for the source file. `file_hash` = `md5(size:mtime)` — shallow by design (fast backfill). |
+| `parser_version` | Stamped with the indexer's `PARSER_VERSION` constant on every (re)parse. `backfill_all`/`index_incremental` re-parse a row when its hash changed **or** `parser_version < PARSER_VERSION` (NULL counts as stale) — this is what lets a parser-logic fix reach existing rows without requiring `file_hash` to change (closes the gap in old roadmap item B9; carries out invariant 2 below). `sessions index --force` bypasses both checks and re-parses everything. |
+| `source_env` | Which configured `projects_dir` this file was found under — see **Environment**. |
+| `start_time`, `end_time`, `duration_minutes` | Wall-clock span of the transcript. |
+| `active_minutes`, `active_days` | F4, fixes B5: `active_minutes` sums gaps between consecutive timestamped entries, excluding any gap over `idle_gap_minutes` (config, default 15) entirely -- not capping it, dropping it. N5: `active_minutes` is now the sum of the per-local-day breakdown below (**Activity by day**), so the session-level total and the per-day rows never drift apart from independent rounding. `active_days` counts distinct **local** calendar dates with activity (timestamps are UTC in the JSONL; converted via `datetime.astimezone()`, which uses the indexing machine's local timezone). `duration_minutes` is kept as the wall-clock span but is no longer the "time spent" figure.|
+| `exchange_count` | F6, fixes B10: count of real user turns -- `user` entries `text.py` classifies as `REAL` or `SLASH_COMMAND` (so tool-result-only entries, harness noise, skill bodies, interrupts and compaction summaries don't count as a "turn"). |
+| `message_count` | F6: the raw count `exchange_count` used to be -- every `user`+`assistant` JSONL entry, noise and tool-result entries included. Kept because it's still useful as "how much happened," distinct from "how many real turns." |
+| `model`, `has_compaction`, `compaction_count` | F6, fixes B7: `model` is now the most-used *non-synthetic* model by message count (falls back to the most-used model overall if every model seen was synthetic -- see **Model usage** below), not whichever model the first assistant entry happened to use. `has_compaction`/`compaction_count` are whether compaction was ever detected (F3: either a legacy `type:"summary"` entry, or the current `type:"system", subtype:"compact_boundary"` marker) and how many times. |
+| `client`, `tags` | Optional labels — see **Client** and **Tag** below. `client` is still always NULL until `config.clients` is populated. `tags` (F7, fixes B7): the old `>>> NAME ...... [tags]` title convention still wins when present; when it's absent, `tags` is auto-derived from the skills/slash-commands used in the session (`session_skills.skill_name`, leading `/` stripped, sorted, comma-joined) -- so it's no longer always NULL. |
+| `machine` | F7, fixes B7: `socket.gethostname()` of the indexing machine, written on every (re)parse. Pre-F7, this column existed in some live databases (an older version or another tool wrote it) but nothing in this codebase's schema or parser wrote or read it -- F7 makes it a real, current field, useful mainly if a `sessions.db` is synced between machines. |
+| `is_automated` | N6, fixes G5: true for a scratch/plugin-test run (`cwd` under `/private/tmp` or `/tmp`), an SDK/headless invocation (`entrypoint == "sdk-cli"` -- the only two values seen across ~500 sampled real session files are `"cli"` and `"sdk-cli"`; there's no separate `-p`/print-mode marker, so `"sdk-cli"` is taken to cover both), a near-empty session (`exchange_count <= 1` and no files touched), or a project listed in config's `exclude_projects`. `recent`/`find`/`analytics` exclude these by default; `--include-automated` shows them. |
+| `interrupts`, `tool_errors`, `ask_user_questions`, `corrections` | N8, friction signals: per-session counts, re-derived on every parse (`PARSER_VERSION` 14); NULL, not 0, on a row not parsed since N8 (including one frozen because its transcript is gone -- invariant 2). `interrupts` = `interrupt` rows in **Ordered event log** (a `user` entry starting `[Request interrupted by user`; a tool result that only quotes that text doesn't count). `tool_errors` = `tool_result` blocks with `is_error: true` -- the `error` events minus `api_error`. A user rejecting a tool call is one of these (its result is `is_error: true`), and usually also an interrupt, via the separate `[Request interrupted by user for tool use]` entry that follows (both shapes sampled from real transcripts, Dec 2026). `ask_user_questions` = `AskUserQuestion` tool_use blocks. `corrections` = real user turns (`REAL`, not slash commands) containing any `config.correction_patterns` phrase, as a case-insensitive substring; a config change reaches existing rows only on re-parse (`sessions index --force`). `sessions friction [--by project\|skill] [--days N]` (`SessionSearch.friction()`) counts, per bucket, the sessions with at least one of each; it leaves out NULL (unmeasured) rows, excludes automated sessions by default, and `--by skill` joins through **Skill**, so a session counts once per skill it used. |
+| `indexed_at`, `last_modified` | Bookkeeping, not domain facts. |
+
+A Session has several derived one-to-many relationships, all keyed by `session_id`
+with no enforced FK beyond `ON DELETE CASCADE`, plus one many-to-one relationship
+(via `project_id`, F5):
+
+- **1 → many Topic**
+- **1 → many Tool**
+- **1 → many Agent**
+- **1 → many Skill**
+- **1 → many Model usage** (F6, one row per distinct model actually used)
+- **1 → many Files touched** (N2, one row per distinct path+op)
+- **1 → many Activity by day** (N5, one row per local calendar date with active time)
+- **1 → many Ordered event** (N7, one row per event-producing transcript entry, in order)
+- **1 → 1 SessionContent** (its FTS projection)
+- **many → 1 Project** (NULL when no entry in the file carried a `cwd`)
+
+### Topic — `session_topics`, PK `id` (autoincrement), FK `session_id`
+
+An append-only timeline entry: something worth remembering happened at a point in the
+session. Not a summary of the whole session — a point-in-time marker.
+
+- `topic` (≤120 chars), `captured_at`, `exchange_number` (nullable), `source`
+- `source` is the real type discriminator, an open string enum with five known values:
+  `hook_periodic` (every 10 exchanges, live), `hook_precompact` (just before context is
+  cut; last real prompt), `hook_postcompact` (just after, from the hook payload's
+  `compact_summary`), `hook_session_end` (final capture), `compaction_summary` (pulled from the
+  transcript's own `type: summary` entries during indexing).
+- **Lifecycle differs from every other child table.** Tool and Agent rows are fully
+  replaced on each re-index. Topic rows from the four `hook_*` sources are *never*
+  deleted or regenerated by the indexer — they're the one thing a re-index cannot
+  reconstruct, because they were derived live, from context the hook had and a later
+  re-parse doesn't. The indexer only ever *adds* `compaction_summary` topics, and only
+  after checking the exact `(session_id, topic, source)` triple doesn't already exist.
+- Two independent writers: `SessionIndexer._upsert_session` (compaction_summary only)
+  and `topic_capture.py`'s four `handle_*` functions (the hook_* sources). They don't
+  coordinate beyond both appending to the same table.
+
+### Tool — `session_tools`, composite PK `(session_id, tool_name)`
+
+A per-session usage count (`use_count`) for one tool name (`Read`, `Bash`, `mcp__basic-memory__bm_search`, …).
+Fully replaced (delete-then-reinsert) on every re-index — a **snapshot of final totals**,
+not an append log. Derived from `assistant` entries' `tool_use` content blocks.
+`tool_name` strings for MCP tools follow `mcp__<server>__<tool>` (or
+`mcp__plugin_<plugin>_<server>__<tool>`); there's no separate "MCP server" entity — that
+grouping is done at query time by string-splitting `tool_name` (see the Appendix A query
+in the roadmap). `sessions analytics`' "By MCP server" section (S2) does exactly that:
+the server is everything between `mcp__` and the next `__`, so a plugin server keeps its
+whole `plugin_<plugin>_<server>` segment (server names contain single `_` and `-`, so no
+finer split is reliable). Non-MCP tool names are left out of that section.
+
+### Agent — `session_agents`, composite PK `(session_id, agent_name)`
+
+Same snapshot-replace semantics as Tool. Records subagent invocations (`invocation_count` per agent): `agent_name` =
+`input.subagent_type` on a dispatching `Agent` or `Task` tool_use block (F3 fixes B3 --
+the parser now recognizes both tool names, since Claude Code renamed `Task` to `Agent`
+sometime in 2026; `Task` is kept for old session files that still use it). A tool_use
+with no `subagent_type` in its input defaults to `general-purpose`.
+
+### Skill — `session_skills`, composite PK `(session_id, skill_name, source)`
+
+New in F2. One `use_count` per `(skill_name, source)`. Same snapshot-replace semantics as Tool/Agent -- fully derivable from the
+JSONL on every re-parse, no live-only component, so it follows DOMAIN.md invariant 3's
+"snapshot" lifecycle rather than Topic's append-only one. `source` is `tool` (from a
+`Skill` tool_use block's `input.skill`) or `slash` (from a user entry's `<command-name>`
+wrapper, as classified by `session_index/text.py`). `skill_name` for a slash command
+includes the leading `/` (e.g. `/ralph-tui-prd`) to keep the two sources visually
+distinct even though they overlap conceptually (a skill invoked by name vs. invoked as
+a slash command). There is no separate "MCP server" entity for tools, same as before --
+that grouping is still done at query time by string-splitting `tool_name`.
+
+### Model usage — `session_models`, composite PK `(session_id, model)`
+
+New in F6, fixes B7 (also serves the roadmap's N4, token/cost -- this table's shape
+is shared with it). Snapshot lifecycle, same as Tool/Agent/Skill. One row per
+distinct `model` string an assistant entry in the file actually used, with
+`messages` (count) and the four usage fields Claude Code's `message.usage` carries
+(`input_tokens`, `output_tokens`, `cache_creation_input_tokens`,
+`cache_read_input_tokens`), summed. **Deduped by `message.id`:** a streamed
+response arrives as several JSONL entries sharing one `message.id`; each repeats
+the *final* usage total rather than a partial one (verified against real session
+files Dec 2026), so counting every entry would double- or triple-count both
+messages and tokens. `_extract_model_usage` keeps only the first entry seen for
+each `message.id`. `Session.model` (above) is derived from this table: the
+most-used non-synthetic model by message count.
+
+This table backs two capabilities: activity analytics (`Session.model`,
+`sessions analytics`) and, since N4, **cost** (`sessions cost`,
+`SessionSearch.cost()`). `cost()` sums the four usage columns per project,
+model, environment (`source_env`) or day, and computes
+`cache_hit_rate = cache_read_input_tokens / (cache_read_input_tokens +
+input_tokens)` (NULL when both are 0, e.g. `<synthetic>`). It excludes
+automated sessions by default (`--include-automated` opts back in), like
+`recent`/`find`/`analytics`/`activity`. Because it reads the deduped rows
+above, a streamed response is counted once in the rollup too (regression-
+tested in `tests/test_cost_query.py`).
+
+- **Estimated cost is opt-in.** `config.price_table` defaults to `{}`; with
+  no entries, `sessions cost` shows tokens and cache-hit-rate only, and the
+  `est_cost` column is omitted entirely, not shown as zero. Entries map a
+  model name or prefix (longest matching prefix wins, so `claude-sonnet-5`
+  covers its dated variants) to USD-per-million-token rates for `input`,
+  `output`, `cache_write`, `cache_read`. Rates apply per model, so a
+  project/env/day bucket that mixes models is priced model by model. A
+  bucket's cost sums only its priced models; models with tokens but no
+  price entry are listed as `unpriced_models` (the CLI marks such a bucket
+  with `*`, or `n/a` if nothing in it is priced). Prices are never stored
+  in the DB -- cost is computed at query time. `sessions analytics` (S2)
+  prices its by-environment and by-model sections, plus a period total,
+  through the same path (`SessionSearch._add_estimated_cost`) under the
+  same opt-in rule; its skill and MCP-server sections carry no cost, since
+  a session's tokens can't be split among the several skills or servers it
+  used.
+- **`--by day` is an approximation, deliberately.** It buckets by the
+  session's local start-date (`date(sessions.start_time, 'localtime')`),
+  so a session that crosses midnight attributes *all* its tokens to the
+  day it started. This differs on purpose from **Activity by day**'s exact
+  per-day split of active minutes: `session_models` keeps one aggregate row
+  per session+model with no per-message timestamps, so there is nothing to
+  split tokens by. Not a bug -- if exact per-day token attribution is ever
+  needed, it requires a per-message (or per-day) usage table first.
+
+### Files touched — `session_files`, composite PK `(session_id, path, op)`
+
+New in N2, fixes G2 (serves UC2 -- "when did we last touch X"). Snapshot
+lifecycle, same as Tool/Agent/Skill/Model usage. One row per distinct
+`(path, op)` pair an assistant entry's `tool_use` blocks reported, where `op`
+is the tool name (`Read`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`) and
+`path` is whatever that tool's input gave (`file_path`, or `notebook_path` for
+NotebookEdit) -- usually absolute, since that's what these tools are given in
+practice. `rel_path` is the same path made relative to the session's resolved
+`cwd` (above) when it falls under it, else `NULL`; both are stored and
+searched (`LIKE`) so a query matches whichever form the user has in mind.
+`count`/`first_ts`/`last_ts` tally repeat touches. Grep/Glob path arguments
+are deliberately *not* recorded here -- a search root isn't a file "touched",
+and treating it as one would make "files touched" mean something closer to
+"directories searched," which isn't what UC2 asks. `sessions files <substr>`
+and `sessions find --file <substr>` both query this table (substring match on
+`path` or `rel_path`); `sessions files --session <id>` lists one session's
+full file history.
+
+### Activity by day — `session_activity`, composite PK `(session_id, local_date)`
+
+New in N5, serves UC3 ("what have I been working on," generalized from the
+roadmap's FreshBooks-specific framing -- not everyone using this fork bills
+a client). Snapshot lifecycle, same as the other derived per-session tables.
+One row per local calendar date the session had any active (non-idle) time
+on, with that date's `active_minutes`. A gap that crosses local midnight is
+split proportionally between the two days
+(`SessionIndexer._split_gap_across_days`) rather than attributed whole to
+either one. `sessions.active_minutes` (F4) is now defined as the sum of
+this breakdown, so the session-level total and the per-day rows can never
+drift apart from independent rounding. `SessionSearch.activity()` groups
+these rows by day and/or project, summing minutes and carrying each
+bucket's `session_ids` as evidence (traceable via `sessions resume`/
+`sessions context`). The CLI command is `sessions activity`, not
+`sessions timesheet` as the roadmap first named it -- the capability itself
+(and its `--format table|csv|json|md` output) stays neutral; a
+`--format freshbooks` convenience export (Date, duration HH:MM,
+client/project, description, with real CSV quoting) is the one
+billing-shaped opt-in on top.
+
+### Ordered event log — `session_events`, composite PK `(session_id, seq)`
+
+New in N7 (serves UC4 -- "did I do X before Y"). Snapshot lifecycle, same as
+the other derived per-session tables: every row is rederivable from the
+transcript, so unlike Topic's `hook_*` rows there's nothing a re-index could
+lose. Where the tables above are per-session *totals*, this one keeps
+*order*: one row per transcript entry (or per `tool_use`/failing
+`tool_result` block within one) that counts as an event, with `seq` a plain
+0-based counter in transcript order. `ts` is the entry's timestamp; it
+often ties between rows, which is why `seq`, not `ts`, is the order.
+`kind` is one of:
+
+| `kind` | From | `name` | `detail` |
+|---|---|---|---|
+| `user` | a `user` entry `text.py` classifies `REAL` | NULL | the cleaned prompt |
+| `slash` | a `user` entry classified `SLASH_COMMAND` | the command, with `/` | its args |
+| `interrupt` | a `user` entry classified `INTERRUPT` | NULL | the marker text |
+| `tool` | an assistant `tool_use` block not covered below | tool name | first of `file_path`/`notebook_path`/`command`/`pattern`/`url`/`query`/`description` in its input |
+| `agent` | an `Agent`/`Task` `tool_use` | `subagent_type` (default `general-purpose`, as in **Agent**) | its `description` |
+| `skill` | a `Skill` `tool_use` with `input.skill` | the skill | its `args` |
+| `compact` | a `compact_boundary` system entry or legacy `type:"summary"` entry | `compactMetadata.trigger` (`manual`/`auto`), else NULL | NULL |
+| `error` | a `tool_result` block with `is_error: true`, or an assistant entry with `isApiErrorMessage` | the failing tool's name (looked up by `tool_use_id`), or `api_error` | the error text |
+
+`detail` is capped at 100 chars -- a hint, not a transcript copy.
+Successful tool results, harness noise, skill bodies and compaction-summary
+user entries produce no row. `kind='tool'` deliberately excludes Agent/Skill
+calls, so "the first N tool calls" means first N ordinary tool calls.
+`SessionSearch.first_tool_audit()` backs `sessions audit first-tool --match
+<substr> [--within N] [--before-edit] [--project ...]`: sessions with at
+least one `tool` row where no `tool` row among the first N has a `name`
+containing `<substr>`. `--before-edit` narrows the window to `tool` rows
+before the session's first `Edit`/`Write`/`MultiEdit`/`NotebookEdit` (the
+same edit tools **Files touched** records) and skips sessions that never
+edited. Sessions with no `tool` rows -- including any not re-parsed since
+N7 -- are never listed.
+
+`SessionSearch.memory_report()` backs `sessions report memory [--days N]
+[--within K] [--include-automated]` (N9): per session with `tool` rows,
+the total `tool` rows, how many have a `name` containing `basic-memory`
+(real names are `mcp__basic-memory__<fn>`; the substring deliberately
+excludes other servers' memory tools, e.g. oh-my-claudecode's
+`project_memory_*`), and how many of those fall among the session's
+first K `tool` rows -- the same window as `audit first-tool`. The window
+filters on a session's last activity (`end_time`, else `start_time`), not
+its start. Failed calls (`error` rows) and `/basic-memory:*` slash
+commands aren't counted. **No token estimate:** the roadmap asked for one
+"where attributable" from tool-result size, but nothing stored records it:
+successful results produce no event, `detail` is a 100-char input hint,
+and **Model usage** is per session+model, not per call. An estimate would
+need a raw-JSONL re-read of every session in the window, so the report
+doesn't offer one.
+
+Known gap (found while sampling real transcripts, Dec 2026, not introduced
+here): some slash commands -- built-in/local ones like `/config` or `/mcp` --
+are logged as `type:"system", subtype:"local_command"` entries carrying the
+`<command-name>` wrapper, not as `user` entries. Neither `slash` events nor
+**Skill**'s `source='slash'` rows pick these up today; both follow the same
+`user`-entry rule.
+
+### Project — `projects`, PK `project_id`
+
+New in F5, fixes B6/G6. Promoted from a derived label to a real entity, at the
+user's explicit choice (the alternative considered was keeping it a label and just
+improving the name heuristic). Identity is `project_id`: a lowercase key derived from
+a session's resolved `cwd` -- the enclosing git repository's root folder name when
+`cwd` still exists on the indexing machine and a `.git` is found by walking up from
+it, otherwise the last path segment of `cwd`. This makes identity robust to the raw
+`project` JSONL-parent-directory name being path-mangled or differing across
+environments, and merges case-only variants (`Time-Tracking` and `time-tracking`
+both resolve to `project_id = "time tracking"`). A `config.project_names` entry
+still overrides the computed `name`, checked first by the raw directory name
+(back-compat with pre-F5 config) and then by `project_id`.
+
+- `name`: display name, hyphens/underscores rendered as spaces.
+- `first_seen`, `last_seen`: bookkeeping, updated on every session that resolves to
+  this `project_id`.
+- **Lifecycle differs from every session-child table above.** `projects` isn't a
+  child of one session replaced wholesale on that session's re-index -- it's a
+  shared dimension row that many sessions point into. `_upsert_project` does a
+  plain insert-or-update: created the first time any session resolves to a given
+  `project_id`, then only ever has `name`/`last_seen` refreshed. It is never
+  deleted by a re-index or migration, the same hard guarantee Topic's `hook_*`
+  rows have, for a different reason -- there's no "stale" `projects` row to clean
+  up, since nothing but a session's own `project_id` FK ever points at it.
+- Resolving `project_id` requires filesystem access (the git-root walk); it's a
+  lightweight exception to DOMAIN.md invariant 4 -- it doesn't read transcript
+  *format*, only an already-extracted `cwd` string, and gracefully degrades to a
+  pure-string fallback when the path doesn't exist (true for every test fixture,
+  and for a session indexed from a machine other than the one it was recorded on).
+- `sessions find --project .` / `sessions analytics --project .` resolve `.` to the
+  current shell's own `project_id` via the same `resolve_project_identity` helper,
+  then filter on `project_id` exactly (not the substring match `--project <text>`
+  uses) -- a resolved identity like `"claude session index"` would rarely be a
+  substring of the shorter, differently-heuristic `project_name`.
+
+### SessionContent — FTS5 virtual table `session_content`
+
+Not modeled as a domain entity with its own identity — it's a search-optimized
+projection, rebuilt on every re-index, queried only through FTS5 `MATCH`, never read
+as a record. Through v0.5.0 it held one row per `session_id`, built only from the
+first 50 user-message text blocks (capped at 100K chars) -- Claude's own replies
+weren't searchable at all (G1). N1 changed the shape to one row per
+`(session_id, role)`, `role` in `{"user", "assistant", "summary"}`:
+- `user`: unchanged -- first 50 cleaned user-message blocks, capped at 100K chars.
+- `assistant`: Claude's reply text blocks only (`tool_use`/`thinking` blocks
+  excluded by `text.extract_text_from_content`'s existing `type == "text"` filter --
+  no new parsing-boundary code needed). Deduped by `message.id` so a streamed
+  duplicate chunk isn't indexed twice. Capped at `assistant_text_cap_chars`
+  (default 200K, configurable) -- but unlike the `user` role, truncation keeps the
+  *end* of the text, not the start: recent exchanges matter more than the opening of
+  a long session.
+- `summary`: full compaction-summary text (the same `summaries` list F3 already
+  collects for the `compaction_summary` topic preview), not capped.
+`SessionSearch.search()` matches across every role by default; `mine=True` /
+`claude=True` narrow to `user` / `assistant` only (`summary` is only reachable from
+the unscoped search). One result per session: the best-ranked matching role wins,
+reported back as `matched_in` so the CLI can tag the snippet with where it matched.
+
+## Derived concepts (no table — string fields and config, not entities)
+
+Project was in this category through v0.5.0; F5 promoted it to a real entity (see
+**Project** above) at the user's request. These three remain derived labels, *talked
+about* as if they were first-class domain objects (by the CLI's `--client`, `--tag`,
+by "environment" in conversation), but none has independent identity, a table, or a
+lifecycle. Knowing this matters before adding features that assume otherwise (e.g.
+"list all clients" has nothing to enumerate beyond grouping existing `client`
+strings).
+
+- **Environment.** Not a row — a label derived from `source_env`, which is the absolute
+  path to one of the `projects_dirs` configured in `config.py` (explicit config, or
+  `~/.claude/projects` plus auto-discovered sibling `~/.claude-*/projects`). Display
+  label (`env:personal`, `env:work`, `env:claude`) is computed on the fly by
+  `search.py:_env_label()` from that path, every time — never stored.
+- **Client.** An optional label matched by substring from `config.get_clients()` (a
+  flat name list) against a session's early user text or its project name. No
+  client table. F7, fixes B7: once `clients` is configured (live config now has
+  `["Willdan"]`), a session that matches none of them gets `config.get_default_client()`
+  ("Personal" by default) instead of staying NULL -- "no match" means "your own
+  tooling/non-billable work," not "unknown." With `clients` left empty (the
+  pre-F7 default), client-detection isn't attempted at all and `client` stays NULL.
+- **Tag.** A string parsed out of the legacy `>>> NAME ...... [tags]` custom-title
+  convention. Same situation as Client: a real parsing path exists, but nothing in
+  current usage populates it.
+
+## Relationships at a glance
+
+```
+Environment (config path) ──labels──> Session.source_env
+Client (config name list) ──labels, 0..1──> Session.client
+
+Project 1 ──* Session         (via Session.project_id; upsert dimension, never deleted)
+Session 1 ──* Topic           (append-only timeline; hook_* rows survive re-index)
+Session 1 ──* Tool            (snapshot, replaced on re-index)
+Session 1 ──* Agent           (snapshot, replaced on re-index)
+Session 1 ──* Skill           (snapshot, replaced on re-index)
+Session 1 ──* Files touched   (snapshot, replaced on re-index)
+Session 1 ──* Activity by day (snapshot, replaced on re-index)
+Session 1 ──* Ordered event   (snapshot, replaced on re-index; ordered by seq)
+Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
+```
+
+## Invariants worth naming explicitly
+
+1. **`session_id` uniqueness is assumed, not enforced, across environments.** The
+   schema has one `sessions` table keyed only by `session_id`; nothing scopes it by
+   `source_env`. Safe today because Claude Code session IDs are UUIDs, but it means
+   environment is metadata about a session, never part of what makes it the session
+   it is. **Decision (F0):** warn, don't enforce. `_upsert_session` checks, before
+   every write, whether the session_id already belongs to a *different* `source_env`
+   than the one being written; if so it prints a warning to stderr and proceeds with
+   the overwrite. A hard failure risked breaking routine re-indexing over a config
+   change; this is cheap defense-in-depth against a collision that's expected to be
+   astronomically rare given UUID session ids, not a real constraint.
+2. **Re-parse is hash- and version-triggered.** `_file_hash` only looks at size+mtime,
+   so a parser bug fix alone never changes it — `parser_version` (above) is what makes
+   "unchanged file" and "already correctly parsed" two separate, separately-checked
+   facts. A real consequence, confirmed during the Phase 1 live backfill: when a
+   session's raw JSONL has since been deleted (Claude Code itself rotates/prunes old
+   transcript files), there is nothing left to re-derive truth from, so its row can
+   never be upgraded to a newer `parser_version` -- it stays frozen with whatever
+   fields the schema had when it was last parsed (`parser_version IS NULL` for
+   anything indexed before F0). This isn't a bug; it follows directly from "the raw
+   file is the source of truth, the DB is a projection" -- a projection of a file that
+   no longer exists can't be refreshed.
+3. **Child-table lifecycle is not uniform.** Tool/Agent/Skill/Model usage/Files
+   touched/Activity by day/Ordered event log/SessionContent are snapshots (delete+reinsert every index run). Topic is append-only for
+   hook-sourced rows and add-only-if-absent for compaction-sourced rows. F5's
+   `projects` table is a third kind, a shared *dimension*, not a per-session
+   child: insert-or-update, never deleted, and pointed at by many sessions rather
+   than owned by one (see **Project** above). Any future table needs to pick
+   one of these lifecycles deliberately, not inherit one by accident --
+   `session_events` (N7) picked snapshot because every row is rederivable
+   from the transcript.
+4. **Raw-JSONL parsing is (mostly) boundary-isolated.** Only `SessionIndexer._parse_session`
+   and `topic_capture.py`'s own tail-reader touch transcript format assumptions
+   directly. `search.py`, `analyzer.py`, and `cli.py` only ever query SQLite — except
+   `analyzer.extract_exchanges`/`get_context`, which re-reads a JSONL file, but only for
+   display of an already-identified session, never to establish identity or do
+   indexing. Any new transcript-format assumption belongs in the indexer or the hook
+   script, not spread into the query layer. F5's `resolve_project_identity` is a
+   narrow, deliberate exception: it touches the filesystem (walking up from `cwd`
+   looking for `.git`), not transcript format, and degrades to a pure-string
+   fallback when the path isn't there to walk.
+
+## What this baseline deliberately excludes
+
+Skills/slash-commands used, per-model usage, and files touched are now modeled
+(`session_skills`, F2; `session_models`, F6; `session_files`, N2), and full-text
+search now covers Claude's own replies and compaction summaries, not just the
+user's messages (`session_content`'s `role` column, N1). Dollar cost is
+computed at query time from an optional config price table (N4), never
+stored. Per-event ordering is now modeled too (`session_events`, N7).
+Friction signals are modeled as four count columns on `sessions` (N8), not
+a table of their own.
+This document is the "what exists now" half of that pair; treat the roadmap as the
+"what's proposed" half, and keep new entities' lifecycle choice (see invariant 3)
+explicit when any of them land.

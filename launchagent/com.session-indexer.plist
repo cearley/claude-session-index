@@ -5,13 +5,15 @@
     <key>Label</key>
     <string>com.session-indexer</string>
 
+    <!-- The first ProgramArguments entry below is a placeholder that
+         install.sh replaces with `which sessions` -- the uv-tool-managed
+         entry point, not system Python (fixes B11: system Python can't
+         import session_index, which is only installed into the uv tool
+         venv). -->
     <key>ProgramArguments</key>
     <array>
-        <!-- Update this path to your Python installation -->
-        <string>/usr/bin/python3</string>
-        <string>-m</string>
-        <string>session_index.indexer</string>
-        <string>--incremental</string>
+        <string>__SESSIONS_BIN__</string>
+        <string>index</string>
     </array>
 
     <key>StartInterval</key>
@@ -24,11 +26,5 @@
 
     <key>RunAtLoad</key>
     <false/>
-
-    <key>EnvironmentVariables</key>
-    <dict>
-        <key>PATH</key>
-        <string>/usr/local/bin:/usr/bin:/bin</string>
-    </dict>
 </dict>
 </plist>

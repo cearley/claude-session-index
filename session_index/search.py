@@ -1,23 +1,15 @@
 #!/usr/bin/env python3
 """
-Session search — CLI + importable module.
+Session search — importable module.
 
-Search and query the session index database.
-
-Usage:
-    python3 -m session_index.search search "query"
-    python3 -m session_index.search find --client "Connection Lab" --tag "hook"
-    python3 -m session_index.search topics <session_id>
-    python3 -m session_index.search recent [N]
-    python3 -m session_index.search stats
-    python3 -m session_index.search tools <tool_name>
+SessionSearch runs the SQL/FTS5 queries against the session index database;
+cli.py is the only CLI built on top of it (the standalone `session-search`
+entry point now points at cli.main too -- see pyproject.toml).
 """
 
-import json
-import sys
 import sqlite3
-from pathlib import Path
 from datetime import datetime, timedelta
+from pathlib import Path
 
 try:
     from . import config
@@ -50,9 +42,9 @@ def _escape_fts_query(query: str) -> str:
             end = chars.find('"', i + 1)
             if end == -1:
                 # Unterminated quote — wrap the rest as a single token
-                tokens.append(f'"{chars[i + 1:]}"')
+                tokens.append(f'"{chars[i + 1 :]}"')
                 break
-            tokens.append(chars[i:end + 1])
+            tokens.append(chars[i : end + 1])
             i = end + 1
         else:
             # Unquoted token — collect until next whitespace or quote
@@ -63,6 +55,50 @@ def _escape_fts_query(query: str) -> str:
             tokens.append(f'"{token}"')
 
     return " ".join(tokens)
+
+
+# `sessions cost` (N4) grouping columns. "day" is the session's local
+# start-date: session_models has no per-message timestamps, so a session
+# crossing midnight attributes all its tokens to the day it started (unlike
+# session_activity's exact per-day split -- see DOMAIN.md, Model usage).
+_COST_GROUPS = {
+    "project": "s.project_name",
+    "model": "sm.model",
+    "env": "s.source_env",
+    "day": "date(s.start_time, 'localtime')",
+}
+
+# `sessions friction` (N8) grouping columns. A session with several skills
+# counts once under each; a session with none has no skill bucket.
+_FRICTION_GROUPS = {
+    "project": "s.project_name",
+    "skill": "sk.skill_name",
+}
+
+_USAGE_SUMS = """
+    SUM(sm.input_tokens) AS input_tokens,
+    SUM(sm.output_tokens) AS output_tokens,
+    SUM(sm.cache_creation_input_tokens) AS cache_creation_input_tokens,
+    SUM(sm.cache_read_input_tokens) AS cache_read_input_tokens,
+    SUM(sm.input_tokens + sm.output_tokens + sm.cache_creation_input_tokens
+        + sm.cache_read_input_tokens) AS total_tokens
+"""
+
+
+def _model_rates(model: str, price_table: dict) -> dict | None:
+    """Rates for a model: exact or longest-prefix key in the price table."""
+    matches = [k for k in price_table if model.startswith(k)]
+    return price_table[max(matches, key=len)] if matches else None
+
+
+def _estimate_cost(row, rates: dict) -> float:
+    """USD for one row of token sums, with rates in USD per million tokens."""
+    return (
+        row["input_tokens"] * rates.get("input", 0)
+        + row["output_tokens"] * rates.get("output", 0)
+        + row["cache_creation_input_tokens"] * rates.get("cache_write", 0)
+        + row["cache_read_input_tokens"] * rates.get("cache_read", 0)
+    ) / 1_000_000
 
 
 class SessionSearch:
@@ -83,35 +119,92 @@ class SessionSearch:
         if self.conn:
             self.conn.close()
 
-    def search(self, query: str, limit: int = 20) -> list[dict]:
-        """Full-text search across all session content."""
-        rows = self.conn.execute("""
-            SELECT s.session_id, s.project_name, s.title, s.title_display,
-                   s.client, s.tags, s.exchange_count, s.start_time,
-                   s.duration_minutes, s.has_compaction, s.source_env,
-                   snippet(session_content, 1, '>>>', '<<<', '...', 40) as snippet
+    def search(self, query: str, limit: int = 20, mine: bool = False, claude: bool = False) -> list[dict]:
+        """Full-text search across session content.
+
+        By default searches every role (user/assistant/summary -- N1, fixes G1).
+        `mine` restricts to the user's own text, `claude` to Claude's replies; both
+        can't narrow at once, so if both are set the restriction is dropped (same
+        as neither). One result per session: the best-ranked matching role wins,
+        and `matched_in` says which role that was.
+        """
+        role_filter = None
+        if mine and not claude:
+            role_filter = "user"
+        elif claude and not mine:
+            role_filter = "assistant"
+
+        sql = """
+            SELECT session_id, role,
+                   snippet(session_content, 2, '>>>', '<<<', '...', 40) as snippet
             FROM session_content
-            JOIN sessions s ON s.session_id = session_content.session_id
             WHERE session_content MATCH ?
-            ORDER BY rank
-            LIMIT ?
-        """, (_escape_fts_query(query), limit)).fetchall()
+        """
+        params = [_escape_fts_query(query)]
+        if role_filter:
+            sql += " AND role = ?"
+            params.append(role_filter)
+        sql += " ORDER BY rank LIMIT ?"
+        # Overfetch: several roles of the same session can match: only the first
+        # (best-ranked) is kept, so the candidate pool must be wider than `limit`.
+        params.append(limit * 4)
+
+        matches = []
+        seen = set()
+        for row in self.conn.execute(sql, params).fetchall():
+            if row["session_id"] in seen:
+                continue
+            seen.add(row["session_id"])
+            matches.append(row)
+            if len(matches) >= limit:
+                break
 
         results = []
-        for row in rows:
-            r = dict(row)
-            r['topics'] = self._get_topics(row['session_id'])
+        for match in matches:
+            srow = self.conn.execute(
+                """
+                SELECT session_id, project_name, title, title_display,
+                       client, tags, exchange_count, start_time,
+                       duration_minutes, has_compaction, source_env
+                FROM sessions WHERE session_id = ?
+                """,
+                (match["session_id"],),
+            ).fetchone()
+            if not srow:
+                continue
+            r = dict(srow)
+            r["snippet"] = match["snippet"]
+            r["matched_in"] = match["role"]
+            r["topics"] = self._get_topics(r["session_id"])
             results.append(r)
         return results
 
-    def find(self, client: str = None, tag: str = None, tool: str = None,
-             agent: str = None, date: str = None, week: bool = False,
-             days: int = None, project: str = None,
-             exclude_project: str = None, has_compaction: bool = None,
-             env: str = None, limit: int = 20) -> list[dict]:
+    def find(
+        self,
+        client: str = None,
+        tag: str = None,
+        tool: str = None,
+        agent: str = None,
+        skill: str = None,
+        file: str = None,
+        date: str = None,
+        week: bool = False,
+        days: int = None,
+        project: str = None,
+        project_id: str = None,
+        exclude_project: str = None,
+        has_compaction: bool = None,
+        env: str = None,
+        branch: str = None,
+        include_automated: bool = False,
+        limit: int = 20,
+    ) -> list[dict]:
         """Filter sessions by various criteria."""
         conditions = []
         params = []
+
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
 
         if client:
             conditions.append("s.client LIKE ?")
@@ -129,9 +222,23 @@ class SessionSearch:
             conditions.append("s.session_id IN (SELECT session_id FROM session_agents WHERE agent_name LIKE ?)")
             params.append(f"%{agent}%")
 
+        if skill:
+            conditions.append("s.session_id IN (SELECT session_id FROM session_skills WHERE skill_name LIKE ?)")
+            params.append(f"%{skill}%")
+
+        if file:
+            conditions.append(
+                "s.session_id IN (SELECT session_id FROM session_files WHERE path LIKE ? OR rel_path LIKE ?)"
+            )
+            params.extend([f"%{file}%", f"%{file}%"])
+
         if project:
             conditions.append("(s.project_name LIKE ? OR s.project LIKE ?)")
             params.extend([f"%{project}%", f"%{project}%"])
+
+        if project_id:
+            conditions.append("s.project_id = ?")
+            params.append(project_id)
 
         if date:
             conditions.append("s.start_time LIKE ?")
@@ -159,39 +266,69 @@ class SessionSearch:
             conditions.append("s.source_env LIKE ?")
             params.append(f"%{env}%")
 
+        if branch:
+            conditions.append("s.git_branch LIKE ?")
+            params.append(f"%{branch}%")
+
         where = " AND ".join(conditions) if conditions else "1=1"
         params.append(limit)
 
-        rows = self.conn.execute(f"""
+        rows = self.conn.execute(
+            f"""
             SELECT s.session_id, s.project_name, s.title, s.title_display,
                    s.client, s.tags, s.exchange_count, s.start_time,
-                   s.duration_minutes, s.has_compaction, s.source_env
+                   s.duration_minutes, s.has_compaction, s.source_env,
+                   s.cwd, s.git_branch, s.cc_version, s.entrypoint,
+                   s.file_path, s.active_minutes, s.project_id
             FROM sessions s
             WHERE {where}
             ORDER BY s.start_time DESC
             LIMIT ?
-        """, params).fetchall()
+        """,
+            params,
+        ).fetchall()
 
         results = []
         for row in rows:
             r = dict(row)
-            r['topics'] = self._get_topics(row['session_id'])
+            r["topics"] = self._get_topics(row["session_id"])
             results.append(r)
         return results
 
+    def resolve_session_prefix(self, sid: str) -> str | None:
+        """Resolve a possibly-partial session_id (shorter than a UUID's 36
+        chars) to its full form via a LIKE prefix match. A full-length id is
+        returned unchanged, with no existence check -- matches the lookup
+        `sessions topics`/`sessions context` have always done."""
+        if len(sid) >= 36:
+            return sid
+        row = self.conn.execute("SELECT session_id FROM sessions WHERE session_id LIKE ?", (f"{sid}%",)).fetchone()
+        return row["session_id"] if row else None
+
+    def session_header(self, session_id: str) -> dict | None:
+        """title_display/start_time/project_name for one session's header
+        banner (e.g. `sessions topics`'s box-drawing header)."""
+        row = self.conn.execute(
+            "SELECT title_display, start_time, project_name FROM sessions WHERE session_id=?", (session_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
     def topics(self, session_id: str) -> list[dict]:
         """Get topic timeline for a session."""
-        rows = self.conn.execute("""
+        rows = self.conn.execute(
+            """
             SELECT topic, captured_at, exchange_number, source
             FROM session_topics
             WHERE session_id = ?
             ORDER BY captured_at
-        """, (session_id,)).fetchall()
+        """,
+            (session_id,),
+        ).fetchall()
         return [dict(r) for r in rows]
 
-    def recent(self, n: int = 10, env: str = None) -> list[dict]:
+    def recent(self, n: int = 10, env: str = None, include_automated: bool = False) -> list[dict]:
         """Get N most recent sessions."""
-        return self.find(limit=n, env=env)
+        return self.find(limit=n, env=env, include_automated=include_automated)
 
     def stats(self) -> dict:
         """Get overall statistics."""
@@ -212,7 +349,8 @@ class SessionSearch:
     def tools_usage(self, tool_name: str = None, limit: int = 20) -> list[dict]:
         """Find sessions using a specific tool, or show top tools."""
         if tool_name:
-            rows = self.conn.execute("""
+            rows = self.conn.execute(
+                """
                 SELECT s.session_id, s.title, s.title_display, s.start_time,
                        st.tool_name, st.use_count
                 FROM session_tools st
@@ -220,297 +358,402 @@ class SessionSearch:
                 WHERE st.tool_name LIKE ?
                 ORDER BY st.use_count DESC
                 LIMIT ?
-            """, (f"%{tool_name}%", limit)).fetchall()
+            """,
+                (f"%{tool_name}%", limit),
+            ).fetchall()
         else:
-            rows = self.conn.execute("""
+            rows = self.conn.execute(
+                """
                 SELECT tool_name, SUM(use_count) as total,
                        COUNT(DISTINCT session_id) as session_count
                 FROM session_tools
                 GROUP BY tool_name
                 ORDER BY total DESC
                 LIMIT ?
-            """, (limit,)).fetchall()
+            """,
+                (limit,),
+            ).fetchall()
         return [dict(r) for r in rows]
+
+    def skills_usage(self, skill_name: str = None, limit: int = 20) -> list[dict]:
+        """Find sessions using a specific skill/slash command, or show top skills."""
+        if skill_name:
+            rows = self.conn.execute(
+                """
+                SELECT s.session_id, s.title, s.title_display, s.start_time,
+                       sk.skill_name, sk.source, sk.use_count
+                FROM session_skills sk
+                JOIN sessions s ON s.session_id = sk.session_id
+                WHERE sk.skill_name LIKE ?
+                ORDER BY sk.use_count DESC
+                LIMIT ?
+            """,
+                (f"%{skill_name}%", limit),
+            ).fetchall()
+        else:
+            rows = self.conn.execute(
+                """
+                SELECT skill_name, source, SUM(use_count) as total,
+                       COUNT(DISTINCT session_id) as session_count
+                FROM session_skills
+                GROUP BY skill_name, source
+                ORDER BY total DESC
+                LIMIT ?
+            """,
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def files_usage(self, path_substring: str = None, session_id: str = None, limit: int = 20) -> list[dict]:
+        """Sessions that touched a given file, newest first, or everything
+        touched in one session (N2, fixes G2, serves UC2)."""
+        if session_id:
+            rows = self.conn.execute(
+                """
+                SELECT session_id, path, rel_path, op, count, first_ts, last_ts
+                FROM session_files
+                WHERE session_id = ?
+                ORDER BY last_ts DESC
+                """,
+                (session_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+        like = f"%{path_substring}%" if path_substring else "%"
+        rows = self.conn.execute(
+            """
+            SELECT s.session_id, s.title, s.title_display, s.start_time,
+                   sf.path, sf.rel_path, sf.op, sf.count, sf.last_ts
+            FROM session_files sf
+            JOIN sessions s ON s.session_id = sf.session_id
+            WHERE sf.path LIKE ? OR sf.rel_path LIKE ?
+            ORDER BY s.start_time DESC
+            LIMIT ?
+        """,
+            (like, like, limit),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def activity(
+        self,
+        by: str = "day",
+        start: str = None,
+        end: str = None,
+        project: str = None,
+        project_id: str = None,
+        client: str = None,
+        include_automated: bool = False,
+        limit: int = 200,
+    ) -> list[dict]:
+        """Active minutes grouped by local day and/or project (N5, serves
+        UC3 -- "what have I been working on"). Each row carries session_ids
+        as evidence: the sessions that make up that bucket's total, traceable
+        back via `sessions resume`/`sessions context`."""
+        group_cols = [c for c in by.split(",") if c in ("day", "project")] or ["day"]
+        col_sql = {"day": "sa.local_date", "project": "s.project_name"}
+        select_cols = ", ".join(f"{col_sql[c]} AS {c}" for c in group_cols)
+        group_by = ", ".join(col_sql[c] for c in group_cols)
+
+        conditions = []
+        params = []
+        if start:
+            conditions.append("sa.local_date >= ?")
+            params.append(start)
+        if end:
+            conditions.append("sa.local_date <= ?")
+            params.append(end)
+        if project:
+            conditions.append("(s.project_name LIKE ? OR s.project LIKE ?)")
+            params.extend([f"%{project}%", f"%{project}%"])
+        if project_id:
+            conditions.append("s.project_id = ?")
+            params.append(project_id)
+        if client:
+            conditions.append("s.client LIKE ?")
+            params.append(f"%{client}%")
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
+        where = " AND ".join(conditions) if conditions else "1=1"
+
+        rows = self.conn.execute(
+            f"""
+            SELECT {select_cols},
+                   SUM(sa.active_minutes) AS active_minutes,
+                   COUNT(DISTINCT sa.session_id) AS session_count,
+                   GROUP_CONCAT(DISTINCT s.client) AS clients,
+                   GROUP_CONCAT(DISTINCT s.project_name) AS projects,
+                   GROUP_CONCAT(DISTINCT sa.session_id) AS session_ids,
+                   GROUP_CONCAT(DISTINCT s.title_display) AS titles
+            FROM session_activity sa
+            JOIN sessions s ON s.session_id = sa.session_id
+            WHERE {where}
+            GROUP BY {group_by}
+            ORDER BY {group_by} DESC
+            LIMIT ?
+            """,
+            [*params, limit],
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def cost(
+        self,
+        by: str = "model",
+        since: str = None,
+        include_automated: bool = False,
+        price_table: dict = None,
+        limit: int = 200,
+    ) -> list[dict]:
+        """Token usage from session_models grouped by project, model, env or
+        day (N4). Each row carries the four usage sums, session_count and
+        cache_hit_rate (cache_read / (cache_read + input), None when both are
+        0). With a non-empty price_table, rows also get estimated_cost (None
+        if none of the bucket's models is priced) and unpriced_models; without
+        one, those keys are absent. `since` filters on sessions.start_time."""
+        group = by if by in _COST_GROUPS else "model"
+        col = _COST_GROUPS[group]
+
+        conditions = []
+        params = []
+        if since:
+            conditions.append("s.start_time >= ?")
+            params.append(since)
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
+        where = " AND ".join(conditions) if conditions else "1=1"
+        order = "day DESC" if group == "day" else "total_tokens DESC"
+
+        rows = self.conn.execute(
+            f"""
+            SELECT {col} AS {group}, {_USAGE_SUMS},
+                   SUM(sm.messages) AS messages,
+                   COUNT(DISTINCT sm.session_id) AS session_count
+            FROM session_models sm
+            JOIN sessions s ON s.session_id = sm.session_id
+            WHERE {where}
+            GROUP BY {col}
+            ORDER BY {order}
+            LIMIT ?
+            """,
+            [*params, limit],
+        ).fetchall()
+
+        results = []
+        for r in rows:
+            d = dict(r)
+            denom = d["cache_read_input_tokens"] + d["input_tokens"]
+            d["cache_hit_rate"] = d["cache_read_input_tokens"] / denom if denom else None
+            results.append(d)
+        if price_table:
+            self._add_estimated_cost(results, group, where, params, price_table)
+        return results
+
+    def _add_estimated_cost(self, rows: list[dict], group: str, where: str, params: list, price_table: dict) -> None:
+        """Price each (bucket, model) pair separately -- rates are per model,
+        and a project/env/day bucket can mix models."""
+        col = _COST_GROUPS[group]
+        per_model = self.conn.execute(
+            f"""
+            SELECT {col} AS bucket, sm.model AS model, {_USAGE_SUMS}
+            FROM session_models sm
+            JOIN sessions s ON s.session_id = sm.session_id
+            WHERE {where}
+            GROUP BY {col}, sm.model
+            """,
+            params,
+        ).fetchall()
+
+        costs: dict = {}
+        unpriced: dict = {}
+        for r in per_model:
+            rates = _model_rates(r["model"], price_table)
+            if rates is not None:
+                costs[r["bucket"]] = costs.get(r["bucket"], 0.0) + _estimate_cost(r, rates)
+            elif r["total_tokens"]:
+                unpriced.setdefault(r["bucket"], []).append(r["model"])
+        for row in rows:
+            row["estimated_cost"] = costs.get(row[group])
+            row["unpriced_models"] = sorted(unpriced.get(row[group], []))
+
+    def friction(
+        self,
+        by: str = "project",
+        since: str = None,
+        include_automated: bool = False,
+        limit: int = 200,
+    ) -> list[dict]:
+        """Per project or skill (N8, AC-N8-1): how many sessions had at
+        least one interrupt, tool error, AskUserQuestion call and correction
+        (`interrupted`, `tool_errored`, `asked_user`, `corrected`), out of
+        `session_count`. Skill buckets join through session_skills, so each
+        session is counted once per skill it used. Rows not re-parsed since
+        N8 (counts still NULL) are left out. `since` filters on
+        sessions.start_time."""
+        group = by if by in _FRICTION_GROUPS else "project"
+        col = _FRICTION_GROUPS[group]
+        join = (
+            "JOIN (SELECT DISTINCT session_id, skill_name FROM session_skills) sk ON sk.session_id = s.session_id"
+            if group == "skill"
+            else ""
+        )
+
+        conditions = ["s.interrupts IS NOT NULL"]
+        params = []
+        if since:
+            conditions.append("s.start_time >= ?")
+            params.append(since)
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
+        where = " AND ".join(conditions)
+
+        rows = self.conn.execute(
+            f"""
+            SELECT {col} AS {group},
+                   COUNT(*) AS session_count,
+                   SUM(s.interrupts > 0) AS interrupted,
+                   SUM(s.tool_errors > 0) AS tool_errored,
+                   SUM(s.ask_user_questions > 0) AS asked_user,
+                   SUM(s.corrections > 0) AS corrected
+            FROM sessions s
+            {join}
+            WHERE {where}
+            GROUP BY {col}
+            ORDER BY session_count DESC, {group}
+            LIMIT ?
+            """,
+            [*params, limit],
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def first_tool_audit(
+        self,
+        match: str,
+        within: int = 10,
+        before_edit: bool = False,
+        project: str = None,
+        project_id: str = None,
+        include_automated: bool = False,
+        limit: int = 50,
+    ) -> list[dict]:
+        """Sessions where no tool name matching `match` (substring) appears
+        among their first `within` `kind='tool'` events (N7, AC-N7-1).
+        `before_edit` narrows that window further to tool calls before the
+        session's first file-editing call, and only considers sessions that
+        edited something. Sessions with no tool events at all (including
+        rows not yet re-parsed since N7) are never listed."""
+        conditions = ["s.session_id IN (SELECT session_id FROM tool_rows)"]
+        params: list = [within, f"%{match}%", 1 if before_edit else 0]
+        if before_edit:
+            conditions.append("s.session_id IN (SELECT session_id FROM first_edit)")
+        if project:
+            conditions.append("(s.project_name LIKE ? OR s.project LIKE ?)")
+            params.extend([f"%{project}%", f"%{project}%"])
+        if project_id:
+            conditions.append("s.project_id = ?")
+            params.append(project_id)
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
+        where = " AND ".join(conditions)
+
+        rows = self.conn.execute(
+            f"""
+            WITH tool_rows AS (
+                SELECT session_id, seq, name,
+                       ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY seq) AS rn
+                FROM session_events
+                WHERE kind = 'tool'
+            ),
+            first_edit AS (
+                SELECT session_id, MIN(seq) AS edit_seq
+                FROM session_events
+                WHERE kind = 'tool' AND name IN ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')
+                GROUP BY session_id
+            )
+            SELECT s.session_id, s.title, s.title_display, s.start_time, s.project_name
+            FROM sessions s
+            WHERE NOT EXISTS (
+                SELECT 1 FROM tool_rows t
+                LEFT JOIN first_edit fe ON fe.session_id = t.session_id
+                WHERE t.session_id = s.session_id
+                  AND t.rn <= ?
+                  AND t.name LIKE ?
+                  AND (? = 0 OR t.seq < fe.edit_seq)
+            )
+              AND {where}
+            ORDER BY s.start_time DESC
+            LIMIT ?
+            """,
+            [*params, limit],
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def memory_report(
+        self,
+        since: str = None,
+        within: int = 10,
+        include_automated: bool = False,
+        match: str = "basic-memory",
+    ) -> list[dict]:
+        """Per-session memory-workflow overhead (N9, AC-N9-1): `tool_calls`
+        (`kind='tool'` events), `memory_calls` (those whose name contains
+        `match`) and `memory_first_k` (memory calls among the first `within`
+        tool calls). One row per session with tool events, most memory calls
+        first. `since` filters on the session's last activity (end_time,
+        else start_time)."""
+        conditions = []
+        params: list = [f"%{match}%", f"%{match}%", within]
+        if since:
+            conditions.append("COALESCE(s.end_time, s.start_time) >= ?")
+            params.append(since)
+        if not include_automated:
+            conditions.append("COALESCE(s.is_automated, 0) = 0")
+        where = " AND ".join(conditions) if conditions else "1=1"
+
+        rows = self.conn.execute(
+            f"""
+            WITH tool_rows AS (
+                SELECT session_id, name,
+                       ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY seq) AS rn
+                FROM session_events
+                WHERE kind = 'tool'
+            )
+            SELECT s.session_id, s.title, s.title_display, s.start_time, s.project_name,
+                   COUNT(*) AS tool_calls,
+                   SUM(t.name LIKE ?) AS memory_calls,
+                   SUM(t.name LIKE ? AND t.rn <= ?) AS memory_first_k
+            FROM tool_rows t
+            JOIN sessions s ON s.session_id = t.session_id
+            WHERE {where}
+            GROUP BY s.session_id
+            ORDER BY memory_calls DESC, s.start_time DESC
+            """,
+            params,
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def latest_compaction_summary(self, session_id: str) -> str | None:
+        """The most recent compaction-summary topic for a session, if any
+        (N3, serves UC5's "where did we leave off")."""
+        row = self.conn.execute(
+            """
+            SELECT topic FROM session_topics
+            WHERE session_id = ? AND source = 'compaction_summary'
+            ORDER BY captured_at DESC
+            LIMIT 1
+            """,
+            (session_id,),
+        ).fetchone()
+        return row["topic"] if row else None
 
     def _get_topics(self, session_id: str) -> list[dict]:
         """Get topics for a session (compact)."""
-        rows = self.conn.execute("""
+        rows = self.conn.execute(
+            """
             SELECT topic, source
             FROM session_topics
             WHERE session_id = ?
             ORDER BY captured_at
             LIMIT 10
-        """, (session_id,)).fetchall()
+        """,
+            (session_id,),
+        ).fetchall()
         return [dict(r) for r in rows]
-
-
-def _env_label(source_env: str) -> str:
-    """Derive env:<name> label from a source_env path.
-
-    /Users/craig/.claude-personal/projects → env:personal
-    /Users/craig/.claude-work/projects     → env:work
-    /Users/craig/.claude/projects          → env:claude
-    Custom paths (e.g. /custom/sessions)  → env:sessions (last segment, no stripping)
-    """
-    p = source_env.rstrip('/')
-    if p.endswith('/projects'):
-        p = p[:-len('/projects')]
-    name = p.split('/')[-1]
-    if name.startswith('.claude-'):
-        name = name[len('.claude-'):]
-    elif name == '.claude':
-        name = 'claude'
-    return f"env:{name}"
-
-
-def format_result(r: dict, show_topics: bool = True) -> str:
-    """Format a single search result for CLI output."""
-    lines = []
-
-    # Title line with bullet
-    sid = r['session_id'][:8]
-    title = r.get('title_display') or r.get('title') or '(unnamed)'
-    if len(title) > 70:
-        title = title[:67] + '...'
-    lines.append(f"  ◆ {sid} · {title}")
-
-    # Metadata line
-    meta = []
-    if r.get('start_time'):
-        meta.append(r['start_time'][:10])
-    if r.get('source_env'):
-        meta.append(_env_label(r['source_env']))
-    if r.get('project_name'):
-        meta.append(r['project_name'])
-    if r.get('client'):
-        meta.append(r['client'])
-    if r.get('exchange_count'):
-        meta.append(f"{r['exchange_count']} exchanges")
-    if r.get('duration_minutes'):
-        meta.append(f"{r['duration_minutes']}min")
-    if r.get('has_compaction'):
-        meta.append("compacted")
-    if meta:
-        lines.append(f"    {' · '.join(meta)}")
-
-    # Snippet (from FTS search)
-    if r.get('snippet'):
-        snippet = r['snippet'].replace('>>>', '').replace('<<<', '').replace('\n', ' ')[:120]
-        lines.append(f"    \"{snippet}\"")
-
-    # Topics
-    if show_topics and r.get('topics'):
-        topic_strs = [t['topic'] for t in r['topics'][:5]]
-        if topic_strs:
-            lines.append(f"    topics: {' → '.join(topic_strs)}")
-
-    # Tags
-    if r.get('tags'):
-        lines.append(f"    [{r['tags']}]")
-
-    # Resume command — visually distinct as an action
-    lines.append(f"    → claude --resume {r['session_id']}")
-
-    return '\n'.join(lines)
-
-
-def main():
-    import argparse
-    parser = argparse.ArgumentParser(description="Session search")
-    parser.add_argument('--db-path', type=str, default=None,
-                        help='Path to sessions.db (overrides config)')
-    subparsers = parser.add_subparsers(dest='command')
-
-    # search
-    sp = subparsers.add_parser('search', help='Full-text search')
-    sp.add_argument('query', help='Search query')
-    sp.add_argument('-n', '--limit', type=int, default=20)
-    sp.add_argument('--context', action='store_true',
-                    help='Show conversation exchanges inline with results')
-
-    # find
-    sp = subparsers.add_parser('find', help='Filter sessions')
-    sp.add_argument('--client', help='Filter by client name')
-    sp.add_argument('--tag', help='Filter by tag')
-    sp.add_argument('--tool', help='Filter by tool used')
-    sp.add_argument('--agent', help='Filter by agent used')
-    sp.add_argument('--date', help='Filter by date (YYYY-MM-DD)')
-    sp.add_argument('--week', action='store_true', help='Last 7 days')
-    sp.add_argument('--project', help='Filter by project')
-    sp.add_argument('--compacted', action='store_true', help='Only compacted sessions')
-    sp.add_argument('-n', '--limit', type=int, default=20)
-
-    # topics
-    sp = subparsers.add_parser('topics', help='Topic timeline for a session')
-    sp.add_argument('session_id', help='Session ID (full or prefix)')
-
-    # recent
-    sp = subparsers.add_parser('recent', help='Recent sessions')
-    sp.add_argument('n', nargs='?', type=int, default=10)
-
-    # stats
-    subparsers.add_parser('stats', help='Database statistics')
-
-    # tools
-    sp = subparsers.add_parser('tools', help='Tool usage')
-    sp.add_argument('tool_name', nargs='?', help='Specific tool to search for')
-
-    args = parser.parse_args()
-
-    if not args.command:
-        parser.print_help()
-        sys.exit(0)
-
-    db_path = Path(args.db_path) if args.db_path else config.get_db_path()
-    config.ensure_indexed(db_path)
-    searcher = SessionSearch(db_path=db_path)
-    searcher.connect()
-
-    try:
-        if args.command == 'search':
-            results = searcher.search(args.query, args.limit)
-            if not results:
-                print(f"No results for: {args.query}")
-                return
-            print(f"\n🔍 {len(results)} results for \"{args.query}\"\n")
-            for r in results:
-                print(format_result(r))
-                if args.context:
-                    try:
-                        from session_index.analyzer import get_context
-                    except ImportError:
-                        try:
-                            from .analyzer import get_context
-                        except ImportError:
-                            try:
-                                from session_analyzer import get_context
-                            except ImportError:
-                                print("    (context not available — analyzer module not found)")
-                                print()
-                                continue
-                    ctx = get_context(r['session_id'], query=args.query, limit=3)
-                    if ctx.get('exchanges'):
-                        for ex in ctx['exchanges']:
-                            ts = ex['timestamp'][:16] if ex['timestamp'] else ''
-                            try:
-                                dt = datetime.fromisoformat(ts)
-                                ts_display = dt.strftime("%b %d, %H:%M")
-                            except (ValueError, TypeError):
-                                ts_display = ts
-                            print(f"    ┌─ {ts_display} {'─' * max(1, 36 - len(ts_display))}")
-                            user_preview = ex['user'][:250].replace('\n', ' ')
-                            asst_preview = ex['assistant'][:250].replace('\n', ' ')
-                            print(f"    │ 🧑 {user_preview}")
-                            print(f"    │ 🤖 {asst_preview}")
-                            print(f"    └{'─' * 42}")
-                print()
-
-        elif args.command == 'find':
-            results = searcher.find(
-                client=args.client, tag=args.tag, tool=args.tool,
-                agent=args.agent, date=args.date, week=args.week,
-                project=args.project,
-                has_compaction=True if args.compacted else None,
-                limit=args.limit,
-            )
-            if not results:
-                print("No sessions match those filters.")
-                return
-            print(f"\n📋 {len(results)} sessions\n")
-            for r in results:
-                print(format_result(r))
-                print()
-
-        elif args.command == 'topics':
-            # Support partial session ID
-            sid = args.session_id
-            if len(sid) < 36:
-                row = searcher.conn.execute(
-                    "SELECT session_id FROM sessions WHERE session_id LIKE ?", (f"{sid}%",)
-                ).fetchone()
-                if row:
-                    sid = row['session_id']
-                else:
-                    print(f"No session found matching: {sid}")
-                    return
-
-            topics = searcher.topics(sid)
-            if not topics:
-                print(f"No topics recorded for session {sid[:8]}")
-                return
-
-            # Get session info
-            session = searcher.conn.execute(
-                "SELECT title_display, start_time, project_name FROM sessions WHERE session_id=?",
-                (sid,)
-            ).fetchone()
-
-            if session:
-                title = session['title_display'] or '(unnamed)'
-                print(f"\n╭─── {title} {'─' * max(1, 44 - len(title))}")
-                meta = []
-                if session['start_time']:
-                    meta.append(session['start_time'][:16])
-                if session['project_name']:
-                    meta.append(session['project_name'])
-                print(f"│ {' · '.join(meta)}")
-                print(f"╰{'─' * 48}")
-
-            print(f"\n💬 Topic timeline ({len(topics)} entries)\n")
-            for t in topics:
-                ts = t['captured_at'][:16] if t['captured_at'] else ''
-                ex = f" (exchange {t['exchange_number']})" if t['exchange_number'] else ''
-                src = t['source']
-                print(f"  [{src:20s}] {ts}{ex}")
-                print(f"                       {t['topic']}")
-                print()
-
-        elif args.command == 'recent':
-            results = searcher.recent(args.n)
-            print(f"\n📋 Last {len(results)} sessions\n")
-            for r in results:
-                print(format_result(r))
-                print()
-
-        elif args.command == 'stats':
-            stats = searcher.stats()
-            print(f"\n📊 Database overview")
-            print(f"{'═' * 40}")
-            print(f"  Sessions:  {stats.get('total_sessions', 0)}")
-            print(f"  Topics:    {stats.get('total_topics', 0)}")
-            print(f"  Tools:     {stats.get('total_tools', 0)} distinct")
-            print(f"  Agents:    {stats.get('total_agents', 0)} distinct")
-            dr = stats.get('date_range', {})
-            if dr.get('earliest'):
-                print(f"  Range:     {dr['earliest']} → {dr['latest']}")
-            if stats.get('by_project'):
-                print(f"\n  📁 By project")
-                print(f"  {'─' * 36}")
-                for name, cnt in list(stats['by_project'].items())[:10]:
-                    print(f"  {name:25s}  {cnt:>5d}")
-            if stats.get('top_tools'):
-                print(f"\n  🔧 Top tools")
-                print(f"  {'─' * 36}")
-                for name, cnt in list(stats['top_tools'].items())[:10]:
-                    print(f"  {name:25s}  {cnt:>5d}")
-            print()
-
-        elif args.command == 'tools':
-            results = searcher.tools_usage(args.tool_name)
-            if args.tool_name:
-                print(f"\n🔧 Sessions using '{args.tool_name}'\n")
-                for r in results:
-                    sid = r['session_id'][:8]
-                    title = r.get('title_display') or r.get('title') or '(unnamed)'
-                    print(f"  ◆ {sid} · {r['tool_name']} ×{r['use_count']}  {title}")
-            else:
-                print(f"\n🔧 Top tools across all sessions\n")
-                for r in results:
-                    print(f"  {r['tool_name']:25s}  {r['total']:>6d} uses  ({r['session_count']} sessions)")
-
-    finally:
-        searcher.close()
-
-
-if __name__ == "__main__":
-    main()

@@ -1,0 +1,224 @@
+# Tool comparison and Phase 4 roadmap (December 2026)
+
+Status: **proposed — awaiting the user's approval per item**
+Follows: [`2026-12-usage-review-and-roadmap.md`](2026-12-usage-review-and-roadmap.md) (Phases 1–3, F0–S4).
+Finish that roadmap's open items (S3 docs pass, Final check) and merge
+`feat/session-roadmap-dec2026` to `main` before starting anything here.
+
+This document has four parts:
+
+1. [Decision](#1-decision): keep building this repo, and why
+2. [New use cases](#2-new-use-cases): what the user added on 2026-12-18
+3. [Comparison summary](#3-comparison-summary): the alternatives reviewed, with traction evidence
+4. [Phase 4 roadmap](#4-phase-4-roadmap): A1–A6, plus the companion browser (A7)
+
+---
+
+## 1. Decision
+
+On 2026-12-18 the user compared this repo with eleven open-source alternatives against all of their
+needs, weighted equally. **Decision: keep this repo as the engine.** Borrow specific ideas from
+the active alternatives, and run `rpeck/claude-explorer` alongside it as an optional browser only
+(see A7).
+
+Reasons:
+
+- Every tool in this space has the same maintenance cost: Claude Code's JSONL format changes without
+  notice. Only this repo spends that cost on the user's own questions: billing time (UC3), audits
+  and friction (UC4, N7–N9), the user's four `~/.claude*` homes, and the new setup post-mortems (§2).
+- The most active alternatives are run by one person each, and none models ordered events,
+  friction, or per-environment homes.
+- Upstream `lee-fuhr/claude-session-index` has had no commits since 2026-02-02, so going back to
+  upstream is not an option.
+
+Revisit this decision if the maintenance budget (2–3 hours a month) is exceeded for two or more
+months in a row, or if an actively maintained alternative gains ordered event logs and multiple
+Claude homes.
+
+## 2. New use cases
+
+Added by the user on 2026-12-18. Every Phase 4 item maps to one of these or to UC1–UC5.
+
+**UC6. Setup post-mortems.** Use indexed sessions to improve Claude Code plugins, hooks, skills
+and mods.
+- "Search across sessions for hooks that are behaving well or badly."
+- After a multi-agent team coding session: "What was it about my setup that made this work so well?
+  Which skills did it load, which MCP calls did it make, which guardrails did agents hit?"
+- "Where was the friction? Were any tools or system prompts misleading or unnecessary?"
+- "What noise filled up my context so fast?"
+
+**UC7. Durable archive.** The index may act as the archive only if the raw JSONL is captured and
+compressed. The user set `cleanupPeriodDays` to 9999 on about 2026-12-16; the live DB covers
+2026-04-21 onward.
+
+**UC8. Other coding agents.** Not used today, but wanted later (Codex first).
+
+**UC5, expanded.** The tool should complement basic-memory, and may replace it for project status
+and tasks. This needs design input from the user before it becomes an item (see §4, Open questions).
+
+Constraints restated: local-first; Python/uv preferred (TypeScript/Node or Rust acceptable for
+companions); 2–3 hours a month of maintenance; the main interface is the user asking Claude, inside
+a Claude Code session, to search through the `session-index` skill.
+
+## 3. Comparison summary
+
+Traction checked through the GitHub API on 2026-12-18. "Last commit" means the default branch;
+"90 d" counts from 2026-09-19. Anything with no default-branch commits in about three months is
+disqualified, per the user's rule.
+
+| Project | Language | Last commit | Commits 90 d | Releases 90 d | Contributors | Status |
+|---|---|---|---|---|---|---|
+| jhlee0409/claude-code-history-viewer ("Omnilogue") | TS (desktop) | 2026-12-15 | 100+ | 17 | 73 | Active; viewer, 30+ agents |
+| rpeck/claude-explorer | Python/uv | 2026-12-17 | 100+ | 10 | 2 | Active; one main author |
+| ticpu/claude-conversation-search-mcp | Rust | 2026-12-17 | 61 | 2 | 3 | Active; search + MCP only |
+| kuroko1t/claude-vault | Rust | 2026-12-05 | 5 | 2 | 4 | Active; lossy archive (drops tool output and meta entries) |
+| toabctl/aichronicles | Go | 2026-12-16 | 33 | 0 | 2 | Active, work in progress, no releases |
+| FlorianBruniaux/ccboard | Rust | 2026-11-26 | 1 | 0 | 1 | Borderline; last release 2026-08-07 |
+| lee-fuhr/claude-session-index (upstream) | Python | 2026-02-02 | 0 | 0 | 1 | Stale |
+| FlorianBruniaux/cc-sessions | Python | 2026-09-01 | 0 | 0 | 1 | Stale |
+| Stormix/transcripts-mcp | TS | 2026-09-06 | 0 | 0 | 1 | Stale |
+| divmgl/clancey | TS | 2026-07-26 | 0 | 0 | 2 | Stale |
+| kmizzi/claude-code-sessions | TS | 2026-06-26 | 0 | 0 | 1 | Stale |
+
+"Chronicle" (mentioned on Reddit) could not be pinned to one repo; the closest match,
+`chizhangucb/chronicle`, last released on 2026-09-13.
+
+Ideas worth borrowing, by item:
+
+| Idea | Source | Item |
+|---|---|---|
+| Archive on PreCompact + SessionEnd hooks; dedupe by message UUID | claude-vault | A1 |
+| Parent/child subagent tree with per-agent tool, time and token totals | claude-explorer | A2 |
+| Per-agent source adapters; list of agent history formats | claude-explorer, Omnilogue | A6 |
+| Skill invocation counts from real `Skill` tool calls only, plus "retired" skills with no definition on disk | ccboard | A4 |
+
+---
+
+## 4. Phase 4 roadmap
+
+### 4.0 Ground rules
+
+All of the original roadmap's §4.0 ground rules still apply: verify the JSONL format against real
+files from each environment before writing parser code; add anonymized fixtures under
+`tests/fixtures/`; Conventional Commits; migrate the DB in place; back up the DB before a forced
+re-index; run `verify-config-resolution` on any change to projects-dir resolution. In addition:
+
+- **Push before starting.** The fork on GitHub was last pushed 2026-08-03. Push `main` once the
+  Phase 1–3 branch is merged.
+- **Stay zero-dependency** unless an item says otherwise. The package has no runtime dependencies
+  today.
+
+### Items
+
+**A1. Compressed raw archive (serves UC7).**
+Keep a compressed, byte-exact copy of every session JSONL, so the index survives Claude Code's
+cleanup and can always be re-parsed after a `PARSER_VERSION` bump.
+- Location: `archive_dir` in config, default `~/.session-index/archive/<env>/<project-dir>/<session>.jsonl.gz`.
+  Include subagent files (A2) in the same tree.
+- Compression: stdlib `gzip` by default (zero-dependency; JSONL usually compresses 5–10×). Use
+  `compression.zstd` when running on Python 3.14+ if it measurably helps. Record the codec in the
+  file name.
+- When to copy: in the SessionEnd and PreCompact hooks, **and** on every index pass, for any source
+  file whose hash changed since its last archive copy. The index-pass sweep catches sessions the
+  hooks missed, and resumed sessions that grew after their first copy.
+- Reads: `analyzer.get_context()`, `sessions resume`, and the indexer fall back to the archive copy
+  when the source file is gone. Never delete or change source files.
+- New table or columns: archive path, archived hash, archived size, compressed size.
+- CLI: `sessions archive status` (count, raw vs compressed size, sessions with no source file left)
+  and `sessions archive verify` (decompress and compare hashes for sources still present).
+
+*Acceptance:* after moving a fixture session's source JSONL out of the projects dir,
+`sessions "<term>"`, `sessions context <id>` and `sessions resume` still work, and a forced re-index
+rebuilds its rows from the archive. A resumed session's archive copy is replaced when its source
+grows. `archive verify` reports zero mismatches on the live data.
+
+**A2. Subagent and agent-team transcripts (serves UC6; replaces N10, now approved).**
+- First verify, in each environment, where subagent transcripts live (expected
+  `<project>/<session-id>/subagents/` and/or `agent-*.jsonl`) and where agent-team teammates'
+  transcripts live. Record the shapes in DOMAIN.md before writing parser code.
+- Index each subagent transcript as a child row: `parent_session_id`, `agent_id`, `subagent_type`,
+  and the prompt it was given (truncated). Child rows get their own tools, skills, files, events,
+  tokens and friction counts. Parent totals can include or exclude children with a flag.
+- Search covers child transcripts; hits name the parent session and the agent.
+- CLI: `sessions agents <session>` prints the tree (agent type, task, tool calls, active minutes,
+  tokens, how it ended, or "completion not observed").
+- Exclude child rows from UC3 time totals by default (their time overlaps the parent's).
+
+*Acceptance:* for one real multi-agent session, `sessions agents <id>` lists every subagent with
+plausible counts, and a term that appears only in a subagent transcript is found by search.
+
+**A3. Context footprint (serves UC6: "what filled my context").**
+- Extend `session_events` (N7) so assistant turns carry usage (`input`, `cache_read`,
+  `cache_creation`, `output`). Context size at a turn is `input + cache_read + cache_creation`.
+- Give tool results, injected skill bodies, `<system-reminder>` blocks, hook outputs, MCP results
+  and compaction summaries a `bytes` value. Measure these **before** F1's cleaning strips them from
+  the search text. Estimate tokens with a fixed bytes-per-token ratio from config, and label it as
+  an estimate.
+- CLI: `sessions footprint <id>` shows context size over the session (turn number, size, biggest
+  contributor since the last turn) and the top contributors by kind and name. `sessions footprint
+  --by tool|skill|mcp|reminder [--days N]` ranks contributors across sessions.
+- Don't name it `sessions context`; that command already exists.
+
+*Acceptance:* on a fixture session with a known large tool result, that result is the top
+contributor, and context size per turn matches the transcript's `usage` values.
+
+**A4. Setup post-mortems (serves UC6).**
+- Verify first how hook activity appears in the JSONL: hook-added context, Stop-hook feedback,
+  PreToolUse blocks, permission denials, and hook errors. Add the observed shapes to DOMAIN.md
+  and to the event kinds (`hook`, `hook_block`, `denied`).
+- `sessions postmortem <id>` (children included): skills loaded, in order; MCP calls by server;
+  hooks fired and what they did; guardrail hits (blocks, denials, tool errors); friction counts;
+  footprint highlights (A3); compactions.
+- `sessions hooks [--name X] [--days N]`: per hook, how often it fired, blocked, errored, and how
+  often a block was followed by a user correction or interrupt (a sign the hook misled the agent).
+- `sessions skills --retired`: skills with history but no definition on disk (idea from ccboard).
+- Skill: route UC6 questions to these commands, and have Claude compare a good session with a bad
+  one by running `postmortem` on both.
+
+*Acceptance:* for one real team session the user calls a success and one they call a failure,
+`postmortem` output lets Claude answer the UC6 example questions with evidence the user agrees with.
+
+**A5. Format-drift canary (protects the maintenance budget).**
+- During parsing, record every entry `type`/`subtype`, content-block type, and top-level field
+  seen, keyed by Claude Code version, in a small `format_observations` table.
+- Keep a list of known values in the code. `sessions doctor format` lists values seen that aren't
+  in it, with first-seen version, date, and a sample session ID. `--ack` marks them as reviewed.
+- The SessionEnd hook prints one line when new unacknowledged values appear. No other output.
+
+*Acceptance:* a fixture with an unknown entry type and an unknown field is reported by
+`doctor format` and the hook, and is no longer reported after `--ack`.
+
+**A6. Source adapters for other agents (serves UC8; last priority).**
+- Put the Claude Code parser behind an adapter interface (`discover()`, `parse()`, `watch_roots()`)
+  building on `session_index/parsing.py`. Add a `source_agent` column (`claude-code` for all
+  existing rows).
+- First new adapter: Codex CLI (`CODEX_HOME`, default `~/.codex`). Use claude-explorer's and
+  Omnilogue's Codex readers as format references; verify against real files.
+- Only when the user starts using another agent.
+
+*Acceptance:* existing tests pass unchanged after the refactor. With a Codex fixture, search and
+`recent` return Codex sessions tagged `source_agent=codex`.
+
+**A7. Companion browser: claude-explorer (decision record, no code here).**
+Used only for reading transcripts in a web page. This repo stays the engine.
+- It reads one Claude Code home (`CLAUDE_DIR`, default `~/.claude`). Run one instance per
+  environment, each with its own data dir and port (see README or the setup note from 2026-12-18).
+- Disabled on purpose: its MCP server (it would compete with the `session-index` skill), the
+  claude.ai account fetch (not needed; stores a session cookie), and its archive copy (A1 is the
+  archive; two copies waste disk).
+- Drop it if it goes three months without commits, or if A2 and A3 make it unnecessary.
+
+### Suggested order
+
+1. Finish Phases 1–3 (S3, Final check), merge, push.
+2. A1 (archive) → A5 (canary): protect the data and the maintenance budget first.
+3. A2 (subagents) → A3 (footprint) → A4 (post-mortems).
+4. A6 when needed.
+
+### Open questions for the user
+
+- **UC5 / basic-memory:** should project status and tasks live in this index (derived from
+  sessions) or stay in basic-memory with this tool supplying evidence? Decide before designing a
+  `sessions status` command.
+- **A2 time accounting:** confirm that subagent time is excluded from UC3 timesheets.
+- **A1 retention:** keep archive copies forever, or prune with a separate setting?

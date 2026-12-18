@@ -1,0 +1,113 @@
+# Tech debt ledger
+
+Durable record for Phase P0 (`.omc/plans/session-roadmap-p0-refactor.md`), the
+refactor done before resuming the roadmap at Phase P1
+(`.omc/plans/session-roadmap-remaining.md`). Created in Step 0 so it exists
+from the start of P0, not as an afterthought (committed, unlike
+`.omc/plans/`, so it survives across sessions/machines).
+
+## Complexipy: before/after
+
+Pinned `complexipy@9.0.0`, run as `uvx complexipy@9.0.0 session_index/`.
+"Before" is the baseline captured at the start of P0 (2026-12-13, commit
+`acd715f`). The two functions in **bold** are P0's actual targets — the ones
+every remaining roadmap item (N4, N7, N8, N9) would otherwise have kept
+adding branches to.
+
+| Function | Before | After Step 1 | After Step 2 | After Step 3 |
+|---|---|---|---|---|
+| **`cli.py::main`** | 165 | 13 | 13 | — |
+| **`indexer.py::SessionIndexer._parse_session`** | 108 | — | 27 | — |
+| `search.py::main` (legacy CLI) | 106 | — | 106 | deleted (collapsed into `cli.main`) |
+| `analyzer.py::format_analytics` | 41 | — | 41 | deferred (see below) |
+| `analyzer.py::extract_exchanges` | 37 | — | 37 | deferred (see below) |
+| `indexer.py::SessionIndexer.backfill_all` | 24 | — | 24 | — |
+| `indexer.py::SessionIndexer.index_incremental` | 24 | — | 24 | — |
+| `analyzer.py::format_context` | 25 | — | 25 | deferred (see below) |
+| `search.py::find` | 20 | — | 20 | 20 (stays in `search.py`) |
+| `config.py::get_project_names` | 18 | — | 18 | deferred (see below) |
+| `cli.py::format_result` (was `search.py`) | 16 | — | 16 | 16 (moved, unchanged) |
+| `session_index/parsing.py::scan_transcript` (new) | n/a | — | 78 | — |
+
+`backfill_all`/`index_incremental` and `search.py::find` are over
+complexipy's default threshold but were never in scope for P0 (not named in
+the plan's four steps); listed here for visibility, not as P0 work.
+
+**Step 1 landed** (2026-12-13): `cli.py`'s dispatch is now 13 `_cmd_x(args)`
+functions (plus `_print_search_context`, pulled out of `_cmd_search` for the
+same reason) registered via `sub.set_defaults(func=_cmd_x)`. Every function in
+`cli.py` now passes complexipy; `main`'s own complexity is 13, almost entirely
+the argparse setup (still flagged by ruff's unrelated `too-many-statements`
+check at 105, down from 323 -- that's a statement-count rule, not
+complexipy's cognitive-complexity score). `search.py::main` (the legacy CLI,
+Step 3's target) is untouched and still at 106.
+
+**Step 2 landed** (2026-12-13, Commits A-D): `session_index/parsing.py` now
+owns the single-pass per-entry extraction `_parse_session` used to inline --
+`scan_transcript(entries, idle_gap_minutes) -> TranscriptFacts`, importing
+only `text.py` and the stdlib. `_parse_session` drops from 108 to 27: it's
+now file I/O, client/project-identity resolution (config-dependent, stays
+indexer-side), `is_automated_session`'s check, and building the dict
+`_upsert_session` writes from `facts.*`. `scan_transcript` itself scores 78
+-- still over threshold, and left that way on purpose: the plan's explicit
+design was one pass with one error boundary, not a number to chase, and
+each of the narrower helper functions it calls (`_extract_tool_usage`,
+`_resolve_model`, `_compute_activity_by_day`, etc.) already scores low
+checked individually (see `uvx complexipy@9.0.0 session_index/parsing.py`
+for the per-function breakdown). Commit D additionally narrowed
+`_parse_session`'s `try` to the file-read only -- a bug inside
+`scan_transcript` now propagates instead of being silently caught and
+logged as "file failed to parse" -- and bumped `PARSER_VERSION` 11 -> 12
+since that's an intentional, scoped behavior change. Acceptance check: a
+stub N7 event-extraction addition only touches `parsing.py` (a new
+`_extract_n7_events` helper + a `TranscriptFacts` field) plus a schema/
+upsert change in `indexer.py` -- `_parse_session`'s control flow doesn't
+move.
+
+**Step 3 landed** (2026-12-13, two commits): `session-search`/`session-analyze`
+now resolve to `session_index.cli:main` in `pyproject.toml` -- the same
+commands, flags, and output as `sessions`, not their old standalone argparse
+CLIs (confirmed via grep that `skills/`, `hooks/`, and `launchagent/` depend
+on neither CLI's actual flags; `skills/session-index/SKILL.md` has one
+informational mention only). `_env_label`, `_format_snippet_line`,
+`format_result`, and `_resume_command` moved from `search.py` into `cli.py`
+(their only remaining callers); `session_index.search:main` and
+`session_index.analyzer:main` -- now unreferenced by anything -- are deleted.
+`search.py` holds only `SessionSearch` and its private SQL helpers;
+`analyzer.py` holds only its two capabilities (context retrieval, analytics)
+as plain functions. `indexer.py::main()` is untouched, per the plan's
+explicit scope note below. This is the last step of Phase P0.
+
+## Key decisions from this phase
+
+- Legacy standalone CLIs (`session-search`, `session-analyze`) collapse into
+  `cli.main` rather than gaining a new `format.py` — `_env_label`,
+  `_resume_command`, `format_result` move into `cli.py`, which already holds
+  the rest of the output-formatting helpers (`_print_activity*`).
+- `session_index/parsing.py` is the sole parsing boundary extracted out of
+  `indexer.py` for P0 — `is_automated_session` stays indexer-side (mixes
+  transcript facts with the `exclude_projects` config policy, not a pure
+  parsing fact).
+- No package split (`cli/`, `indexer/` as directories) — one new
+  well-named module (`parsing.py`) over a deep hierarchy. Considered and
+  rejected for now.
+- `cli.py`'s dispatch flattens to one `_cmd_x(args)` function per subcommand,
+  registered via `sub.set_defaults(func=_cmd_x)` next to its own
+  `add_parser(...)` call — not a separate `COMMANDS` dict kept in sync by
+  hand.
+
+## Deferred (not fixed this phase, tracked here)
+
+| Item | Why deferred |
+|---|---|
+| `analyzer.py`: `format_analytics`, `extract_exchanges`, `format_context` | Out of scope per the plan's Step 3 notes — when tackled, split `analyzer.py` along its actual two responsibilities (reading transcripts for display vs. running SQL analytics + formatting them), not function-by-function by complexity score. |
+| `config.py::get_project_names` | Not named in any P0 step. |
+| `analyzer.extract_exchanges`/`last_messages` as a *third* raw-JSONL reader | DOMAIN.md invariant 4 currently names two parsing-boundary readers (`SessionIndexer._parse_session` / `parsing.scan_transcript` post-P0, and `topic_capture.py`'s tail-reader); these `analyzer.py` functions are a third, narrower one (read for display of an already-identified session, never to establish identity or index). DOMAIN.md invariant 4 should be updated to name all three. |
+| `indexer.py::main()` (the `session-index` entry point) | Explicitly out of scope per the plan: not in complexipy's failure list, and serves direct indexer control (`--backfill`, `--incremental`, single-session re-index, `--stats`) that `sessions index` doesn't fully overlap with. |
+| Complexipy threshold check in CI/lint-delta | Optional follow-up noted in the plan's Verification section, not blocking: would stop N4-N9 from silently re-bloating `main()`/`_parse_session` the way this review caught. |
+
+## After this phase
+
+Resume at Phase P1 of `.omc/plans/session-roadmap-remaining.md` (N4 /
+N7-start / S4 as parallel-capable tracks). N4 can start as soon as Step 1
+lands, without waiting for Step 2 or 3.

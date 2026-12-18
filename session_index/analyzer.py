@@ -1,35 +1,40 @@
 #!/usr/bin/env python3
 """
-Session analyzer — context retrieval, analytics, and cross-session synthesis.
+Session analyzer — context retrieval and analytics.
 
-Three capabilities on top of the session index:
+Two capabilities on top of the session index:
   A. context   — read JSONL, extract full conversation exchanges around a match
   B. analytics — pure SQL aggregations (time per client, tool trends, etc.)
-  C. synthesize — search + read matching sessions + Haiku synthesis
 
-Usage:
-    python3 -m session_index.analyzer context <session_id> "search term"
-    python3 -m session_index.analyzer analytics [--client X] [--week] [--month]
-    python3 -m session_index.analyzer synthesize "query" [--limit 10]
+Cross-session synthesis (F7, fixes B8) is no longer a direct-API CLI command --
+it's done in-session by Claude via the session-index skill, which spawns a
+subagent to read matching sessions and synthesize. See skills/session-index/SKILL.md.
+
+Importable module only -- cli.py is the CLI built on top of these functions
+(the standalone `session-analyze` entry point now points at cli.main too --
+see pyproject.toml).
 """
 
 import json
-import os
 import re
-import sys
 import sqlite3
-from pathlib import Path
+import sys
 from datetime import datetime, timedelta
-from typing import Optional
+from pathlib import Path
 
 try:
     from . import config
+    from . import text as text_rules
+    from .search import SessionSearch
 except ImportError:
     import config
+    import text as text_rules
+    from search import SessionSearch
 
 # ---------------------------------------------------------------------------
 # A. Context retrieval — JSONL parsing
 # ---------------------------------------------------------------------------
+
 
 def _summarize_tool_call(item: dict) -> str:
     """Collapse a tool_use block into a one-liner."""
@@ -38,29 +43,28 @@ def _summarize_tool_call(item: dict) -> str:
 
     if name == "Read":
         return f"[Read: {inp.get('file_path', '?')}]"
-    elif name == "Edit":
+    if name == "Edit":
         fp = inp.get("file_path", "?")
         old = (inp.get("old_string") or "")[:40]
         return f"[Edit: {fp} ({old}...)]"
-    elif name == "Write":
+    if name == "Write":
         return f"[Write: {inp.get('file_path', '?')}]"
-    elif name == "Bash":
+    if name == "Bash":
         cmd = (inp.get("command") or "")[:60]
         return f"[Bash: {cmd}]"
-    elif name == "Task":
+    if name == "Task":
         desc = inp.get("description", "")
         atype = inp.get("subagent_type", "")
         return f'[Task: "{desc}" → {atype}]'
-    elif name == "Grep":
+    if name == "Grep":
         return f"[Grep: {inp.get('pattern', '?')}]"
-    elif name == "Glob":
+    if name == "Glob":
         return f"[Glob: {inp.get('pattern', '?')}]"
-    elif name == "WebFetch":
+    if name == "WebFetch":
         return f"[WebFetch: {inp.get('url', '?')[:60]}]"
-    elif name == "WebSearch":
+    if name == "WebSearch":
         return f"[WebSearch: {inp.get('query', '?')}]"
-    else:
-        return f"[{name}]"
+    return f"[{name}]"
 
 
 def _extract_assistant_text(content) -> str:
@@ -69,7 +73,7 @@ def _extract_assistant_text(content) -> str:
         return content
 
     parts = []
-    for block in (content or []):
+    for block in content or []:
         if not isinstance(block, dict):
             continue
         if block.get("type") == "text":
@@ -97,8 +101,9 @@ def _extract_user_text(content) -> str:
     return str(content)
 
 
-def extract_exchanges(session_path: str | Path, query: str = None,
-                      limit: int = 10, max_chars: int = 1000) -> list[dict]:
+def extract_exchanges(
+    session_path: str | Path, query: str = None, limit: int = 10, max_chars: int = 1000
+) -> list[dict]:
     """Extract user+assistant exchange pairs from JSONL.
 
     If query provided, only return exchanges where user message matches.
@@ -111,7 +116,7 @@ def extract_exchanges(session_path: str | Path, query: str = None,
     # First pass: collect ordered entries
     entries = []
     try:
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        with open(path, encoding="utf-8", errors="ignore") as f:
             for line in f:
                 try:
                     entry = json.loads(line)
@@ -131,11 +136,13 @@ def extract_exchanges(session_path: str | Path, query: str = None,
                 else:
                     text = _extract_assistant_text(content)
 
-                entries.append({
-                    "type": etype,
-                    "text": text,
-                    "timestamp": ts,
-                })
+                entries.append(
+                    {
+                        "type": etype,
+                        "text": text,
+                        "timestamp": ts,
+                    }
+                )
     except Exception as e:
         print(f"Error reading {path}: {e}", file=sys.stderr)
         return []
@@ -157,11 +164,13 @@ def extract_exchanges(session_path: str | Path, query: str = None,
                 j += 1
             assistant_text = "\n".join(assistant_parts)
 
-            exchanges.append({
-                "user": user_text,
-                "assistant": assistant_text,
-                "timestamp": user_ts,
-            })
+            exchanges.append(
+                {
+                    "user": user_text,
+                    "assistant": assistant_text,
+                    "timestamp": user_ts,
+                }
+            )
             i = j
         else:
             i += 1
@@ -172,28 +181,22 @@ def extract_exchanges(session_path: str | Path, query: str = None,
         matched = None
         try:
             pattern = re.compile(query, re.IGNORECASE)
-            matched = [
-                ex for ex in exchanges
-                if pattern.search(ex["user"]) or pattern.search(ex["assistant"])
-            ]
+            matched = [ex for ex in exchanges if pattern.search(ex["user"]) or pattern.search(ex["assistant"])]
         except re.error:
             pass
 
         if not matched:
             q = query.lower()
-            matched = [
-                ex for ex in exchanges
-                if q in ex["user"].lower() or q in ex["assistant"].lower()
-            ]
+            matched = [ex for ex in exchanges if q in ex["user"].lower() or q in ex["assistant"].lower()]
 
         # If exact match fails, try matching ANY word from the query
         if not matched:
             words = [w.lower() for w in query.split() if len(w) > 2]
             if words:
                 matched = [
-                    ex for ex in exchanges
-                    if any(w in ex["user"].lower() or w in ex["assistant"].lower()
-                           for w in words)
+                    ex
+                    for ex in exchanges
+                    if any(w in ex["user"].lower() or w in ex["assistant"].lower() for w in words)
                 ]
 
         exchanges = matched or []
@@ -208,8 +211,43 @@ def extract_exchanges(session_path: str | Path, query: str = None,
     return exchanges[:limit]
 
 
-def get_context(session_id: str, query: str = None, limit: int = 10,
-                db_path: Path = None) -> dict:
+def last_messages(session_path: str | Path, n_user: int = 3) -> dict:
+    """The most recent cleaned user prompts and Claude's last substantial reply
+    from a session's raw JSONL (N3, serves UC5's "where did we leave off").
+
+    Reads the transcript directly rather than session_content (N1), which
+    holds one concatenated blob per role and so can't recover individual
+    messages or their order. Uses text.py's F1 cleaning rules, so "cleaned
+    user prompt" means the same thing here as it does to the indexer.
+    """
+    path = Path(session_path)
+    if not path.exists():
+        return {"user_prompts": [], "last_assistant": None}
+
+    user_prompts = []
+    last_assistant = None
+    with open(path, encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+
+            entry_type = entry.get("type")
+            if entry_type == "user":
+                cleaned = text_rules.clean_user_text(entry)
+                if cleaned:
+                    user_prompts.append(cleaned)
+            elif entry_type == "assistant":
+                msg = entry.get("message", {}) or {}
+                reply = text_rules.extract_text_from_content(msg.get("content", "")).strip()
+                if reply:
+                    last_assistant = reply
+
+    return {"user_prompts": user_prompts[-n_user:], "last_assistant": last_assistant}
+
+
+def get_context(session_id: str, query: str = None, limit: int = 10, db_path: Path = None) -> dict:
     """Get conversation context for a session.
 
     Returns dict with session info + matching exchanges.
@@ -226,14 +264,14 @@ def get_context(session_id: str, query: str = None, limit: int = 10,
             "SELECT session_id, file_path, title_display, project_name, client, "
             "start_time, exchange_count, duration_minutes "
             "FROM sessions WHERE session_id LIKE ?",
-            (f"{session_id}%",)
+            (f"{session_id}%",),
         ).fetchone()
     else:
         row = conn.execute(
             "SELECT session_id, file_path, title_display, project_name, client, "
             "start_time, exchange_count, duration_minutes "
             "FROM sessions WHERE session_id = ?",
-            (session_id,)
+            (session_id,),
         ).fetchone()
 
     conn.close()
@@ -242,9 +280,7 @@ def get_context(session_id: str, query: str = None, limit: int = 10,
         return {"error": f"Session not found: {session_id}"}
 
     session_info = dict(row)
-    exchanges = extract_exchanges(
-        session_info["file_path"], query=query, limit=limit
-    )
+    exchanges = extract_exchanges(session_info["file_path"], query=query, limit=limit)
 
     return {
         "session": session_info,
@@ -266,20 +302,20 @@ def format_context(result: dict) -> str:
     # Session header card
     lines.append(f"\n╭─── {title} {'─' * max(1, 44 - len(title))}")
     meta = []
-    if s.get('start_time'):
-        meta.append(s['start_time'][:10])
-    if s.get('project_name'):
-        meta.append(s['project_name'])
-    if s.get('exchange_count'):
+    if s.get("start_time"):
+        meta.append(s["start_time"][:10])
+    if s.get("project_name"):
+        meta.append(s["project_name"])
+    if s.get("exchange_count"):
         meta.append(f"{s['exchange_count']} exchanges")
-    if s.get('duration_minutes'):
+    if s.get("duration_minutes"):
         meta.append(f"{s['duration_minutes']}min")
     lines.append(f"│ {' · '.join(meta)}")
     lines.append(f"│ → claude --resume {s['session_id']}")
     lines.append(f"╰{'─' * 48}")
 
     if result["query"]:
-        lines.append(f"\nMatching exchanges for \"{result['query']}\":\n")
+        lines.append(f'\nMatching exchanges for "{result["query"]}":\n')
     else:
         lines.append(f"\nAll exchanges ({result['total_matches']} shown):\n")
 
@@ -291,27 +327,27 @@ def format_context(result: dict) -> str:
         except (ValueError, TypeError):
             ts_display = ts
         lines.append(f"  ┌─ {ts_display} {'─' * max(1, 40 - len(ts_display))}")
-        lines.append(f"  │")
+        lines.append("  │")
 
         # User message — first line gets emoji, rest indented
-        user_lines = ex['user'].split('\n')
+        user_lines = ex["user"].split("\n")
         for j, ul in enumerate(user_lines):
             if j == 0:
                 lines.append(f"  │  🧑 {ul}")
             else:
                 lines.append(f"  │     {ul}")
 
-        lines.append(f"  │")
+        lines.append("  │")
 
         # Assistant message
-        asst_lines = ex['assistant'].split('\n')
+        asst_lines = ex["assistant"].split("\n")
         for j, al in enumerate(asst_lines):
             if j == 0:
                 lines.append(f"  │  🤖 {al}")
             else:
                 lines.append(f"  │     {al}")
 
-        lines.append(f"  │")
+        lines.append("  │")
         lines.append(f"  └{'─' * 44}")
         lines.append("")
 
@@ -322,11 +358,23 @@ def format_context(result: dict) -> str:
 # B. Analytics — pure SQL
 # ---------------------------------------------------------------------------
 
-def analytics(client: str = None, project: str = None,
-              week: bool = False, month: bool = False,
-              env: str = None,
-              db_path: Path = None) -> dict:
-    """Run analytics queries against sessions.db. Returns structured dict."""
+
+def analytics(
+    client: str = None,
+    project: str = None,
+    project_id: str = None,
+    week: bool = False,
+    month: bool = False,
+    env: str = None,
+    include_automated: bool = False,
+    db_path: Path = None,
+    price_table: dict = None,
+) -> dict:
+    """Run analytics queries against sessions.db. Returns structured dict.
+
+    With a non-empty price_table (N4's `config.price_table`), the env/model
+    breakdowns and the top level also carry estimated_cost/unpriced_models;
+    without one those keys are absent."""
     if db_path is None:
         db_path = config.get_db_path()
 
@@ -362,6 +410,9 @@ def analytics(client: str = None, project: str = None,
     if project:
         project_clause = "AND (s.project_name LIKE ? OR s.project LIKE ?)"
         project_params = [f"%{project}%", f"%{project}%"]
+    elif project_id:
+        project_clause = "AND s.project_id = ?"
+        project_params = [project_id]
 
     # Env filter
     env_clause = ""
@@ -370,18 +421,25 @@ def analytics(client: str = None, project: str = None,
         env_clause = "AND s.source_env LIKE ?"
         env_params = [f"%{env}%"]
 
-    base_where = f"WHERE 1=1 {period_clause} {client_clause} {project_clause} {env_clause}"
+    # Automated sessions (N6, fixes G5) are excluded by default -- scratch/plugin
+    # runs and SDK/headless invocations would otherwise skew these numbers.
+    automated_clause = "" if include_automated else "AND COALESCE(s.is_automated, 0) = 0"
+
+    base_where = f"WHERE 1=1 {period_clause} {client_clause} {project_clause} {env_clause} {automated_clause}"
     base_params = period_params + client_params + project_params + env_params
 
     # 1. Time per client
-    rows = conn.execute(f"""
+    rows = conn.execute(
+        f"""
         SELECT s.client, COUNT(*) as sessions,
                SUM(s.duration_minutes) as total_minutes,
                ROUND(AVG(s.exchange_count), 1) as avg_exchanges
         FROM sessions s
         {base_where} AND s.client IS NOT NULL
         GROUP BY s.client ORDER BY total_minutes DESC
-    """, base_params).fetchall()
+    """,
+        base_params,
+    ).fetchall()
     results["time_per_client"] = [dict(r) for r in rows]
 
     # 2. Session frequency (last 14 days, ignoring period filter)
@@ -395,7 +453,8 @@ def analytics(client: str = None, project: str = None,
     results["daily_trend"] = [dict(r) for r in rows]
 
     # 3. Overall stats for period
-    row = conn.execute(f"""
+    row = conn.execute(
+        f"""
         SELECT COUNT(*) as total_sessions,
                SUM(duration_minutes) as total_minutes,
                ROUND(AVG(duration_minutes), 1) as avg_duration,
@@ -403,24 +462,30 @@ def analytics(client: str = None, project: str = None,
                SUM(CASE WHEN has_compaction = 1 THEN 1 ELSE 0 END) as compacted_sessions
         FROM sessions s
         {base_where}
-    """, base_params).fetchone()
+    """,
+        base_params,
+    ).fetchone()
     results["overview"] = dict(row)
 
     # 4. Top tools (period-aware)
-    rows = conn.execute(f"""
+    rows = conn.execute(
+        f"""
         SELECT st.tool_name, SUM(st.use_count) as total,
                COUNT(DISTINCT st.session_id) as session_count
         FROM session_tools st
         JOIN sessions s ON s.session_id = st.session_id
         {base_where}
         GROUP BY st.tool_name ORDER BY total DESC LIMIT 15
-    """, base_params).fetchall()
+    """,
+        base_params,
+    ).fetchall()
     results["top_tools"] = [dict(r) for r in rows]
 
     # 5. Tool trends: this week vs last week
     this_week_start = (datetime.now() - timedelta(days=7)).isoformat()
     last_week_start = (datetime.now() - timedelta(days=14)).isoformat()
-    rows = conn.execute("""
+    rows = conn.execute(
+        """
         SELECT tool_name,
                SUM(CASE WHEN s.start_time >= ? THEN use_count ELSE 0 END) as this_week,
                SUM(CASE WHEN s.start_time >= ? AND s.start_time < ? THEN use_count ELSE 0 END) as last_week
@@ -431,11 +496,14 @@ def analytics(client: str = None, project: str = None,
         HAVING this_week > 0 OR last_week > 0
         ORDER BY this_week DESC
         LIMIT 15
-    """, (this_week_start, last_week_start, this_week_start, last_week_start)).fetchall()
+    """,
+        (this_week_start, last_week_start, this_week_start, last_week_start),
+    ).fetchall()
     results["tool_trends"] = [dict(r) for r in rows]
 
     # 6. Most-discussed topics
-    rows = conn.execute(f"""
+    rows = conn.execute(
+        f"""
         SELECT st.topic, COUNT(*) as mentions, st.source
         FROM session_topics st
         JOIN sessions s ON s.session_id = st.session_id
@@ -443,21 +511,99 @@ def analytics(client: str = None, project: str = None,
         GROUP BY st.topic
         ORDER BY mentions DESC
         LIMIT 20
-    """, base_params).fetchall()
+    """,
+        base_params,
+    ).fetchall()
     results["top_topics"] = [dict(r) for r in rows]
 
     # 7. Sessions per project
-    rows = conn.execute(f"""
+    rows = conn.execute(
+        f"""
         SELECT s.project_name, COUNT(*) as sessions,
                SUM(s.duration_minutes) as total_minutes
         FROM sessions s
         {base_where}
         GROUP BY s.project_name ORDER BY sessions DESC
-    """, base_params).fetchall()
+    """,
+        base_params,
+    ).fetchall()
     results["by_project"] = [dict(r) for r in rows]
+
+    # 8. Env/model/skill/MCP-server breakdowns, plus cost (S2)
+    results.update(_breakdowns(conn, base_where, base_params, price_table))
 
     conn.close()
     return results
+
+
+# S2: an MCP tool_name is `mcp__<server>__<fn>`; the server is everything
+# between `mcp__` and the next `__`. Server names carry single underscores and
+# hyphens of their own (`mcp__plugin_browser-tools_playwright__browser_click`),
+# so only `__` delimits. Non-MCP tools (Read, Bash, ...) are left out of this
+# breakdown -- top_tools already covers them.
+_MCP_SERVER = "substr(st.tool_name, 6, instr(substr(st.tool_name, 6), '__') - 1)"
+
+
+def _rows(conn, sql: str, params: list) -> list[dict]:
+    return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def _breakdowns(conn, base_where: str, base_params: list, price_table: dict = None) -> dict:
+    """S2: sessions per environment, tokens per model (from session_models,
+    N4's source), and usage per skill and per MCP server, all under the same
+    filters as the rest of analytics()."""
+    out = {
+        "by_env": _rows(
+            conn,
+            f"""SELECT s.source_env AS env, COUNT(*) AS sessions, SUM(s.duration_minutes) AS total_minutes
+                FROM sessions s {base_where}
+                GROUP BY s.source_env ORDER BY sessions DESC""",
+            base_params,
+        ),
+        "by_model": _rows(
+            conn,
+            f"""SELECT sm.model AS model, COUNT(DISTINCT sm.session_id) AS sessions, SUM(sm.messages) AS messages,
+                       SUM(sm.input_tokens + sm.output_tokens + sm.cache_creation_input_tokens
+                           + sm.cache_read_input_tokens) AS total_tokens
+                FROM session_models sm JOIN sessions s ON s.session_id = sm.session_id {base_where}
+                GROUP BY sm.model ORDER BY total_tokens DESC""",
+            base_params,
+        ),
+        "by_skill": _rows(
+            conn,
+            f"""SELECT sk.skill_name, SUM(sk.use_count) AS uses, COUNT(DISTINCT sk.session_id) AS sessions
+                FROM session_skills sk JOIN sessions s ON s.session_id = sk.session_id {base_where}
+                GROUP BY sk.skill_name ORDER BY sessions DESC, uses DESC LIMIT 15""",
+            base_params,
+        ),
+        "by_mcp_server": _rows(
+            conn,
+            f"""SELECT {_MCP_SERVER} AS server, SUM(st.use_count) AS calls,
+                       COUNT(DISTINCT st.tool_name) AS tools, COUNT(DISTINCT st.session_id) AS sessions
+                FROM session_tools st JOIN sessions s ON s.session_id = st.session_id
+                {base_where} AND st.tool_name LIKE 'mcp\\_\\_%\\_\\_%' ESCAPE '\\'
+                GROUP BY server ORDER BY calls DESC LIMIT 15""",
+            base_params,
+        ),
+    }
+    if price_table:
+        _add_cost(conn, out, base_where, base_params, price_table)
+    return out
+
+
+def _add_cost(conn, out: dict, base_where: str, base_params: list, price_table: dict) -> None:
+    """Price the env/model breakdowns through N4's own path
+    (SessionSearch._add_estimated_cost: per-model rates, longest-prefix match,
+    unpriced models listed), so no token math is re-derived here. Cost isn't
+    attributed to skills or MCP servers: a session's tokens can't be split
+    between the several of either it used."""
+    searcher = SessionSearch(db_path=":memory:")
+    searcher.conn = conn
+    where = base_where.removeprefix("WHERE ")
+    searcher._add_estimated_cost(out["by_env"], "env", where, base_params, price_table)
+    searcher._add_estimated_cost(out["by_model"], "model", where, base_params, price_table)
+    out["estimated_cost"] = sum(r["estimated_cost"] or 0.0 for r in out["by_model"])
+    out["unpriced_models"] = sorted({m for r in out["by_model"] for m in r["unpriced_models"]})
 
 
 def format_analytics(data: dict) -> str:
@@ -473,53 +619,56 @@ def format_analytics(data: dict) -> str:
     total = ov.get("total_sessions", 0)
     mins = ov.get("total_minutes") or 0
     hours = round(mins / 60, 1) if mins else 0
-    lines.append(f"\n  📊 {total} sessions · {hours}h total · "
-                  f"avg {ov.get('avg_duration') or 0}min/session · "
-                  f"avg {ov.get('avg_exchanges') or 0} exchanges")
+    lines.append(
+        f"\n  📊 {total} sessions · {hours}h total · "
+        f"avg {ov.get('avg_duration') or 0}min/session · "
+        f"avg {ov.get('avg_exchanges') or 0} exchanges"
+    )
 
     # Time per client
     tpc = data.get("time_per_client", [])
     if tpc:
-        lines.append(f"\n  ⏱  Time per client")
+        lines.append("\n  ⏱  Time per client")
         lines.append(f"  {'─' * 46}")
         for r in tpc:
             hrs = round((r["total_minutes"] or 0) / 60, 1)
-            lines.append(f"  {r['client']:25s}  {r['sessions']:>4d} sessions  "
-                          f"{hrs:>6.1f}h  avg {r['avg_exchanges']} exchanges")
+            lines.append(
+                f"  {r['client']:25s}  {r['sessions']:>4d} sessions  {hrs:>6.1f}h  avg {r['avg_exchanges']} exchanges"
+            )
 
     # By project
     bp = data.get("by_project", [])
     if bp:
-        lines.append(f"\n  📁 By project")
+        lines.append("\n  📁 By project")
         lines.append(f"  {'─' * 46}")
         for r in bp:
             hrs = round((r["total_minutes"] or 0) / 60, 1)
             lines.append(f"  {r['project_name']:25s}  {r['sessions']:>4d} sessions  {hrs:>6.1f}h")
 
+    lines.extend(_format_breakdowns(data))
+
     # Daily trend
     dt = data.get("daily_trend", [])
     if dt:
-        lines.append(f"\n  📈 Daily trend (last 14 days)")
+        lines.append("\n  📈 Daily trend (last 14 days)")
         lines.append(f"  {'─' * 46}")
         for r in dt:
             mins = r["minutes"] or 0
             bar = "█" * min(int(mins / 15), 40)
-            lines.append(f"  {r['day']}  {r['sessions']:>3d} sessions  "
-                          f"{round(mins / 60, 1):>5.1f}h  {bar}")
+            lines.append(f"  {r['day']}  {r['sessions']:>3d} sessions  {round(mins / 60, 1):>5.1f}h  {bar}")
 
     # Top tools
     tt = data.get("top_tools", [])
     if tt:
-        lines.append(f"\n  🔧 Top tools")
+        lines.append("\n  🔧 Top tools")
         lines.append(f"  {'─' * 46}")
         for r in tt:
-            lines.append(f"  {r['tool_name']:25s}  {r['total']:>6d} uses  "
-                          f"({r['session_count']} sessions)")
+            lines.append(f"  {r['tool_name']:25s}  {r['total']:>6d} uses  ({r['session_count']} sessions)")
 
     # Tool trends
     trends = data.get("tool_trends", [])
     if trends:
-        lines.append(f"\n  📊 Tool trends (this week vs last)")
+        lines.append("\n  📊 Tool trends (this week vs last)")
         lines.append(f"  {'─' * 46}")
         for r in trends:
             tw = r["this_week"] or 0
@@ -537,7 +686,7 @@ def format_analytics(data: dict) -> str:
     # Top topics
     topics = data.get("top_topics", [])
     if topics:
-        lines.append(f"\n  💬 Most discussed topics")
+        lines.append("\n  💬 Most discussed topics")
         lines.append(f"  {'─' * 46}")
         for r in topics[:10]:
             lines.append(f"  {r['mentions']:>3d}×  {r['topic']}")
@@ -545,225 +694,55 @@ def format_analytics(data: dict) -> str:
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
-# C. Cross-session synthesis — Haiku
-# ---------------------------------------------------------------------------
-
-def synthesize(query: str, limit: int = 10, max_excerpt_chars: int = 2000,
-               db_path: Path = None) -> dict:
-    """Search sessions, extract relevant exchanges, synthesize with Haiku.
-
-    Returns dict with synthesis text + source session references.
-    Requires ANTHROPIC_API_KEY environment variable and the anthropic SDK.
-    """
-    if db_path is None:
-        db_path = config.get_db_path()
-
-    # Import Anthropic SDK — graceful degradation if unavailable
-    try:
-        from anthropic import Anthropic
-
-        def haiku_ask(prompt, system="You are a fast, precise assistant.", max_tokens=2048):
-            client = Anthropic()
-            response = client.messages.create(
-                model="claude-3-5-haiku-20241022",
-                max_tokens=max_tokens,
-                system=system,
-                messages=[{"role": "user", "content": prompt}]
-            )
-            return response.content[0].text
-    except ImportError:
-        return {
-            "error": "Synthesis requires the Anthropic SDK. Install with: pip install anthropic",
-            "sessions": [],
-            "synthesis": None,
-        }
-
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        return {
-            "error": "ANTHROPIC_API_KEY environment variable is required for synthesis.",
-            "sessions": [],
-            "synthesis": None,
-        }
-
-    # Step 1: Search for matching sessions via FTS
-    conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
-
-    rows = conn.execute("""
-        SELECT s.session_id, s.file_path, s.title_display, s.project_name,
-               s.client, s.start_time, s.exchange_count, s.duration_minutes,
-               snippet(session_content, 1, '>>>', '<<<', '...', 30) as snippet
-        FROM session_content
-        JOIN sessions s ON s.session_id = session_content.session_id
-        WHERE session_content MATCH ?
-        ORDER BY rank
-        LIMIT ?
-    """, (query, limit)).fetchall()
-
-    conn.close()
-
+def _format_section(title: str, rows: list[dict], cells, cost_cell=None) -> list[str]:
+    """One S2 breakdown section; `cells(row)` renders a row's own columns,
+    `cost_cell(row)`, when given, the trailing est_cost column."""
     if not rows:
-        return {
-            "error": f"No sessions found matching: {query}",
-            "sessions": [],
-            "synthesis": None,
-        }
-
-    # Step 2: Extract relevant exchanges from each matching session
-    session_excerpts = []
-    sources = []
-    for row in rows:
-        info = dict(row)
-        sources.append({
-            "session_id": info["session_id"],
-            "title": info.get("title_display") or "(unnamed)",
-            "date": (info.get("start_time") or "")[:10],
-            "project": info.get("project_name", ""),
-            "client": info.get("client", ""),
-        })
-
-        exchanges = extract_exchanges(
-            info["file_path"], query=query, limit=5, max_chars=max_excerpt_chars
-        )
-
-        if exchanges:
-            excerpt_lines = []
-            title = info.get("title_display") or info["session_id"][:8]
-            date = (info.get("start_time") or "")[:10]
-            excerpt_lines.append(f"### Session: {title} ({date})")
-            for ex in exchanges:
-                excerpt_lines.append(f"User: {ex['user']}")
-                excerpt_lines.append(f"Assistant: {ex['assistant']}")
-                excerpt_lines.append("")
-            session_excerpts.append("\n".join(excerpt_lines))
-
-    if not session_excerpts:
-        return {
-            "error": "Found sessions but couldn't extract relevant exchanges.",
-            "sessions": sources,
-            "synthesis": None,
-        }
-
-    # Step 3: Build synthesis prompt
-    formatted_excerpts = "\n---\n".join(session_excerpts)
-
-    # Trim total context to ~20K chars for Haiku
-    if len(formatted_excerpts) > 20000:
-        formatted_excerpts = formatted_excerpts[:20000] + "\n[...truncated]"
-
-    system_prompt = "You are analyzing Claude Code session excerpts. Be specific — reference actual solutions, file names, tools used. Keep it concise (under 500 words)."
-
-    user_prompt = f"""Given the following conversation excerpts about "{query}", synthesize:
-
-1. **Approaches tried** — What solutions or methods were attempted?
-2. **What worked** — Which approaches succeeded? Key decisions that helped?
-3. **What failed** — What was abandoned or didn't work? Why?
-4. **Recurring patterns** — Any themes, repeated issues, or evolving understanding?
-5. **Current state** — Where did things land? What's the latest?
-
---- EXCERPTS ---
-{formatted_excerpts}"""
-
-    # Step 4: Call Haiku
-    synthesis = haiku_ask(user_prompt, system=system_prompt, max_tokens=2048)
-
-    return {
-        "query": query,
-        "sessions": sources,
-        "synthesis": synthesis,
-        "excerpt_count": len(session_excerpts),
-    }
+        return []
+    lines = [f"\n  {title}", f"  {'─' * 46}" + (f" {'est_cost':>10}" if cost_cell else "")]
+    for r in rows:
+        lines.append(cells(r) + (f" {cost_cell(r):>10}" if cost_cell else ""))
+    return lines
 
 
-def format_synthesis(result: dict) -> str:
-    """Format synthesis result for CLI output."""
-    if "error" in result and result.get("synthesis") is None:
-        return result["error"]
-
-    lines = []
-    lines.append(f"\nCross-session synthesis — \"{result.get('query', '')}\"")
-    lines.append("═" * 50)
-
-    # Sources
-    sources = result.get("sessions", [])
-    if sources:
-        lines.append(f"\n  📚 Sources ({len(sources)} sessions, "
-                      f"{result.get('excerpt_count', 0)} with matching exchanges)\n")
-        for s in sources:
-            title = s.get("title") or "(unnamed)"
-            if len(title) > 55:
-                title = title[:52] + "..."
-            lines.append(f"    {s['date']}  {title}")
-            lines.append(f"             → claude --resume {s['session_id']}")
-
-    # Synthesis
-    if result.get("synthesis"):
-        lines.append(f"\n  {'─' * 48}\n")
-        lines.append(result["synthesis"])
-
-    return "\n".join(lines)
-
-
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
-
-def main():
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Session analyzer")
-    parser.add_argument("--db-path", help="Path to sessions.db (overrides config)")
-    subparsers = parser.add_subparsers(dest="command")
-
-    # context
-    sp = subparsers.add_parser("context", help="Show conversation context for a session")
-    sp.add_argument("session_id", help="Session ID (full or prefix)")
-    sp.add_argument("query", nargs="?", default=None, help="Filter to matching exchanges")
-    sp.add_argument("-n", "--limit", type=int, default=10, help="Max exchanges to show")
-
-    # analytics
-    sp = subparsers.add_parser("analytics", help="Session analytics")
-    sp.add_argument("--client", help="Filter by client")
-    sp.add_argument("--project", help="Filter by project")
-    sp.add_argument("--week", action="store_true", help="This week only")
-    sp.add_argument("--month", action="store_true", help="This month only")
-
-    # synthesize
-    sp = subparsers.add_parser("synthesize", help="Cross-session synthesis via Haiku")
-    sp.add_argument("query", help="Topic to synthesize across sessions")
-    sp.add_argument("--limit", type=int, default=10, help="Max sessions to analyze")
-
-    args = parser.parse_args()
-
-    # Resolve db_path from CLI flag
-    db_path = None
-    if args.db_path:
-        db_path = Path(args.db_path).expanduser()
-
-    if not args.command:
-        parser.print_help()
-        sys.exit(0)
-
-    config.ensure_indexed(db_path)
-
-    if args.command == "context":
-        result = get_context(args.session_id, query=args.query, limit=args.limit,
-                             db_path=db_path)
-        print(format_context(result))
-
-    elif args.command == "analytics":
-        result = analytics(
-            client=args.client, project=args.project,
-            week=args.week, month=args.month,
-            db_path=db_path,
-        )
-        print(format_analytics(result))
-
-    elif args.command == "synthesize":
-        result = synthesize(args.query, limit=args.limit, db_path=db_path)
-        print(format_synthesis(result))
-
-
-if __name__ == "__main__":
-    main()
+def _format_breakdowns(data: dict) -> list[str]:
+    """Render analytics()'s S2 breakdowns (env, model, skill, MCP server).
+    Cost follows `sessions cost` (N4): shown only when analytics() was given
+    a price table, never as zero, with `*` marking unpriced models."""
+    try:
+        from .cli import _env_label, _format_cost
+    except ImportError:
+        from cli import _env_label, _format_cost
+    show_cost = "estimated_cost" in data
+    cost_cell = _format_cost if show_cost else None
+    lines = [f"\n  💲 Estimated cost: {_format_cost(data)}"] if show_cost else []
+    lines += _format_section(
+        "🌐 By environment",
+        data.get("by_env", []),
+        lambda r: (
+            f"  {_env_label(r['env'] or '(none)'):25s}  {r['sessions']:>4d} sessions  "
+            f"{round((r['total_minutes'] or 0) / 60, 1):>6.1f}h"
+        ),
+        cost_cell,
+    )
+    lines += _format_section(
+        "🧠 By model",
+        data.get("by_model", []),
+        lambda r: f"  {r['model'][:25]:25s}  {r['sessions']:>4d} sessions  {r['total_tokens'] or 0:>14,} tokens",
+        cost_cell,
+    )
+    lines += _format_section(
+        "🧩 By skill",
+        data.get("by_skill", []),
+        lambda r: f"  {r['skill_name'][:25]:25s}  {r['sessions']:>4d} sessions  {r['uses']:>6d} uses",
+    )
+    lines += _format_section(
+        "🔌 By MCP server",
+        data.get("by_mcp_server", []),
+        lambda r: (
+            f"  {r['server'][:25]:25s}  {r['calls']:>6d} calls  {r['tools']:>3d} tools  ({r['sessions']} sessions)"
+        ),
+    )
+    if show_cost and data["unpriced_models"]:
+        lines.append("\n  * excludes models not in price_table")
+    return lines

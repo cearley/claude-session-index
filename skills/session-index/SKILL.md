@@ -1,7 +1,7 @@
 ---
 name: session-index
 description: Use when the user asks about past sessions, what they tried before, previous conversations, or wants to search their Claude Code history, measure effort, or synthesize across sessions.
-version: 0.5.0
+version: 0.6.0
 author: Lee Fuhr
 contributors:
   - Craig Earley
@@ -18,81 +18,246 @@ requires:
 
 # Session index skill
 
-You have access to a session index — a SQLite database with FTS5 full-text search across all Claude Code sessions. Use it whenever the user asks about past sessions, previous conversations, or wants to know what they've tried before.
+You have access to a session index: a SQLite database with FTS5 full-text search across all Claude Code sessions, in every Claude environment on this machine. Use it whenever the user asks about past sessions, previous conversations, what they've tried before, where something lives, how they spent their time, or how sessions behaved.
 
-**The user's interface is this conversation.** They ask naturally ("Didn't we discuss browser control recently?"), you translate to CLI commands, and present results conversationally. They should never need to know the CLI syntax.
+**The user's interface is this conversation.** They ask naturally ("Didn't we discuss browser control recently?"), you translate to `sessions` CLI commands via Bash, and present results conversationally. They should never need to know the CLI syntax.
 
-## How to handle session queries
+## Route the question
 
-### 1. Extract keywords from the question
+Most questions fall into one of five use cases. Pick the matching route, run the command, then follow up with `sessions context` or `sessions resume` as needed.
 
-The user says: "Didn't we discuss browser control recently?"
-You search: `sessions "browser control"`
+| The user asks… | Use case | Start with |
+|---|---|---|
+| "Find where you laid out options A, B and C", "what did we decide about X", "which project used FrontEgg?" | UC1: find something said or decided | `sessions "keywords"` then `sessions context <id> "keywords"` |
+| "Where is my freshbooks plugin defined?", "when did we last touch setup-memory-workflow?" | UC2: where something lives, when it was last touched | `sessions files <path-substring>` |
+| "What have I been working on this week?", "any activity 05-11 through 05-17?", "hours per project for billing" | UC3: activity and time reporting | `sessions activity …` |
+| "Sessions where basic-memory wasn't consulted first", "churn when I used /doctor", "how did that /doctor session go?" | UC4: audit how sessions behaved | `sessions audit first-tool …`, `sessions friction …` |
+| "Where did we leave off on X?", "what did we do yesterday?", "last work week?" | UC5: pick up where you left off | `sessions resume --project .` |
 
-The user says: "What approaches have I tried for form automation?"
-You search: `sessions "form automation"`
+### UC1: find something Claude said or decided
 
-The user says: "How much time did I spend on Acme this week?"
-You run: `sessions analytics --client "Acme" --week`
+Search covers the user's messages, Claude's replies, and compaction summaries. Extract the distinctive words from the question. Every word must match (AND), as a whole word: there is no prefix or fuzzy matching, so if nothing comes back, drop a word or try another spelling or form ("frontegg" won't match "FronteggProvider").
 
-### 2. Run the right command via Bash
-
-**Search** — find sessions by topic:
 ```bash
-sessions "relevant keywords"
-sessions "relevant keywords" --context    # includes conversation excerpts
+sessions "browser control"                        # both words, anywhere: user text, Claude's replies, summaries
+sessions '"payload change" "schema change"'       # exact phrases: put double quotes inside single quotes
+sessions "yq yaml" --claude                       # only Claude's replies
+sessions "yq yaml" --mine                         # only the user's own messages
+sessions "browser control" --context              # include conversation excerpts inline
+sessions "browser control" -n 5                   # cap results (default 20)
 ```
 
-**Context** — read the actual conversation from a session:
+Each hit shows the session ID prefix, title, date, `env:<name>`, project, and a snippet tagged `(assistant)` or `(summary)` when the match wasn't in the user's own text. Then read the actual exchange:
+
 ```bash
-sessions context <session_id> "search term"   # exchanges matching a term
-sessions context <session_id>                 # all exchanges
+sessions context <id-prefix> "payload"          # exchanges matching a term
+sessions context <id-prefix>                    # all exchanges (-n to cap, default 10)
 ```
 
-**Analytics** — effort, time, tool usage:
+### UC2: find where something lives, or when it was last touched
+
+`sessions files` lists sessions that read or edited a path (substring match on the absolute or project-relative path), newest first:
+
 ```bash
-sessions analytics                    # overall
-sessions analytics --client "Acme"    # per client
-sessions analytics --week             # this week
-sessions analytics --month            # this month
-sessions analytics --env personal     # one Claude environment
+sessions files setup-memory-workflow          # sessions that touched it, with op counts
+sessions files freshbooks -n 50
+sessions find --file time-worksheet           # same filter, session-list format
+sessions files --session <full-session-id>    # everything one session touched (full ID, not a prefix)
 ```
 
-**Filter** — find sessions by metadata:
+If the thing was discussed but never opened with Read/Edit/Write (e.g. "which repo did I build X in?"), fall back to search (UC1). For skills specifically: `sessions skills <name>` and `sessions find --skill <name>`.
+
+### UC3: activity and time reporting
+
+`sessions activity` reports **active** time (idle gaps over 15 minutes don't count), split across local calendar days, with session titles as evidence. Automated sessions (scratch `/tmp` runs, SDK/headless runs, near-empty sessions) are excluded by default.
+
 ```bash
-sessions find --client "Acme"              # by client
-sessions find --tool Task --week           # by tool + date
-sessions find --project myapp              # by project
-sessions find --week --env work            # by date + environment
-sessions recent 20                         # last N sessions
-sessions recent --env personal             # one Claude environment
-sessions recent --env current              # active CLAUDE_CONFIG_DIR environment
+sessions activity --week                                 # last 7 days, per day
+sessions activity --last-week                            # the 7 days before that
+sessions activity --from 2026-05-11 --to 2026-05-17      # explicit range
+sessions activity --week --by project                    # or --by day,project
+sessions activity --week --project "time tracking"       # one project (by name; see note)
+sessions activity --week --format md                     # table | csv | json | md | freshbooks
+sessions activity --week --by day,project --format freshbooks   # Date, HH:MM, client/project, description CSV
 ```
 
-If the user mentions a specific Claude environment (personal, work, bedrock, etc.), add `--env <name>` to scope results. `--env current` resolves to `CLAUDE_CONFIG_DIR` at runtime. All `find`, `recent`, and `analytics` commands accept `--env`.
+Note: `activity --project` takes a project name substring. Don't pass `--project .` to `activity`; it is silently ignored there. Use the project's name instead (`sessions resume --project .` shows it).
 
-### 3. For synthesis ("what worked?", "what have I tried?")
+For a broader overview, including breakdowns by environment, model, skill and MCP server:
 
-This is the most valuable capability. When the user asks a question that spans multiple sessions:
+```bash
+sessions analytics --week          # or --month; --project <name|.>; --env <name>; --client <name>
+sessions recent 20                 # last N sessions
+sessions find --date 2026-12-10    # one day; also --week, --days N
+```
+
+Token usage and cache-hit rate (estimated dollar cost only appears if `price_table` is set in config):
+
+```bash
+sessions cost --week --by model    # --by project | model | env | day; --month; --days N
+```
+
+### UC4: audit how sessions behaved
+
+**Was X done at the start?** `audit first-tool` lists sessions where no tool call whose name contains `--match` appears among the first N tool calls:
+
+```bash
+sessions audit first-tool --match basic-memory --within 10 --project .
+sessions audit first-tool --match basic-memory --within 5 --before-edit   # only calls before the first file edit
+```
+
+`--project` takes a name substring or `.` for the current folder. MCP tool names look like `mcp__<server>__<tool>`, so `--match basic-memory` matches every basic-memory call.
+
+**Where is there friction?** `sessions friction` counts, per project or per skill, the sessions with at least one interrupt, tool error, AskUserQuestion, or user correction:
+
+```bash
+sessions friction --by skill --days 30     # which skills/slash commands come with friction
+sessions friction --by project --days 30
+```
+
+**How did a specific skill's sessions go?** Find them, then read them:
+
+```bash
+sessions skills /doctor                    # sessions that used it (slash commands keep the leading /)
+sessions find --skill doctor --days 30
+sessions context <id-prefix>               # read the session, then judge it yourself
+```
+
+**basic-memory overhead:** `sessions report memory --days 30` (call count, share of tool calls, and how many came early; `--within K` sets "early").
+
+For order-of-events questions these don't cover, query `session_events` directly (see Raw SQL below).
+
+### UC5: where did we leave off
+
+If the user's memory workflow says to check basic-memory first, do that first; use the session index to fill gaps or when memory has nothing.
+
+```bash
+sessions resume --project .                  # last 3 sessions for the current folder's project
+sessions resume --project . --branch oauth   # on one git branch
+sessions resume --project "time tracking" -n 5
+```
+
+Each card shows the title, date, environment, active minutes, the last few user prompts, Claude's last reply, files touched, the latest compaction summary, and the exact command to resume. For "what did we do yesterday / last week" across all projects, use `sessions find --date <YYYY-MM-DD>` or `sessions activity --week --by day,project` (UC3), then `sessions resume --project <name>` on the projects that matter.
+
+## Environments
+
+Sessions come from every Claude Code config directory on this machine. Each is labelled `env:<name>` in results:
+
+| Label | Config directory |
+|---|---|
+| `env:claude` | `~/.claude` (the default) |
+| `env:bedrock` | `~/.claude-bedrock` |
+| `env:personal` | `~/.claude-personal` |
+| `env:work` | `~/.claude-work` |
+
+`--env` on `recent`, `find` and `analytics` is a **substring match on the directory path**, so:
+
+```bash
+sessions recent --env personal
+sessions find --week --env bedrock
+sessions analytics --week --env work
+sessions recent --env current            # the environment in CLAUDE_CONFIG_DIR
+sessions recent --env /.claude/          # the default environment only
+```
+
+Don't use `--env claude` for the default environment: every path contains `.claude`, so it matches all of them. `sessions cost --by env` breaks token usage down per environment.
+
+An environment is only indexed if it's in the configured projects directories (see Installation). If `projects_dirs` in config leaves one out, its older rows stay in the database but aren't updated.
+
+## Resume commands
+
+A session can only be resumed from its own working folder and its own environment. `sessions resume` prints the exact command; copy it verbatim:
+
+```bash
+cd <cwd> && CLAUDE_CONFIG_DIR=/Users/<you>/.claude-<env> claude --resume <session-id>   # bedrock, personal, work
+cd <cwd> && claude --resume <session-id>                                               # default ~/.claude
+```
+
+Search, `find` and `recent` results print only `claude --resume <id>`, which is incomplete outside the default environment. When citing one of those sessions, build the full command from its `cwd` and `source_env`:
+
+```bash
+sqlite3 ~/.session-index/sessions.db "SELECT cwd, source_env FROM sessions WHERE session_id LIKE '<id-prefix>%'"
+```
+
+`CLAUDE_CONFIG_DIR` is `source_env` without the trailing `/projects`; leave it out when that is `~/.claude`.
+
+## Synthesis ("what worked?", "what have I tried?")
+
+When the question spans several sessions:
 
 1. Search: `sessions "topic" -n 10`
-2. For the top 3-5 results, extract context: `sessions context <id> "topic" -n 3`
-3. Spawn a Task with `model="haiku"` to synthesize:
+2. For the top 3–5 results, pull context: `sessions context <id> "topic" -n 3`
+3. Spawn a subagent with the **Agent** tool, using a small, fast model (e.g. `model: "haiku"`), and pass it the excerpts to answer:
    - What approaches were tried?
-   - What worked / what failed?
+   - What worked, and what failed?
    - Recurring patterns?
    - Current state?
-4. Present the synthesis conversationally with `claude --resume <id>` links for each source session
+4. Present the synthesis conversationally, with a full resume command for each source session (see Resume commands).
 
-This uses an in-session Haiku subagent — no external API key needed.
+This runs in-session; no API key is needed.
 
-### 4. Present results conversationally
+## Present results conversationally
 
 Don't dump raw CLI output. Summarize:
-- "You discussed browser control in 3 sessions last week..."
-- "The main approach that worked was..."
-- Include `claude --resume <session_id>` links so they can jump back in
-- If context is relevant, quote key exchanges
+
+- "You discussed browser control in 3 sessions last week, two in env:personal…"
+- "The approach that worked was…"
+- Give full resume commands so they can jump back in
+- Quote key exchanges when context matters
+
+## Raw SQL
+
+When a question needs something the CLI doesn't expose, query the database directly. Run `SELECT` statements only; never write to it (the indexer owns it, and some topic rows can't be rebuilt).
+
+```bash
+sqlite3 ~/.session-index/sessions.db "<query>"
+```
+
+(`sqlite3 -readonly` can fail to open this WAL-mode database, so don't use it.) The path is `~/.session-index/sessions.db` unless overridden by `SESSION_INDEX_DB` or `db_path` in `~/.session-index/config.json`. Child tables join on `session_id`.
+
+| Table | What it holds |
+|---|---|
+| `sessions` | One row per session transcript: `title_display`, `start_time`/`end_time`, `active_minutes`, `active_days`, `source_env`, `cwd`, `git_branch`, `project_id`, `project_name`, `model`, `exchange_count`, `has_compaction`, `is_automated`, friction counts (`interrupts`, `tool_errors`, `ask_user_questions`, `corrections`) |
+| `projects` | One row per project, keyed by `project_id` (from the session's working folder, git root name when available); `name`, `first_seen`, `last_seen` |
+| `session_topics` | Point-in-time topic timeline; `source` is `hook_periodic`, `hook_precompact`, `hook_postcompact`, `hook_session_end` or `compaction_summary` |
+| `session_tools` | Per-session tool-use counts (`tool_name`, `use_count`); MCP tools are `mcp__<server>__<tool>` |
+| `session_agents` | Per-session subagent counts by `agent_name` (subagent type) |
+| `session_skills` | Per-session skill use: `skill_name`, `source` (`tool` or `slash`; slash names keep the leading `/`), `use_count` |
+| `session_models` | Per-session, per-model message counts and token usage (input, output, cache creation, cache read) |
+| `session_files` | Files read or edited: `path`, `rel_path`, `op` (Read/Edit/Write/MultiEdit/NotebookEdit), `count`, `first_ts`, `last_ts` |
+| `session_activity` | Active minutes per session per local calendar day (`local_date`, `active_minutes`) |
+| `session_events` | Ordered event log: `seq` (order), `ts`, `kind` (`user`, `slash`, `interrupt`, `tool`, `agent`, `skill`, `compact`, `error`), `name`, `detail` (≤100 chars) |
+| `session_content` | FTS5 full-text index, one row per `(session_id, role)`, `role` in `user`/`assistant`/`summary`; query with `MATCH` |
+
+Recipes:
+
+```sql
+-- the first 5 events of a session
+SELECT seq, kind, name, detail FROM session_events
+WHERE session_id LIKE 'a5b111c6%' ORDER BY seq LIMIT 5;
+
+-- sessions where /doctor ran and a tool error followed it
+SELECT DISTINCT e1.session_id FROM session_events e1
+JOIN session_events e2 ON e2.session_id = e1.session_id AND e2.seq > e1.seq
+WHERE e1.kind = 'slash' AND e1.name = '/doctor' AND e2.kind = 'error';
+
+-- active hours per environment this month
+SELECT source_env, ROUND(SUM(active_minutes) / 60.0, 1) AS hours FROM sessions
+WHERE start_time >= date('now', 'start of month') AND COALESCE(is_automated, 0) = 0
+GROUP BY 1 ORDER BY 2 DESC;
+```
+
+## Other commands
+
+```bash
+sessions topics <id-prefix>        # topic timeline for one session
+sessions tools [name]              # top tools, or sessions that used one
+sessions stats                     # database overview
+sessions index                     # index new/changed sessions (runs automatically on first use)
+sessions index --session <id>      # re-index one session
+```
+
+`recent`, `find`, `analytics`, `activity`, `cost`, `friction`, `audit first-tool` and `report memory` all accept `--include-automated` to bring back the scratch, SDK and near-empty sessions they leave out by default.
 
 ## Installation
 
@@ -100,21 +265,19 @@ Don't dump raw CLI output. Summarize:
 uv tool install git+https://github.com/cearley/claude-session-index
 ```
 
-First run of any command auto-indexes all existing sessions.
+The first run of any command indexes all existing sessions.
 
-**Multiple Claude environments:** discovered automatically — sibling `~/.claude-*/projects` directories are indexed alongside the default `~/.claude/projects` with no configuration needed. To index a different set, set `SESSION_INDEX_PROJECTS` to a colon-separated list of `projects/` directories, or add `projects_dirs` (list) to `~/.session-index/config.json`:
+**Multiple Claude environments** are discovered automatically: sibling `~/.claude-*/projects` directories are indexed alongside the default `~/.claude/projects`. To index a different set, set `SESSION_INDEX_PROJECTS` to a colon-separated list of `projects/` directories, or add `projects_dirs` (a list) to `~/.session-index/config.json`:
 
 ```bash
 export SESSION_INDEX_PROJECTS=~/.claude-personal/projects:~/.claude-work/projects
 ```
 
-The `--projects-dir` flag is also repeatable for one-off overrides:
+The global `--projects-dir` flag is repeatable for one-off overrides:
 
 ```bash
 sessions --projects-dir ~/.claude-personal/projects --projects-dir ~/.claude-work/projects index
 ```
-
-Each session is tagged with an `env:<name>` label (derived from its source directory path).
 
 ## Data location
 
