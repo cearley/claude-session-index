@@ -8,7 +8,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Install for local development (editable)
-pip install -e .
+pip install -e .        # or: uv sync
+
+# Tests (pytest; JSONL fixtures under tests/fixtures/)
+uv run pytest
+
+# Code-quality checks: ruff, ruff format, pyright, pylint, complexipy.
+# Tool versions are pinned in the justfile. Defaults to files changed since its lint_baseline.
+just lint [files...]
+just fix [files...]     # ruff's safe fixes + formatting
 
 # Enable the Conventional Commits check (one-time, per clone)
 git config core.hooksPath .githooks
@@ -29,19 +37,25 @@ sessions analytics --week             # this week's stats
 sessions index --session a5b111c6
 ```
 
-There are no tests in this repository.
+Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics` — see `README.md` § The CLI.
+
+The test suite lives in `tests/` (29 test modules, 273 tests as of Dec 2026). Run `uv run pytest` before committing.
 
 ## Architecture
 
-The package (`session_index/`) has five modules with clear separation of concerns:
+The package (`session_index/`) has eight modules with clear separation of concerns:
 
-**`indexer.py`** — `SessionIndexer` class. Walks `~/.claude/projects/**/*.jsonl` (Claude Code session files), parses each JSONL, and writes to SQLite. Schema has four tables: `sessions`, `session_topics`, `session_tools`, `session_agents`. Uses file hashes for incremental updates and FTS5 virtual table for full-text search over session content.
+**`indexer.py`** — `SessionIndexer` class. Walks `~/.claude/projects/**/*.jsonl` (Claude Code session files), hands each JSONL to `parsing.py`, and writes the result to SQLite. Schema has ten tables: `sessions`, `projects`, `session_topics`, `session_tools`, `session_agents`, `session_skills`, `session_models`, `session_files`, `session_activity`, `session_events` (see `docs/DOMAIN.md`). Uses file hashes plus a `PARSER_VERSION` stamp for incremental updates and FTS5 virtual table for full-text search over session content.
+
+**`parsing.py`** — Pure transcript parsing, extracted from `indexer.py`: JSONL entries in, a `TranscriptFacts` value out (titles, tools/agents/skills, files, model usage, active time per day, the ordered event log). No DB or filesystem writes — the parsing boundary (DOMAIN.md invariant 4, alongside `topic_capture.py`'s tail-reader).
+
+**`text.py`** — Shared user-text rules (F1): `classify_user_entry()` sorts a `user` entry into real prompt / slash command / skill body / system noise / compaction summary / interrupt / tool-result-only, and `clean_user_text()` strips harness wrappers. Used by `parsing.py`, `analyzer.py` and `topic_capture.py` so they all agree on what counts as a real turn.
 
 **`search.py`** — `SessionSearch` class. Pure SQL/FTS5 queries against the DB. FTS5 queries are sanitized via `_escape_fts_query()` — wraps tokens in double-quotes to prevent reserved-word crashes (AND/OR/NOT/NEAR).
 
 **`analyzer.py`** — Two independent capabilities: (A) `get_context()` reads the raw JSONL file and extracts conversation exchanges around a search match; (B) `analytics()` runs pure SQL aggregations for time/tool/client stats. Cross-session synthesis isn't a direct-API CLI command here (removed per F7, fixes B8) — it's done in-session by Claude via the `session-index` skill, which spawns a subagent to read matching sessions and synthesize.
 
-**`topic_capture.py`** — Claude Code hook handler (stdin JSON → topic extraction → write to DB + `~/.claude/session-topics/{session_id}.txt`). Handles three hook events: `UserPromptSubmit` (every 10 exchanges), `PreCompact`, `SessionEnd`. No API calls — parses the last 3 user messages from JSONL directly. `SessionEnd` also triggers an incremental index pass.
+**`topic_capture.py`** — Claude Code hook handler (stdin JSON → topic extraction → write to DB + `~/.claude/session-topics/{session_id}.txt`). Handles four hook events: `UserPromptSubmit` (every 10 exchanges), `PreCompact`, `PostCompact` (reads the payload's `compact_summary`), `SessionEnd`. No API calls — otherwise parses the last 3 user messages from JSONL directly. `SessionEnd` also triggers an incremental index pass.
 
 **`config.py`** — Configuration resolution with layered priority: function args → env vars → `~/.session-index/config.json` → defaults. Key paths: DB at `~/.session-index/sessions.db`, source sessions at `~/.claude/projects/`, topics dir at `~/.claude/session-topics/`. Auto-generates friendly project names from directory names if not configured.
 
