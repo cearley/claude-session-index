@@ -1,6 +1,7 @@
 # Usage review and improvement roadmap (December 2026)
 
 Status: **accepted — all items in scope for implementation**
+Follow-up: Phase 4 (A1–A7) is in [`2026-12-tool-comparison-and-phase-4-roadmap.md`](2026-12-tool-comparison-and-phase-4-roadmap.md).
 Source: review of the code at v0.5.0 (commit `318425c`) and of the live database
 `~/.session-index/sessions.db` as of 2026-12-12 (1,769 sessions, 2026-04-21 → 2026-12-11).
 
