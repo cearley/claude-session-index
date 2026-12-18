@@ -188,7 +188,7 @@ def test_friction_by_skill_groups_through_session_skills(indexer, project_dir):
     assert rows["/review"]["corrected"] == 1
 
 
-def test_friction_since_filters_on_start_time(indexer, project_dir):
+def test_friction_since_filters_on_last_activity(indexer, project_dir):
     _index_all(indexer, project_dir)
     assert _friction(indexer, by="project", since="2099-01-01T00:00:00") == []
 

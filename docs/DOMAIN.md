@@ -291,7 +291,7 @@ excludes other servers' memory tools, e.g. oh-my-claudecode's
 `project_memory_*`), and how many of those fall among the session's
 first K `tool` rows -- the same window as `audit first-tool`. The window
 filters on a session's last activity (`end_time`, else `start_time`), not
-its start. Failed calls (`error` rows) and `/basic-memory:*` slash
+its start, against a UTC cutoff -- the rule every period flag shares. Failed calls (`error` rows) and `/basic-memory:*` slash
 commands aren't counted. **No token estimate:** the roadmap asked for one
 "where attributable" from tool-result size, but nothing stored records it:
 successful results produce no event, `detail` is a 100-char input hint,

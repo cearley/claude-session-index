@@ -8,13 +8,30 @@ entry point now points at cli.main too -- see pyproject.toml).
 """
 
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 try:
     from . import config
 except ImportError:
     import config
+
+
+# A session's last activity: the column every period filter (--week, --month,
+# --days) tests, so a long or resumed session counts in any window it was
+# active in, not only the one it started in.
+LAST_ACTIVE = "COALESCE(s.end_time, s.start_time)"
+
+
+def period_cutoff(days: int) -> str:
+    """The UTC cutoff for "the last `days` days", comparable with the stored
+    UTC (`Z`-suffixed) timestamps."""
+    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _window_days(week: bool, days: int | None) -> int | None:
+    """`--days N` wins, else `--week` means 7, else no window."""
+    return days or (7 if week else None)
 
 
 class AmbiguousSessionId(LookupError):
@@ -291,15 +308,10 @@ class SessionSearch:
             conditions.append("s.start_time LIKE ?")
             params.append(f"{date}%")
 
-        if week:
-            week_ago = (datetime.now() - timedelta(days=7)).isoformat()
-            conditions.append("s.start_time >= ?")
-            params.append(week_ago)
-
-        if days:
-            days_ago = (datetime.now() - timedelta(days=days)).isoformat()
-            conditions.append("s.start_time >= ?")
-            params.append(days_ago)
+        window = _window_days(week, days)
+        if window:
+            conditions.append(f"{LAST_ACTIVE} >= ?")
+            params.append(period_cutoff(window))
 
         if exclude_project:
             conditions.append("NOT (s.project_name LIKE ? OR s.project LIKE ?)")
@@ -550,14 +562,15 @@ class SessionSearch:
         cache_hit_rate (cache_read / (cache_read + input), None when both are
         0). With a non-empty price_table, rows also get estimated_cost (None
         if none of the bucket's models is priced) and unpriced_models; without
-        one, those keys are absent. `since` filters on sessions.start_time."""
+        one, those keys are absent. `since` filters on the session's last
+        activity (LAST_ACTIVE)."""
         group = by if by in _COST_GROUPS else "model"
         col = _COST_GROUPS[group]
 
         conditions = []
         params = []
         if since:
-            conditions.append("s.start_time >= ?")
+            conditions.append(f"{LAST_ACTIVE} >= ?")
             params.append(since)
         if not include_automated:
             conditions.append("COALESCE(s.is_automated, 0) = 0")
@@ -628,8 +641,8 @@ class SessionSearch:
         (`interrupted`, `tool_errored`, `asked_user`, `corrected`), out of
         `session_count`. Skill buckets join through session_skills, so each
         session is counted once per skill it used. Rows not re-parsed since
-        N8 (counts still NULL) are left out. `since` filters on
-        sessions.start_time."""
+        N8 (counts still NULL) are left out. `since` filters on the session's
+        last activity (LAST_ACTIVE)."""
         group = by if by in _FRICTION_GROUPS else "project"
         col = _FRICTION_GROUPS[group]
         join = (
@@ -641,7 +654,7 @@ class SessionSearch:
         conditions = ["s.interrupts IS NOT NULL"]
         params = []
         if since:
-            conditions.append("s.start_time >= ?")
+            conditions.append(f"{LAST_ACTIVE} >= ?")
             params.append(since)
         if not include_automated:
             conditions.append("COALESCE(s.is_automated, 0) = 0")
@@ -744,7 +757,7 @@ class SessionSearch:
         conditions = []
         params: list = [_like_contains(match), _like_contains(match), within]
         if since:
-            conditions.append("COALESCE(s.end_time, s.start_time) >= ?")
+            conditions.append(f"{LAST_ACTIVE} >= ?")
             params.append(since)
         if not include_automated:
             conditions.append("COALESCE(s.is_automated, 0) = 0")

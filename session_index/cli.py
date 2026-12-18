@@ -38,11 +38,12 @@ ask Claude directly; the session-index skill searches, reads matching sessions,
 and synthesizes in-session via a subagent. See skills/session-index/SKILL.md.
 """
 
+import argparse
 import csv
 import os
 import shlex
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
 try:
@@ -54,7 +55,7 @@ try:
         get_context,
         last_messages,
     )
-    from .search import AmbiguousSessionId, SessionSearch
+    from .search import AmbiguousSessionId, SessionSearch, period_cutoff
 except ImportError:
     import config
     from analyzer import (
@@ -64,7 +65,7 @@ except ImportError:
         get_context,
         last_messages,
     )
-    from search import AmbiguousSessionId, SessionSearch
+    from search import AmbiguousSessionId, SessionSearch, period_cutoff
 
 
 SUBCOMMANDS = {
@@ -324,12 +325,31 @@ def _print_activity(rows: list[dict], group_cols: list[str], fmt: str) -> None:
 
 
 def _cost_since(args) -> str | None:
-    """Resolve --week/--month/--days into a UTC cutoff comparable with the
-    stored (UTC, `Z`-suffixed) sessions.start_time strings."""
+    """Resolve --week/--month/--days into a UTC cutoff (search.period_cutoff)."""
     days = args.days or (7 if args.week else 30 if args.month else None)
-    if not days:
-        return None
-    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
+    return period_cutoff(days) if days else None
+
+
+def _positive_days(value: str) -> int:
+    """argparse type for --days: a whole number of days, at least 1."""
+    try:
+        days = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid int value: {value!r}") from None
+    if days < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1 (got {days}); omit --days for no cutoff")
+    return days
+
+
+ACTIVITY_GROUPS = ("day", "project")
+
+
+def _activity_grouping(value: str) -> str:
+    """argparse type for activity --by: day, project, or both comma-separated."""
+    parts = value.split(",")
+    if not value or any(p not in ACTIVITY_GROUPS for p in parts) or len(set(parts)) != len(parts):
+        raise argparse.ArgumentTypeError(f"{value!r}: use day, project, or day,project")
+    return value
 
 
 def _format_cost(r: dict) -> str:
@@ -542,7 +562,7 @@ def _cmd_activity(args) -> None:
     searcher.connect()
     try:
         start, end = _activity_date_range(args)
-        group_cols = [c for c in args.by.split(",") if c in ("day", "project")] or ["day"]
+        group_cols = args.by.split(",")
         rows = searcher.activity(
             by=args.by,
             start=start,
@@ -831,8 +851,6 @@ def _cmd_index(args) -> None:
 
 
 def main():
-    import argparse
-
     parser = argparse.ArgumentParser(
         prog="sessions",
         description="Search and analyze your Claude Code sessions",
@@ -869,8 +887,9 @@ def main():
     sp = subparsers.add_parser("analytics", help="Session analytics")
     sp.add_argument("--client", help="Filter by client")
     sp.add_argument("--project", help="Filter by project")
-    sp.add_argument("--week", action="store_true", help="This week only")
-    sp.add_argument("--month", action="store_true", help="This month only")
+    period = sp.add_mutually_exclusive_group()
+    period.add_argument("--week", action="store_true", help="Sessions active in the last 7 days")
+    period.add_argument("--month", action="store_true", help="Sessions active in the last 30 days")
     sp.add_argument(
         "--env", metavar="ENV", help='Filter to a specific Claude environment (substring match, or "current")'
     )
@@ -895,8 +914,9 @@ def main():
     sp.add_argument("--skill", help="Filter by skill/slash-command used")
     sp.add_argument("--file", help="Filter by file path touched (substring)")
     sp.add_argument("--date", help="Filter by date (YYYY-MM-DD)")
-    sp.add_argument("--week", action="store_true", help="Last 7 days")
-    sp.add_argument("--days", type=int, help="Last N days")
+    window = sp.add_mutually_exclusive_group()
+    window.add_argument("--week", action="store_true", help="Sessions active in the last 7 days")
+    window.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
     sp.add_argument("--project", help="Filter by project")
     sp.add_argument("--exclude-project", help="Exclude a project from results")
     sp.add_argument("--compacted", action="store_true", help="Only compacted sessions")
@@ -930,7 +950,7 @@ def main():
     sp.add_argument("--last-week", action="store_true", help="The 7 days before that")
     sp.add_argument("--from", dest="from_date", metavar="DATE", help="Start date (YYYY-MM-DD)")
     sp.add_argument("--to", dest="to_date", metavar="DATE", help="End date (YYYY-MM-DD)")
-    sp.add_argument("--by", default="day", help="Group by: day, project, or day,project")
+    sp.add_argument("--by", default="day", type=_activity_grouping, help="Group by: day, project, or day,project")
     sp.add_argument(
         "--format", default="table", choices=["table", "csv", "json", "md", "freshbooks"], help="Output format"
     )
@@ -947,7 +967,7 @@ def main():
     period = sp.add_mutually_exclusive_group()
     period.add_argument("--week", action="store_true", help="Last 7 days")
     period.add_argument("--month", action="store_true", help="Last 30 days")
-    period.add_argument("--days", type=int, help="Last N days")
+    period.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
     sp.add_argument("--by", default="model", choices=["project", "model", "env", "day"], help="Group by")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.set_defaults(func=_cmd_cost)
@@ -955,7 +975,7 @@ def main():
     # friction (N8)
     sp = subparsers.add_parser("friction", help="Interrupts, tool errors, questions and corrections per project/skill")
     sp.add_argument("--by", default="project", choices=["project", "skill"], help="Group by")
-    sp.add_argument("--days", type=int, help="Last N days")
+    sp.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     # _cost_since also reads --week/--month, which friction doesn't offer.
     sp.set_defaults(func=_cmd_friction, week=False, month=False)
@@ -983,7 +1003,7 @@ def main():
     sp = subparsers.add_parser("report", help="Workflow-overhead reports")
     report_sub = sp.add_subparsers(dest="report_command", required=True)
     sp = report_sub.add_parser("memory", help="basic-memory call count, share and early-call position per session")
-    sp.add_argument("--days", type=int, default=30, help="Sessions active in the last N days (default 30)")
+    sp.add_argument("--days", type=_positive_days, default=30, help="Sessions active in the last N days (default 30)")
     sp.add_argument("--within", type=int, default=10, help="What counts as an early call (default: first 10)")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.add_argument("-n", "--limit", type=int, default=20, help="Max sessions listed (default 20)")

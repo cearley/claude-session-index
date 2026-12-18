@@ -30,7 +30,7 @@ The system SHALL, when `--project .` is given, resolve the current working direc
 #### Scenario: Resume from inside a project
 - **WHEN** the user runs `sessions resume --project .` from a folder inside a project
 - **THEN** the system SHALL show only sessions belonging to that folder's project
-- Source: (untested for resume): `session_index/cli.py` `_resolve_dot_project`; the same resolution is tested for `activity` in `tests/test_activity_query.py::test_cli_activity_dash_project_filters_by_cwds_project`
+- Source: `tests/test_resume_and_topic_capture.py::test_resume_dot_project_from_the_cli`
 
 ### Requirement: --branch filters by git branch
 The system SHALL keep only sessions whose recorded git branch contains the `--branch` value as a substring.
@@ -39,6 +39,11 @@ The system SHALL keep only sessions whose recorded git branch contains the `--br
 - **WHEN** one session is on `feature/oauth-refactor`, another on `main`, and the user filters with `--branch oauth`
 - **THEN** only the `feature/oauth-refactor` session SHALL be returned
 - Source: `tests/test_resume.py::test_find_filters_by_branch`
+
+#### Scenario: Branch filter from the CLI
+- **WHEN** the user runs `sessions resume --project demo --branch nomatch` and no session's branch contains `nomatch`
+- **THEN** the system SHALL print `No matching sessions.`, and with `--branch main` it SHALL show the sessions on `main`
+- Source: `tests/test_resume_and_topic_capture.py::test_resume_branch_from_the_cli`
 
 ### Requirement: Resume card shows where the session left off
 The system SHALL print, for each session, a card with its title, start time, environment label and active minutes, the session's last three cleaned user prompts in chronological order (each cut to 200 characters), and Claude's last non-empty reply (cut to 400 characters), read from the session's transcript. Which prompts count as "cleaned" is defined by transcript-text-cleaning.
@@ -95,7 +100,7 @@ The system SHALL show the session's latest compaction-summary topic, when it has
 - Source: `tests/test_reindex_metadata.py::test_latest_compaction_summary_is_the_last_in_the_transcript`
 
 ### Requirement: Resume card prints a ready-to-run resume command
-The system SHALL end each card with `→ cd <cwd> && [CLAUDE_CONFIG_DIR=<env dir>] claude --resume <session_id>`, where the env dir is the session's source environment without its trailing `/projects`. `CLAUDE_CONFIG_DIR` SHALL be left out when the environment directory is named `.claude` (the default), judged by name rather than by this machine's home directory.
+The system SHALL end each card with `→ [cd <cwd> && ][CLAUDE_CONFIG_DIR=<env dir> ]claude --resume <session_id>`, with `<cwd>` and `<env dir>` shell-quoted so the line pastes into a POSIX shell as is. The env dir is the source environment without its trailing `/projects`, and is left out when it is named `.claude` (the default, judged by name, not this machine's home). The `cd` part is left out when no working directory was recorded.
 
 #### Scenario: Default environment
 - **WHEN** the session came from `/Users/testuser/.claude/projects`
@@ -107,7 +112,12 @@ The system SHALL end each card with `→ cd <cwd> && [CLAUDE_CONFIG_DIR=<env dir
 - **THEN** the command SHALL be `cd /Users/testuser/work/demo-project && CLAUDE_CONFIG_DIR=/Users/testuser/.claude-work claude --resume abc123`
 - Source: `tests/test_resume.py::test_resume_command_includes_claude_config_dir_for_a_named_environment`, `tests/test_cli_characterization.py::test_resume_by_project`
 
+#### Scenario: Paths that need quoting
+- **WHEN** the working directory is `/Users/test user/it's here` and the environment is `/Users/test user/.claude-work/projects`
+- **THEN** the command SHALL be `cd '/Users/test user/it'"'"'s here' && CLAUDE_CONFIG_DIR='/Users/test user/.claude-work' claude --resume abc123`
+- Source: `tests/test_resume_and_topic_capture.py::test_resume_command_quotes_paths`
+
 #### Scenario: Unknown working directory
 - **WHEN** the session has no recorded working directory
-- **THEN** the command SHALL begin `cd ? && `
-- Source: (untested) `session_index/cli.py` `_resume_command`
+- **THEN** the command SHALL start with `claude --resume` (after any `CLAUDE_CONFIG_DIR=` prefix), with no `cd` part
+- Source: `tests/test_resume_and_topic_capture.py::test_resume_command_without_cwd_has_no_cd`

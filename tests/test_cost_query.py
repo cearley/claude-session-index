@@ -161,7 +161,7 @@ def test_cost_by_env_groups_by_source_env(indexer, project_dir):
     assert rows[0]["env"] == str(project_dir.parent)
 
 
-def test_cost_since_filters_by_start_time(indexer, project_dir):
+def test_cost_since_filters_by_last_activity(indexer, project_dir):
     indexer.index_session(file_path=str(_write_cache_session(project_dir)))  # 2026-04-02
     indexer.index_session(file_path=str(copy_fixture("streamed-duplicate-session", project_dir)))  # 2026-04-01
 

@@ -103,8 +103,8 @@ sessions context <id>                     # all exchanges
 # Analytics
 sessions analytics                        # overall stats
 sessions analytics --client "Acme"        # per-client
-sessions analytics --week                 # this week
-sessions analytics --month                # this month
+sessions analytics --week                 # sessions active in the last 7 days
+sessions analytics --month                # sessions active in the last 30 days
 
 # Time, cost and friction
 sessions activity --week                  # active time per day (--by project, --format csv|json|md)
@@ -142,6 +142,8 @@ sessions index --backfill                 # re-index everything
 sessions index --force                    # re-parse everything, ignoring hashes
 sessions index --session <id>             # re-index one session
 ```
+
+Period flags (`--week`, `--month`, `--days N`) on `find`, `analytics`, `cost`, `friction` and `report memory` keep sessions *active* in the last 7, 30 or N days: a session counts if its last activity falls after a cutoff computed in UTC, even if it started earlier. `--days` must be at least 1, and `--week` can't be combined with `--month` or `--days`. `activity` is different: its `--week`/`--last-week`/`--from`/`--to` are local calendar days.
 
 `recent`, `find`, `analytics`, `activity`, `cost`, `friction`, `audit` and `report` hide automated sessions (scratch dirs, SDK runs, near-empty sessions) by default; add `--include-automated` to see them.
 
