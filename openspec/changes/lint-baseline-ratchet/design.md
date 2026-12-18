@@ -13,7 +13,9 @@ pyright, pylint, complexipy) on the given files, or on `just changed` (files tou
 | pylint | 5 | C0302 too-many-lines |
 | complexipy | 10 functions | see TECH-DEBT.md |
 
-A whole-package `just lint` takes about 4 s.
+A whole-package `just lint` takes about 4 s. With the strict settings of D8, pyright reports 207 errors (mostly
+`reportUnknown*` from untyped dicts and `sqlite3.Row`s), and ruff `ANN` adds 68 (46 unannotated arguments, 17
+missing public return types; no explicit `Any`).
 
 ## Decisions (for approval)
 
@@ -49,6 +51,21 @@ would add noise, not meaning. md5 is a content hash, so `hashlib.md5(…, usedfo
 `topic_capture.py` blocks catch `Exception`, never `BaseException`: a hook must not fail the user's turn, but it
 mustn't swallow `KeyboardInterrupt`/`SystemExit` either. Each gets a one-line reason. The `zip(parsed,
 parsed[1:])` in `parsing.py` becomes `itertools.pairwise(parsed)`, which says what it means.
+
+**D8. Strict typing, ratcheted.** The aim is well-typed code that maps to Rust. pyright's `typeCheckingMode`
+becomes `strict`, keeping the two `report*` overrides, and ruff selects `ANN` (so `ANN401` bans explicit `Any`).
+Their current findings go into the baseline, and the mechanical ones are fixed in step 2 (implicit Optional,
+D6), so new code is fully typed while old code improves item by item. mypy isn't added: pyright is already
+pinned, and two type checkers would disagree at the edges. basedpyright's `reportAny` isn't adopted either; the
+remaining `Any`s come from `dict`/`Row`, which A0c removes.
+
+**D9. Rust-mappable conventions, stdlib only.** `docs/TYPES.md` records the mapping that review checks and
+the linters can't. `@dataclass(frozen=True, slots=True, kw_only=True)` maps to a `struct`. `class X(str, Enum)`
+maps to an `enum` (`StrEnum` needs Python 3.11, and the floor is 3.10). A union of dataclasses with a `Literal`
+tag field maps to an enum with data, and `X | None` maps to `Option<X>`. No `Any`, and no mixed-value dicts in
+APIs. Explicit `to_json`/`from_json` at the JSON boundary stand in for `serde`. Pydantic and msgspec were
+considered and rejected: each would be the package's first runtime dependency (§4.0's zero-dependency rule), and
+dataclasses map to Rust structs just as directly.
 
 ## Risks / Trade-offs
 

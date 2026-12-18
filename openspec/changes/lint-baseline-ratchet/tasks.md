@@ -17,13 +17,16 @@ pass, and make one commit.
   finding fails it, and that the local gate passes on an unrelated edit.
 - [ ] 1.4 Update CLAUDE.md (Setup & Commands) and README if it names `just lint`'s behavior.
 
-## 2. Typing cleanup (commit 2, `refactor:`)
+## 2. Strict typing checks (commit 2, `refactor:`)
 
 - [ ] 2.1 Test the `db` accessor: using a searcher or indexer before `connect()` raises `RuntimeError` naming
   `connect()`. Watch it fail.
 - [ ] 2.2 Add the accessor, switch call sites to `self.db`, and add `| None` to implicit-Optional defaults.
-  Verify that pyright findings in `session_index/` drop by at least 140, the suite is green, and the CLI
-  comparison matches (same commands as A0 step 3, on a /tmp copy of the DB). Regenerate the baseline (it shrinks).
+  Verify that the suite is green and the CLI comparison matches (same commands as A0 step 3, on a /tmp copy of the
+  DB).
+- [ ] 2.3 Switch pyright to `strict` and select ruff `ANN`. Regenerate the baseline with `--allow-growth` (the one
+  intended growth; the PR shows it). Verify that an injected unannotated function and an injected `Any` both fail
+  `just lint`.
 
 ## 3. Ruff rule decisions (commit 3, `chore:`)
 
@@ -31,10 +34,12 @@ pass, and make one commit.
   `topic_capture.py`'s two bare `except` to `except Exception` with a one-line reason. Verify that the
   topic-capture tests pass and the hook still exits 0 on a malformed payload. Regenerate the baseline.
 
-## 4. Complexity policy (commit 4, `docs:`)
+## 4. Policies (commit 4, `docs:`)
 
 - [ ] 4.1 Add the "refactor before you extend" ground rule to the roadmap's §4.0. Add the per-function plan to
-  `docs/TECH-DEBT.md` (function, score, the item that refactors it). Mark A0b done.
+  `docs/TECH-DEBT.md` (function, score, the item that refactors it).
+- [ ] 4.2 Write `docs/TYPES.md` (D9), with one worked example: an existing dataclass (`schema.Step` or
+  `parsing.TranscriptFacts`) and its Rust equivalent. Link it from CLAUDE.md. Mark A0b done.
 
 ## Workflow follow-up
 
