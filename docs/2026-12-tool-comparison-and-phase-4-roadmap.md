@@ -2,8 +2,8 @@
 
 Status: **proposed — awaiting the user's approval per item**
 Follows: [`2026-12-usage-review-and-roadmap.md`](2026-12-usage-review-and-roadmap.md) (Phases 1–3, F0–S4).
-Finish that roadmap's open items (S3 docs pass, Final check) and merge
-`feat/session-roadmap-dec2026` to `main` before starting anything here.
+That roadmap's prerequisite is met: its open items (S3 docs pass, Final check) are done and
+`feat/session-roadmap-dec2026` was merged and released as v1.0.0.
 
 This document has four parts:
 
@@ -103,8 +103,8 @@ files from each environment before writing parser code; add anonymized fixtures 
 `tests/fixtures/`; Conventional Commits; migrate the DB in place; back up the DB before a forced
 re-index; run `verify-config-resolution` on any change to projects-dir resolution. In addition:
 
-- **Push before starting.** The fork on GitHub was last pushed 2026-08-03. Push `main` once the
-  Phase 1–3 branch is merged.
+- **Push before starting.** Done: `main` is pushed (v1.0.0, then the 2026-12-18 spec-gap fixes,
+  PRs #4–#13).
 - **Stay zero-dependency** unless an item says otherwise. The package has no runtime dependencies
   today.
 
@@ -255,7 +255,7 @@ Used only for reading transcripts in a web page. This repo stays the engine.
 
 ### Suggested order
 
-1. Finish Phases 1–3 (S3, Final check), merge, push.
+1. ~~Finish Phases 1–3 (S3, Final check), merge, push.~~ Done (v1.0.0).
 2. A0 (SQL out of Python), so A1–A4 write their SQL the new way from the start.
 3. A1 (archive) → A5 (canary): protect the data and the maintenance budget first.
 4. A2 (subagents) → A3 (footprint) → A4 (post-mortems).
