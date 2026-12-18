@@ -86,12 +86,13 @@ def test_compaction_summary_topics_are_added_not_duplicated_on_reindex(indexer, 
 
     indexer.index_session(file_path=str(path))
     indexer.index_session(file_path=str(path))  # re-index the same unchanged content
+    indexer.backfill_all(force=True)  # and a forced re-parse
 
     rows = indexer.conn.execute(
-        "SELECT id FROM session_topics WHERE session_id=? AND source='compaction_summary'",
+        "SELECT topic FROM session_topics WHERE session_id=? AND source='compaction_summary'",
         (session_id,),
     ).fetchall()
-    # The legacy-summary fixture's sibling test covers type:"summary"; this file has
-    # no type:"summary"/compact-derived topic entries yet (F3 adds compact_boundary
-    # summaries as topics) — for now just confirm no duplication of whatever exists.
-    assert len(rows) == len({r["id"] for r in rows})
+    # The fixture's one isCompactSummary entry yields exactly one topic, however
+    # many times the session is re-indexed.
+    assert len(rows) == 1
+    assert rows[0]["topic"].startswith("This session is being continued from a previous conversation")
