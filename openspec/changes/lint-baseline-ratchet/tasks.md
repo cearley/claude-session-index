@@ -6,16 +6,16 @@ pass, and make one commit.
 
 ## 1. Ratchet (commit 1, `build:`)
 
-- [ ] 1.1 Write `tests/test_lint_ratchet.py`: line-free keys, multiset comparison (a moved finding passes, a second
+- [x] 1.1 Write `tests/test_lint_ratchet.py`: line-free keys, multiset comparison (a moved finding passes, a second
   instance fails), complexipy score comparison (new over-threshold function fails, higher score fails, lower
   passes), baseline growth refused without `--allow-growth`. Use captured JSON output from each checker as
   fixtures. Watch it fail.
-- [ ] 1.2 Add `scripts/lint_ratchet.py` (stdlib) and make the tests pass.
-- [ ] 1.3 Change the justfile: `lint` runs the checkers with JSON output on the whole package (or the given
+- [x] 1.2 Add `scripts/lint_ratchet.py` (stdlib) and make the tests pass.
+- [x] 1.3 Change the justfile: `lint` runs the checkers with JSON output on the whole package (or the given
   files) and passes the results to the ratchet; add `lint --all` and `lint-baseline`; remove `changed` and
   `lint_baseline`. Generate `lint-baseline.json` on `main`. Verify that `just lint` passes, that an injected new
   finding fails it, and that the local gate passes on an unrelated edit.
-- [ ] 1.4 Update CLAUDE.md (Setup & Commands) and README if it names `just lint`'s behavior.
+- [x] 1.4 Update CLAUDE.md (Setup & Commands) and README if it names `just lint`'s behavior.
 
 ## 2. Strict typing checks (commit 2, `refactor:`)
 

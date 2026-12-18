@@ -1,0 +1,705 @@
+{
+  "version": 1,
+  "findings": {
+    "ruff": [
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "B007",
+        "message": "Loop control variable `i` not used within loop body",
+        "count": 1
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "PLR0911",
+        "message": "Too many return statements (10 > 4)",
+        "count": 1
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "PLR0912",
+        "message": "Too many branches (15 > 8)",
+        "count": 2
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "PLR0912",
+        "message": "Too many branches (19 > 8)",
+        "count": 1
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "PLR0912",
+        "message": "Too many branches (9 > 8)",
+        "count": 1
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "PLR0913",
+        "message": "Too many arguments in function definition (9 > 5)",
+        "count": 1
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "PLR0915",
+        "message": "Too many statements (44 > 35)",
+        "count": 1
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "PLR0915",
+        "message": "Too many statements (50 > 35)",
+        "count": 1
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "PLR0915",
+        "message": "Too many statements (59 > 35)",
+        "count": 1
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "PLR0917",
+        "message": "Too many positional arguments (9 > 5)",
+        "count": 1
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "PLR1702",
+        "message": "Too many nested blocks (4 > 3)",
+        "count": 5
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "PLR2004",
+        "message": "Magic value used in comparison, consider replacing `2` with a constant variable",
+        "count": 1
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "SIM108",
+        "message": "Use ternary operator `text = _extract_user_text(content) if etype == \"user\" else _extract_assistant_text(content)` instead of `if`-`else`-block",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "PLR0912",
+        "message": "Too many branches (13 > 8)",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "PLR0915",
+        "message": "Too many statements (144 > 35)",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "PLR2004",
+        "message": "Magic value used in comparison, consider replacing `70` with a constant variable",
+        "count": 1
+      },
+      {
+        "file": "session_index/config.py",
+        "rule": "PLR0911",
+        "message": "Too many return statements (7 > 4)",
+        "count": 1
+      },
+      {
+        "file": "session_index/config.py",
+        "rule": "PLR0912",
+        "message": "Too many branches (9 > 8)",
+        "count": 1
+      },
+      {
+        "file": "session_index/config.py",
+        "rule": "PLR1702",
+        "message": "Too many nested blocks (4 > 3)",
+        "count": 1
+      },
+      {
+        "file": "session_index/config.py",
+        "rule": "SIM108",
+        "message": "Use ternary operator `p = Path(override).expanduser() if override else Path(get_config()[\"db_path\"]).expanduser()` instead of `if`-`else`-block",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "PLR0912",
+        "message": "Too many branches (12 > 8)",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "PLR0912",
+        "message": "Too many branches (13 > 8)",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "PLR0912",
+        "message": "Too many branches (9 > 8)",
+        "count": 2
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "PLR0915",
+        "message": "Too many statements (39 > 35)",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "PLR0915",
+        "message": "Too many statements (40 > 35)",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "PLR1702",
+        "message": "Too many nested blocks (4 > 3)",
+        "count": 4
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "PLR2004",
+        "message": "Magic value used in comparison, consider replacing `100000` with a constant variable",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "S324",
+        "message": "Probable use of insecure hash functions in `hashlib`: `md5`",
+        "count": 1
+      },
+      {
+        "file": "session_index/parsing.py",
+        "rule": "B905",
+        "message": "`zip()` without an explicit `strict=` parameter",
+        "count": 1
+      },
+      {
+        "file": "session_index/parsing.py",
+        "rule": "PLR0912",
+        "message": "Too many branches (29 > 8)",
+        "count": 1
+      },
+      {
+        "file": "session_index/parsing.py",
+        "rule": "PLR0915",
+        "message": "Too many statements (112 > 35)",
+        "count": 1
+      },
+      {
+        "file": "session_index/parsing.py",
+        "rule": "PLR1702",
+        "message": "Too many nested blocks (4 > 3)",
+        "count": 3
+      },
+      {
+        "file": "session_index/parsing.py",
+        "rule": "PLR1702",
+        "message": "Too many nested blocks (5 > 3)",
+        "count": 2
+      },
+      {
+        "file": "session_index/parsing.py",
+        "rule": "PLR2004",
+        "message": "Magic value used in comparison, consider replacing `10` with a constant variable",
+        "count": 3
+      },
+      {
+        "file": "session_index/parsing.py",
+        "rule": "PLR2004",
+        "message": "Magic value used in comparison, consider replacing `80` with a constant variable",
+        "count": 2
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "PLR0904",
+        "message": "Too many public methods (19 > 12)",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "PLR0913",
+        "message": "Too many arguments in function definition (17 > 5)",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "PLR0913",
+        "message": "Too many arguments in function definition (7 > 5)",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "PLR0913",
+        "message": "Too many arguments in function definition (8 > 5)",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "PLR0917",
+        "message": "Too many positional arguments (17 > 5)",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "PLR0917",
+        "message": "Too many positional arguments (7 > 5)",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "PLR0917",
+        "message": "Too many positional arguments (8 > 5)",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "PLR2004",
+        "message": "Magic value used in comparison, consider replacing `5` with a constant variable",
+        "count": 1
+      },
+      {
+        "file": "session_index/topic_capture.py",
+        "rule": "ARG001",
+        "message": "Unused function argument: `session_id`",
+        "count": 1
+      },
+      {
+        "file": "session_index/topic_capture.py",
+        "rule": "E722",
+        "message": "Do not use bare `except`",
+        "count": 2
+      },
+      {
+        "file": "session_index/topic_capture.py",
+        "rule": "PLR1702",
+        "message": "Too many nested blocks (4 > 3)",
+        "count": 2
+      },
+      {
+        "file": "session_index/topic_capture.py",
+        "rule": "PLR2004",
+        "message": "Magic value used in comparison, consider replacing `10` with a constant variable",
+        "count": 1
+      },
+      {
+        "file": "session_index/topic_capture.py",
+        "rule": "PLR2004",
+        "message": "Magic value used in comparison, consider replacing `15` with a constant variable",
+        "count": 1
+      },
+      {
+        "file": "session_index/topic_capture.py",
+        "rule": "PLR2004",
+        "message": "Magic value used in comparison, consider replacing `2` with a constant variable",
+        "count": 1
+      },
+      {
+        "file": "session_index/topic_capture.py",
+        "rule": "PLR2004",
+        "message": "Magic value used in comparison, consider replacing `60` with a constant variable",
+        "count": 2
+      },
+      {
+        "file": "session_index/topic_capture.py",
+        "rule": "S110",
+        "message": "`try`-`except`-`pass` detected, consider logging the exception",
+        "count": 2
+      }
+    ],
+    "pyright": [
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Literal[':memory:']\" cannot be assigned to parameter \"db_path\" of type \"Path\" in function \"__init__\" \"Literal[':memory:']\" is not assignable to \"Path\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"Path\" \"None\" is not assignable to \"Path\"",
+        "count": 2
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"dict[Unknown, Unknown]\" \"None\" is not assignable to \"dict[Unknown, Unknown]\"",
+        "count": 2
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 6
+      },
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "reportUnusedVariable",
+        "message": "Variable \"i\" is not accessed",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Any | None\" cannot be assigned to parameter \"days\" of type \"int\" in function \"find\" Type \"Any | None\" is not assignable to type \"int\" \"None\" is not assignable to \"int\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Any | None\" cannot be assigned to parameter \"exclude_project\" of type \"str\" in function \"find\" Type \"Any | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Any | None\" cannot be assigned to parameter \"overrides\" of type \"list[str]\" in function \"get_projects_dirs\" Type \"Any | None\" is not assignable to type \"list[str]\" \"None\" is not assignable to \"list[str]\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Any | None\" cannot be assigned to parameter \"project_id\" of type \"str\" in function \"activity\" Type \"Any | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Any | None\" cannot be assigned to parameter \"project_id\" of type \"str\" in function \"analytics\" Type \"Any | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Any | None\" cannot be assigned to parameter \"project_id\" of type \"str\" in function \"find\" Type \"Any | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 2
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Any | None\" cannot be assigned to parameter \"project_id\" of type \"str\" in function \"first_tool_audit\" Type \"Any | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Any | None\" cannot be assigned to parameter \"skill_name\" of type \"str\" in function \"skills_usage\" Type \"Any | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Any | None\" cannot be assigned to parameter \"tool_name\" of type \"str\" in function \"tools_usage\" Type \"Any | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Literal[True] | None\" cannot be assigned to parameter \"has_compaction\" of type \"bool\" in function \"find\" Type \"Literal[True] | None\" is not assignable to type \"bool\" \"None\" is not assignable to \"bool\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"str | None\" cannot be assigned to parameter \"end\" of type \"str\" in function \"activity\" Type \"str | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"str | None\" cannot be assigned to parameter \"env\" of type \"str\" in function \"analytics\" Type \"str | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"str | None\" cannot be assigned to parameter \"env\" of type \"str\" in function \"find\" Type \"str | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"str | None\" cannot be assigned to parameter \"env\" of type \"str\" in function \"recent\" Type \"str | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"str | None\" cannot be assigned to parameter \"since\" of type \"str\" in function \"cost\" Type \"str | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"str | None\" cannot be assigned to parameter \"since\" of type \"str\" in function \"friction\" Type \"str | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"str | None\" cannot be assigned to parameter \"since\" of type \"str\" in function \"memory_report\" Type \"str | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"str | None\" cannot be assigned to parameter \"start\" of type \"str\" in function \"activity\" Type \"str | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/config.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"list[Path] | None\" cannot be assigned to parameter \"projects_dirs\" of type \"list[Path]\" in function \"__init__\" Type \"list[Path] | None\" is not assignable to type \"list[Path]\" \"None\" is not assignable to \"list[Path]\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/config.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"Path\" \"None\" is not assignable to \"Path\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/config.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"list[str]\" \"None\" is not assignable to \"list[str]\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/config.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 3
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Path | None\" cannot be assigned to parameter \"db_path\" of type \"Path\" in function \"__init__\" Type \"Path | None\" is not assignable to type \"Path\" \"None\" is not assignable to \"Path\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Path | None\" cannot be assigned to parameter \"projects_dir\" of type \"Path\" in function \"__init__\" Type \"Path | None\" is not assignable to type \"Path\" \"None\" is not assignable to \"Path\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"str | None\" cannot be assigned to parameter \"source_env\" of type \"str\" in function \"_parse_session\" Type \"str | None\" is not assignable to type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"Path\" \"None\" is not assignable to \"Path\"",
+        "count": 2
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"int\" \"None\" is not assignable to \"int\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"list[Path]\" \"None\" is not assignable to \"list[Path]\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 3
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "reportOptionalMemberAccess",
+        "message": "\"commit\" is not a known attribute of \"None\"",
+        "count": 3
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "reportOptionalMemberAccess",
+        "message": "\"execute\" is not a known attribute of \"None\"",
+        "count": 35
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "reportOptionalMemberAccess",
+        "message": "\"executemany\" is not a known attribute of \"None\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "reportOptionalMemberAccess",
+        "message": "\"rollback\" is not a known attribute of \"None\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/parsing.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\" cannot be assigned to parameter \"key\" of type \"(_T@max) -> SupportsRichComparison\" in function \"max\" No overloaded function matches type \"(Unknown) -> SupportsRichComparison\"",
+        "count": 3
+      },
+      {
+        "file": "session_index/parsing.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"tuple[()]\" cannot be assigned to parameter of type \"list[str]\" \"tuple[()]\" is not assignable to \"list[str]\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/parsing.py",
+        "rule": "reportCallIssue",
+        "message": "No overloads for \"max\" match the provided arguments",
+        "count": 3
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"Connection | None\" cannot be assigned to parameter \"conn\" of type \"Connection\" in function \"resolve_session_id\" Type \"Connection | None\" is not assignable to type \"Connection\" \"None\" is not assignable to \"Connection\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"Path\" \"None\" is not assignable to \"Path\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"bool\" \"None\" is not assignable to \"bool\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"dict[Unknown, Unknown]\" \"None\" is not assignable to \"dict[Unknown, Unknown]\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"int\" \"None\" is not assignable to \"int\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"str\" \"None\" is not assignable to \"str\"",
+        "count": 27
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "reportMissingImports",
+        "message": "Import \"session_indexer\" could not be resolved",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "reportOptionalMemberAccess",
+        "message": "\"execute\" is not a known attribute of \"None\"",
+        "count": 19
+      },
+      {
+        "file": "session_index/topic_capture.py",
+        "rule": "reportArgumentType",
+        "message": "Argument of type \"int | None\" cannot be assigned to parameter \"exchange_number\" of type \"int\" in function \"write_topic_db\" Type \"int | None\" is not assignable to type \"int\" \"None\" is not assignable to \"int\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/topic_capture.py",
+        "rule": "reportArgumentType",
+        "message": "Expression of type \"None\" cannot be assigned to parameter of type \"int\" \"None\" is not assignable to \"int\"",
+        "count": 1
+      }
+    ],
+    "pylint": [
+      {
+        "file": "session_index/analyzer.py",
+        "rule": "C0302 too-many-lines",
+        "message": "Too many lines in module (644/500)",
+        "count": 1
+      },
+      {
+        "file": "session_index/cli.py",
+        "rule": "C0302 too-many-lines",
+        "message": "Too many lines in module (1094/500)",
+        "count": 1
+      },
+      {
+        "file": "session_index/indexer.py",
+        "rule": "C0302 too-many-lines",
+        "message": "Too many lines in module (817/500)",
+        "count": 1
+      },
+      {
+        "file": "session_index/parsing.py",
+        "rule": "C0302 too-many-lines",
+        "message": "Too many lines in module (589/500)",
+        "count": 1
+      },
+      {
+        "file": "session_index/search.py",
+        "rule": "C0302 too-many-lines",
+        "message": "Too many lines in module (744/500)",
+        "count": 1
+      }
+    ]
+  },
+  "complexipy": [
+    {
+      "file": "session_index/analyzer.py",
+      "function": "extract_exchanges",
+      "score": 37
+    },
+    {
+      "file": "session_index/analyzer.py",
+      "function": "format_analytics",
+      "score": 37
+    },
+    {
+      "file": "session_index/analyzer.py",
+      "function": "format_context",
+      "score": 25
+    },
+    {
+      "file": "session_index/cli.py",
+      "function": "format_result",
+      "score": 16
+    },
+    {
+      "file": "session_index/config.py",
+      "function": "get_project_names",
+      "score": 18
+    },
+    {
+      "file": "session_index/indexer.py",
+      "function": "SessionIndexer::_parse_session",
+      "score": 27
+    },
+    {
+      "file": "session_index/indexer.py",
+      "function": "SessionIndexer::backfill_all",
+      "score": 24
+    },
+    {
+      "file": "session_index/indexer.py",
+      "function": "SessionIndexer::index_incremental",
+      "score": 24
+    },
+    {
+      "file": "session_index/parsing.py",
+      "function": "scan_transcript",
+      "score": 78
+    },
+    {
+      "file": "session_index/topic_capture.py",
+      "function": "prune_stale",
+      "score": 18
+    }
+  ]
+}

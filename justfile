@@ -11,60 +11,67 @@ pylint := "pylint@4.1.4"
 complexipy := "complexipy@9.0.0"
 
 pkg := "session_index"
-# Every file added or modified since this commit must pass `just lint`.
-lint_baseline := "318425c"
 
 # List the recipes
 default:
     @just --list --unsorted
 
-# Print the files that `lint` checks by default: added or modified since lint_baseline, committed or not
-changed:
+# Fails only on findings lint-baseline.json doesn't record (complexipy: a function newly over the
+# threshold, or scoring higher than recorded), and on any ruff format difference.
+# Run every checker on the package, or on files; fail on new findings (--all: print recorded ones too)
+lint *args:
     #!/usr/bin/env bash
-    set -euo pipefail
-    { git diff --name-only --diff-filter=AM {{ lint_baseline }}^ -- '{{ pkg }}/*.py' '{{ pkg }}/**/*.py'
-      git ls-files --others --exclude-standard -- '{{ pkg }}' | grep '\.py$' || true
-    } | sort -u | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done
+    set -uo pipefail
+    show_all=""; files=()
+    for a in "$@"; do if [ "$a" = --all ]; then show_all=--all; else files+=("$a"); fi; done
+    [ ${#files[@]} -eq 0 ] && files=({{ pkg }})
+    out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
+    {{ just_executable() }} _lint-json "$out" "${files[@]}" || exit 2
+    status=0
+    if fmt="$(uvx {{ ruff }} format --check "${files[@]}" 2>&1)"; then echo "ok    ruff format"; else
+      echo "FAIL  ruff format"; status=1
+      # ruff names each file on a "--> path" line; print everything if it reported something else (an error)
+      names="$(printf '%s\n' "$fmt" | grep -E '^ *--> ' | sed 's/^ *--> //')"
+      printf '%s\n' "${names:-$fmt}" | head -20 | sed 's/^/      /'
+    fi
+    {{ py }} scripts/lint_ratchet.py check ${show_all:+"$show_all"} --ruff "$out/ruff.json" --pyright "$out/pyright.json" \
+      --pylint "$out/pylint.json" --complexipy "$out/complexipy.json" || status=$?
+    if [ "$status" -ne 0 ]; then
+      echo "Lint failed. 'just fix <file>' applies ruff's safe fixes and formatting; 'just lint --all' shows recorded findings too." >&2
+      exit "$status"
+    fi
+    echo "No new findings."
 
-# Run every checker (ruff, ruff format, pyright, pylint, complexipy) on files, default `just changed`.
-# Prints one line per checker and, for a failing one, only its findings.
-lint *files:
+# Refuses to add an entry or raise a count or score unless given --allow-growth.
+# Rewrite lint-baseline.json from the whole package
+lint-baseline *flags:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
+    {{ just_executable() }} _lint-json "$out" {{ pkg }} || exit 2
+    {{ py }} scripts/lint_ratchet.py baseline "$@" --ruff "$out/ruff.json" --pyright "$out/pyright.json" \
+      --pylint "$out/pylint.json" --complexipy "$out/complexipy.json"
+
+# The checkers' own exit codes are ignored: the ratchet judges their output.
+# Write each checker's JSON output for files into dir
+[private]
+_lint-json dir *files:
     #!/usr/bin/env bash
     set -uo pipefail
     command -v uvx >/dev/null || { echo "uvx is not on PATH; install uv (https://docs.astral.sh/uv/)." >&2; exit 1; }
-    files=("$@")
-    if [ ${#files[@]} -eq 0 ]; then
-      while IFS= read -r f; do files+=("$f"); done < <(just changed)
-    fi
-    [ ${#files[@]} -eq 0 ] && { echo "No files to lint."; exit 0; }
-    failed=()
-    run() {  # run <name> <findings filter> <command...>
-      local name=$1 filter=$2 out; shift 2
-      if out="$("$@" 2>&1)"; then echo "ok    $name"; return; fi
-      echo "FAIL  $name"
-      printf '%s\n' "$out" | eval "$filter" | sed "s#^ *$PWD/##; s#^#      #" | head -20
-      failed+=("$name")
-    }
-    run "ruff check"  "grep -E ':[0-9]+:[0-9]+: '"   uvx {{ ruff }} check --output-format concise -q "${files[@]}"
-    run "ruff format" "grep -E '^ *--> ' | sed 's/^ *--> //'" uvx {{ ruff }} format --check "${files[@]}"
-    run "pyright"     "grep -E ' - (error|warning)'" uvx {{ pyright }} --pythonpath "$(command -v {{ py }})" "${files[@]}"
-    run "pylint"      "grep -E ': [A-Z][0-9]{4}: '"  uvx {{ pylint }} "${files[@]}"
-    run "complexipy"  "grep -E '^session_index|FAILED' | grep -B1 FAILED | grep -v '^--'" uvx {{ complexipy }} --failed "${files[@]}"
-    if [ ${#failed[@]} -gt 0 ]; then
-      echo "${#failed[@]} checker(s) failed on ${#files[@]} file(s). 'just fix <file>' applies ruff's safe fixes and formatting." >&2
-      exit 1
-    fi
-    echo "All checkers passed on ${#files[@]} file(s)."
+    dir=$1; shift
+    uvx {{ ruff }} check --output-format json -q "$@" > "$dir/ruff.json"
+    uvx {{ pyright }} --pythonpath "$(command -v {{ py }})" --outputjson "$@" > "$dir/pyright.json"
+    uvx {{ pylint }} --output-format=json "$@" > "$dir/pylint.json"
+    uvx {{ complexipy }} --quiet --output-format json --output "$dir/complexipy.json" "$@" > /dev/null
+    exit 0
 
-# Apply ruff's formatter and safe fixes to files, default `just changed`
+# Apply ruff's formatter and safe fixes to files, default the whole package
 fix *files:
     #!/usr/bin/env bash
     set -euo pipefail
     files=("$@")
-    if [ ${#files[@]} -eq 0 ]; then
-      while IFS= read -r f; do files+=("$f"); done < <(just changed)
-    fi
-    [ ${#files[@]} -eq 0 ] && { echo "No files to fix."; exit 0; }
+    [ ${#files[@]} -eq 0 ] && files=({{ pkg }})
     uvx {{ ruff }} check --fix "${files[@]}" || true
     uvx {{ ruff }} format "${files[@]}"
 

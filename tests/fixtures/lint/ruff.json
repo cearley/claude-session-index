@@ -1,0 +1,59 @@
+[
+  {
+    "cell": null,
+    "code": "PLR0912",
+    "end_location": {
+      "column": 25,
+      "row": 60
+    },
+    "filename": "/repo/session_index/analyzer.py",
+    "fix": null,
+    "location": {
+      "column": 5,
+      "row": 60
+    },
+    "message": "Too many branches (9 > 8)",
+    "name": "too-many-branches",
+    "noqa_row": 60,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/too-many-branches"
+  },
+  {
+    "cell": null,
+    "code": "PLR0912",
+    "end_location": {
+      "column": 22,
+      "row": 125
+    },
+    "filename": "/repo/session_index/analyzer.py",
+    "fix": null,
+    "location": {
+      "column": 5,
+      "row": 125
+    },
+    "message": "Too many branches (19 > 8)",
+    "name": "too-many-branches",
+    "noqa_row": 125,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/too-many-branches"
+  },
+  {
+    "cell": null,
+    "code": "PLR0912",
+    "end_location": {
+      "column": 19,
+      "row": 306
+    },
+    "filename": "/repo/session_index/analyzer.py",
+    "fix": null,
+    "location": {
+      "column": 5,
+      "row": 306
+    },
+    "message": "Too many branches (15 > 8)",
+    "name": "too-many-branches",
+    "noqa_row": 306,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/too-many-branches"
+  }
+]
