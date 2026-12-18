@@ -24,12 +24,20 @@ adding branches to.
 | `indexer.py::SessionIndexer.backfill_all` | 24 | — | 24 | — |
 | `indexer.py::SessionIndexer.index_incremental` | 24 | — | 24 | — |
 | `analyzer.py::format_context` | 25 | — | 25 | deferred (see below) |
-| `search.py::find` | 20 | — | 20 | 20 (stays in `search.py`) |
+| `search.py::find` | 20 | — | 20 | 20 (stays in `search.py`); 1 after A0 step 3 |
 | `config.py::get_project_names` | 18 | — | 18 | deferred (see below) |
 | `cli.py::format_result` (was `search.py`) | 16 | — | 16 | 16 (moved, unchanged) |
 | `session_index/parsing.py::scan_transcript` (new) | n/a | — | 78 | — |
 
-`backfill_all`/`index_incremental` and `search.py::find` are over
+**A0 step 3** (2026-12-18, Phase 4): `search.py::find` drops from 19
+(20 at P0's baseline) to 1. Its WHERE-building moved into `search.Filters`
+(chained, one whitelisted condition per call) and its SELECT into
+`sql/search.sql`. On the same pass: `cost` 9 → 5, `activity` 8 → 1,
+`friction` 4 → 1, `first_tool_audit` 5 → 1, `memory_report` 3 → 0, `search`
+11 → 10. `analyzer.py::analytics` goes 8 → 9 because `_analytics_filters`
+(5) is now inlined as one `Filters` chain.
+
+`backfill_all`/`index_incremental` and `search.py::find` were over
 complexipy's default threshold but were never in scope for P0 (not named in
 the plan's four steps); listed here for visibility, not as P0 work.
 

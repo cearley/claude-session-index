@@ -7,18 +7,20 @@ cli.py is the only CLI built on top of it (the standalone `session-search`
 entry point now points at cli.main too -- see pyproject.toml).
 """
 
+import json
 import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import MappingProxyType
 
 try:
     from . import config
-    from .sql import SearchSQL
+    from .sql import SearchSQL, Template
     from .sql import connect as sql_connect
 except ImportError:
     import config
-    from sql import SearchSQL
+    from sql import SearchSQL, Template
     from sql import connect as sql_connect
 
 
@@ -89,13 +91,107 @@ def env_names(conn) -> list[str]:
 
 
 def env_condition(conn, env: str) -> tuple[str, list]:
-    """SQL condition (and params) keeping sessions from the environment(s) `env`
-    names. `env` is already resolved (see cli._resolve_env): a name, or an
-    absolute config-dir path; this does no validation."""
+    """SQL condition (and its one param, a JSON array of the matched projects
+    dirs) keeping sessions from the environment(s) `env` names. `env` is
+    already resolved (see cli._resolve_env): a name, or an absolute config-dir
+    path; this does no validation. No match gives `[]`, which keeps nothing."""
     matched = [d for d in env_dirs(conn) if env_matches(d, env)]
-    if not matched:
-        return "0", []
-    return f"s.source_env IN ({', '.join('?' * len(matched))})", matched
+    return Filters.CONDITIONS["env"], [json.dumps(matched)]
+
+
+class Filters:
+    """The WHERE clause shared by find(), activity(), cost(), friction(),
+    first_tool_audit(), memory_report() and analyzer.analytics(): an AND of
+    conditions taken only from CONDITIONS (the whitelist), with every value
+    a `?` parameter. Each method adds its condition only when given a value,
+    and returns the Filters, so calls chain. `where` fills a template's
+    `{where}` slot (sql.Template); pass `params` in the same order.
+
+    Every condition refers only to `s` (sessions), so it compiles in any
+    query that has `sessions s` in scope (the slot EXPLAIN test checks this)."""
+
+    CONDITIONS = MappingProxyType(
+        {
+            "not_automated": "COALESCE(s.is_automated, 0) = 0",
+            "client": "s.client LIKE ?",
+            "tag": "s.tags LIKE ?",
+            "tool": "s.session_id IN (SELECT session_id FROM session_tools WHERE tool_name LIKE ?)",
+            "agent": "s.session_id IN (SELECT session_id FROM session_agents WHERE agent_name LIKE ?)",
+            "skill": "s.session_id IN (SELECT session_id FROM session_skills WHERE skill_name LIKE ?)",
+            "file": (
+                "s.session_id IN (SELECT session_id FROM session_files"
+                " WHERE path LIKE ? ESCAPE '\\' OR rel_path LIKE ? ESCAPE '\\')"
+            ),
+            "project": PROJECT_MATCH,
+            "not_project": f"NOT {PROJECT_MATCH}",
+            "project_id": "s.project_id = ?",
+            "date": "s.start_time LIKE ?",
+            "active_since": f"{LAST_ACTIVE} >= ?",
+            "has_compaction": "s.has_compaction = ?",
+            "env": "s.source_env IN (SELECT value FROM json_each(?))",
+            "branch": "s.git_branch LIKE ?",
+        }
+    )
+
+    def __init__(self) -> None:
+        self._conditions: list[str] = []
+        self.params: list = []
+
+    @property
+    def where(self) -> str:
+        return " AND ".join(self._conditions) or "1=1"
+
+    def copy(self) -> "Filters":
+        other = Filters()
+        other._conditions = list(self._conditions)
+        other.params = list(self.params)
+        return other
+
+    def add(self, name: str, *params) -> "Filters":
+        """Condition `name` (a CONDITIONS key; KeyError otherwise) with one
+        param per `?` in it (ValueError otherwise)."""
+        fragment = self.CONDITIONS[name]
+        if len(params) != fragment.count("?"):
+            raise ValueError(f"{name}: {len(params)} params for {fragment.count('?')} placeholders")
+        self._conditions.append(fragment)
+        self.params.extend(params)
+        return self
+
+    def _each(self, name: str, param) -> "Filters":
+        """`name` with `param` for every `?` in it."""
+        return self.add(name, *[param] * self.CONDITIONS[name].count("?"))
+
+    def value(self, name: str, value) -> "Filters":
+        """`name` with `value` as its param, unless value is None or ''."""
+        return self if value is None or value == "" else self.add(name, value)
+
+    def flag(self, name: str, value: bool | None) -> "Filters":
+        """`name` with 1 or 0, unless value is None."""
+        return self if value is None else self.add(name, 1 if value else 0)
+
+    def like(self, name: str, text: str | None) -> "Filters":
+        """`name` with `%text%` (wildcards in text left active), if text."""
+        return self._each(name, f"%{text}%") if text else self
+
+    def contains(self, name: str, text: str | None) -> "Filters":
+        """`name` with text as a literal substring (for `ESCAPE '\\'`), if text."""
+        return self._each(name, _like_contains(text)) if text else self
+
+    def prefix(self, name: str, text: str | None) -> "Filters":
+        """`name` with `text%`, if text."""
+        return self.add(name, f"{text}%") if text else self
+
+    def since(self, cutoff: str | None) -> "Filters":
+        """Sessions last active (LAST_ACTIVE) at or after `cutoff`, if given."""
+        return self.value("active_since", cutoff)
+
+    def automated(self, include: bool) -> "Filters":
+        """Leave automated sessions (N6) out unless `include`."""
+        return self if include else self.add("not_automated")
+
+    def env(self, conn, env: str | None) -> "Filters":
+        """Sessions from the environment(s) `env` names (env_condition), if given."""
+        return self.add("env", *env_condition(conn, env)[1]) if env else self
 
 
 def period_cutoff(days: int) -> str:
@@ -104,9 +200,10 @@ def period_cutoff(days: int) -> str:
     return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def _window_days(week: bool, days: int | None) -> int | None:
-    """`--days N` wins, else `--week` means 7, else no window."""
-    return days or (7 if week else None)
+def _window_cutoff(week: bool, days: int | None) -> str | None:
+    """`--days N` wins, else `--week` means 7, else no window (None)."""
+    window = days or (7 if week else None)
+    return period_cutoff(window) if window else None
 
 
 class AmbiguousSessionId(LookupError):
@@ -192,28 +289,6 @@ def _escape_fts_query(query: str) -> str:
     return " ".join(tokens)
 
 
-# `sessions cost` (N4) grouping columns. "day" is the session's local
-# start-date: session_models has no per-message timestamps, so a session
-# crossing midnight attributes all its tokens to the day it started (unlike
-# session_activity's exact per-day split -- see DOMAIN.md, Model usage).
-# "project" groups by PROJECT_KEY and is labelled through _GROUP_LABELS.
-_COST_GROUPS = {
-    "project": PROJECT_KEY,
-    "model": "sm.model",
-    "env": "s.source_env",
-    "day": "date(s.start_time, 'localtime')",
-}
-
-# `sessions friction` (N8) grouping columns. A session with several skills
-# counts once under each; a session with none has no skill bucket.
-_FRICTION_GROUPS = {
-    "project": PROJECT_KEY,
-    "skill": "sk.skill_name",
-}
-
-# Display label for a grouping column whose key isn't itself readable.
-_GROUP_LABELS = {"project": PROJECT_LABEL}
-
 _USAGE_SUMS = """
     SUM(sm.input_tokens) AS input_tokens,
     SUM(sm.output_tokens) AS output_tokens,
@@ -222,6 +297,81 @@ _USAGE_SUMS = """
     SUM(sm.input_tokens + sm.output_tokens + sm.cache_creation_input_tokens
         + sm.cache_read_input_tokens) AS total_tokens
 """
+
+# Whitelist maps (A0): a `--by` key -> the fragments it puts in the query's
+# slots. sql.Template rejects any other key, and checks that each key fills
+# exactly the query's slots. Project buckets group by PROJECT_KEY and are
+# labelled with PROJECT_LABEL.
+
+# `sessions activity` (N5): day and/or project, in the order given.
+_ACTIVITY_DIMS = {
+    "day": {"select_cols": "sa.local_date AS day", "group_by": "sa.local_date", "order_by": "day DESC"},
+    "project": {"select_cols": f"{PROJECT_LABEL} AS project", "group_by": PROJECT_KEY, "order_by": "project DESC"},
+}
+# The local-date bounds that are set (start "from", end "to"); each takes one param.
+_ACTIVITY_RANGES = {
+    "": "",
+    "from": " AND sa.local_date >= ?",
+    "to": " AND sa.local_date <= ?",
+    "from,to": " AND sa.local_date >= ? AND sa.local_date <= ?",
+}
+_ACTIVITY = Template(
+    SearchSQL.activity,
+    fixed={"project_label": PROJECT_LABEL, "project_join": PROJECT_JOIN},
+    choices={
+        f"{','.join(dims)}|{bounds}": {
+            **{slot: ", ".join(_ACTIVITY_DIMS[d][slot] for d in dims) for slot in _ACTIVITY_DIMS["day"]},
+            "date_range": date_range,
+        }
+        for dims in (("day",), ("project",), ("day", "project"), ("project", "day"))
+        for bounds, date_range in _ACTIVITY_RANGES.items()
+    },
+)
+
+# `sessions cost` (N4). "day" is the session's local start-date:
+# session_models has no per-message timestamps, so a session crossing
+# midnight attributes all its tokens to the day it started (unlike
+# session_activity's exact per-day split -- see DOMAIN.md, Model usage).
+_COST_BY = {
+    "project": {"select_col": f"{PROJECT_LABEL} AS project", "col": PROJECT_KEY, "order_by": "total_tokens DESC"},
+    "model": {"select_col": "sm.model AS model", "col": "sm.model", "order_by": "total_tokens DESC"},
+    "env": {"select_col": "s.source_env AS env", "col": "s.source_env", "order_by": "total_tokens DESC"},
+    "day": {
+        "select_col": "date(s.start_time, 'localtime') AS day",
+        "col": "date(s.start_time, 'localtime')",
+        "order_by": "day DESC",
+    },
+}
+_COST = Template(SearchSQL.cost, fixed={"usage_sums": _USAGE_SUMS, "project_join": PROJECT_JOIN}, choices=_COST_BY)
+_COST_PER_MODEL = Template(
+    SearchSQL.cost_per_model,
+    fixed={"usage_sums": _USAGE_SUMS},
+    choices={group: {"col": parts["col"]} for group, parts in _COST_BY.items()},
+)
+
+# `sessions friction` (N8). A session with several skills counts once under
+# each; a session with none has no skill bucket.
+_FRICTION_BY = {
+    "project": {
+        "select_col": f"{PROJECT_LABEL} AS project",
+        "col": PROJECT_KEY,
+        "skill_join": "",
+        "order_by": "session_count DESC, project",
+    },
+    "skill": {
+        "select_col": "sk.skill_name AS skill",
+        "col": "sk.skill_name",
+        "skill_join": (
+            "JOIN (SELECT DISTINCT session_id, skill_name FROM session_skills) sk ON sk.session_id = s.session_id"
+        ),
+        "order_by": "session_count DESC, skill",
+    },
+}
+_FRICTION = Template(SearchSQL.friction, fixed={"project_join": PROJECT_JOIN}, choices=_FRICTION_BY)
+
+_FIND = Template(SearchSQL.find_sessions)
+_FIRST_TOOL_AUDIT = Template(SearchSQL.first_tool_audit)
+_MEMORY_REPORT = Template(SearchSQL.memory_report)
 
 
 def _model_rates(model: str, price_table: dict) -> dict | None:
@@ -272,31 +422,17 @@ class SessionSearch:
         and `matched_in` says which role that was. Automated sessions are left
         out unless `include_automated`.
         """
-        role_filter = _role_filter(mine, claude)
-
-        sql = """
-            SELECT session_id, role,
-                   snippet(session_content, 2, '>>>', '<<<', '...', 40) as snippet
-            FROM session_content
-            WHERE session_content MATCH ?
-        """
         fts_query = _escape_fts_query(query)
         if not fts_query:
             return []
-        params = [fts_query]
-        if role_filter:
-            sql += " AND role = ?"
-            params.append(role_filter)
-        if not include_automated:
-            sql += " AND session_id IN (SELECT session_id FROM sessions s WHERE COALESCE(s.is_automated, 0) = 0)"
-        sql += " ORDER BY rank LIMIT ?"
+        role = _role_filter(mine, claude)
         # Overfetch: several roles of the same session can match: only the first
         # (best-ranked) is kept, so the candidate pool must be wider than `limit`.
-        params.append(limit * 4)
+        params = [fts_query, role, role, 1 if include_automated else 0, limit * 4]
 
         matches = []
         seen = set()
-        for row in self.conn.execute(sql, params).fetchall():
+        for row in self.conn.execute(SearchSQL.search_content, params).fetchall():
             if row["session_id"] in seen:
                 continue
             seen.add(row["session_id"])
@@ -340,90 +476,25 @@ class SessionSearch:
         limit: int = 20,
     ) -> list[dict]:
         """Filter sessions by various criteria."""
-        conditions = []
-        params = []
-
-        if not include_automated:
-            conditions.append("COALESCE(s.is_automated, 0) = 0")
-
-        if client:
-            conditions.append("s.client LIKE ?")
-            params.append(f"%{client}%")
-
-        if tag:
-            conditions.append("s.tags LIKE ?")
-            params.append(f"%{tag}%")
-
-        if tool:
-            conditions.append("s.session_id IN (SELECT session_id FROM session_tools WHERE tool_name LIKE ?)")
-            params.append(f"%{tool}%")
-
-        if agent:
-            conditions.append("s.session_id IN (SELECT session_id FROM session_agents WHERE agent_name LIKE ?)")
-            params.append(f"%{agent}%")
-
-        if skill:
-            conditions.append("s.session_id IN (SELECT session_id FROM session_skills WHERE skill_name LIKE ?)")
-            params.append(f"%{skill}%")
-
-        if file:
-            conditions.append(
-                "s.session_id IN (SELECT session_id FROM session_files"
-                " WHERE path LIKE ? ESCAPE '\\' OR rel_path LIKE ? ESCAPE '\\')"
-            )
-            params.extend([_like_contains(file), _like_contains(file)])
-
-        if project:
-            conditions.append(PROJECT_MATCH)
-            params.extend(project_match_params(project))
-
-        if project_id:
-            conditions.append("s.project_id = ?")
-            params.append(project_id)
-
-        if date:
-            conditions.append("s.start_time LIKE ?")
-            params.append(f"{date}%")
-
-        window = _window_days(week, days)
-        if window:
-            conditions.append(f"{LAST_ACTIVE} >= ?")
-            params.append(period_cutoff(window))
-
-        if exclude_project:
-            conditions.append(f"NOT {PROJECT_MATCH}")
-            params.extend(project_match_params(exclude_project))
-
-        if has_compaction is not None:
-            conditions.append("s.has_compaction = ?")
-            params.append(1 if has_compaction else 0)
-
-        if env:
-            env_sql, env_params = env_condition(self.conn, env)
-            conditions.append(env_sql)
-            params.extend(env_params)
-
-        if branch:
-            conditions.append("s.git_branch LIKE ?")
-            params.append(f"%{branch}%")
-
-        where = " AND ".join(conditions) if conditions else "1=1"
-        params.append(limit)
-
-        rows = self.conn.execute(
-            f"""
-            SELECT s.session_id, s.project_name, s.title, s.title_display,
-                   s.client, s.tags, s.exchange_count, s.start_time,
-                   s.duration_minutes, s.has_compaction, s.source_env,
-                   s.cwd, s.git_branch, s.cc_version, s.entrypoint,
-                   s.file_path, s.active_minutes, s.project_id
-            FROM sessions s
-            WHERE {where}
-            ORDER BY s.start_time DESC
-            LIMIT ?
-        """,
-            params,
-        ).fetchall()
+        f = (
+            Filters()
+            .automated(include_automated)
+            .like("client", client)
+            .like("tag", tag)
+            .like("tool", tool)
+            .like("agent", agent)
+            .like("skill", skill)
+            .contains("file", file)
+            .like("project", project)
+            .value("project_id", project_id)
+            .prefix("date", date)
+            .since(_window_cutoff(week, days))
+            .like("not_project", exclude_project)
+            .flag("has_compaction", has_compaction)
+            .env(self.conn, env)
+            .like("branch", branch)
+        )
+        rows = self.conn.execute(_FIND.render(f), [*f.params, limit]).fetchall()
 
         results = []
         for row in rows:
@@ -535,52 +606,13 @@ class SessionSearch:
         UC3 -- "what have I been working on"). Each row carries session_ids
         as evidence: the sessions that make up that bucket's total, traceable
         back via `sessions resume`/`sessions context`."""
-        group_cols = [c for c in by.split(",") if c in ("day", "project")] or ["day"]
-        col_sql = {"day": "sa.local_date", "project": PROJECT_KEY}
-        label_sql = {"day": "sa.local_date", "project": PROJECT_LABEL}
-        select_cols = ", ".join(f"{label_sql[c]} AS {c}" for c in group_cols)
-        group_by = ", ".join(col_sql[c] for c in group_cols)
-        order_by = ", ".join(f"{c} DESC" for c in group_cols)
-
-        conditions = []
-        params = []
-        if start:
-            conditions.append("sa.local_date >= ?")
-            params.append(start)
-        if end:
-            conditions.append("sa.local_date <= ?")
-            params.append(end)
-        if project:
-            conditions.append(PROJECT_MATCH)
-            params.extend(project_match_params(project))
-        if project_id:
-            conditions.append("s.project_id = ?")
-            params.append(project_id)
-        if client:
-            conditions.append("s.client LIKE ?")
-            params.append(f"%{client}%")
-        if not include_automated:
-            conditions.append("COALESCE(s.is_automated, 0) = 0")
-        where = " AND ".join(conditions) if conditions else "1=1"
-
+        dims = dict.fromkeys(c for c in by.split(",") if c in _ACTIVITY_DIMS)
+        f = Filters().like("project", project).value("project_id", project_id).like("client", client)
+        f.automated(include_automated)
+        bounds = {name: d for name, d in (("from", start), ("to", end)) if d}
         rows = self.conn.execute(
-            f"""
-            SELECT {select_cols},
-                   SUM(sa.active_minutes) AS active_minutes,
-                   COUNT(DISTINCT sa.session_id) AS session_count,
-                   GROUP_CONCAT(DISTINCT s.client) AS clients,
-                   GROUP_CONCAT(DISTINCT {PROJECT_LABEL}) AS projects,
-                   GROUP_CONCAT(DISTINCT sa.session_id) AS session_ids,
-                   GROUP_CONCAT(DISTINCT s.title_display) AS titles
-            FROM session_activity sa
-            JOIN sessions s ON s.session_id = sa.session_id
-            {PROJECT_JOIN}
-            WHERE {where}
-            GROUP BY {group_by}
-            ORDER BY {order_by}
-            LIMIT ?
-            """,
-            [*params, limit],
+            _ACTIVITY.render(f, f"{','.join(dims) or 'day'}|{','.join(bounds)}"),
+            [*f.params, *bounds.values(), limit],
         ).fetchall()
         return [dict(r) for r in rows]
 
@@ -599,60 +631,24 @@ class SessionSearch:
         if none of the bucket's models is priced) and unpriced_models; without
         one, those keys are absent. `since` filters on the session's last
         activity (LAST_ACTIVE)."""
-        group = by if by in _COST_GROUPS else "model"
-        col = _COST_GROUPS[group]
-        label = _GROUP_LABELS.get(group, col)
-
-        conditions = []
-        params = []
-        if since:
-            conditions.append(f"{LAST_ACTIVE} >= ?")
-            params.append(since)
-        if not include_automated:
-            conditions.append("COALESCE(s.is_automated, 0) = 0")
-        where = " AND ".join(conditions) if conditions else "1=1"
-        order = "day DESC" if group == "day" else "total_tokens DESC"
-
-        rows = self.conn.execute(
-            f"""
-            SELECT {label} AS {group}, {col} AS _key, {_USAGE_SUMS},
-                   SUM(sm.messages) AS messages,
-                   COUNT(DISTINCT sm.session_id) AS session_count
-            FROM session_models sm
-            JOIN sessions s ON s.session_id = sm.session_id
-            {PROJECT_JOIN}
-            WHERE {where}
-            GROUP BY {col}
-            ORDER BY {order}
-            LIMIT ?
-            """,
-            [*params, limit],
-        ).fetchall()
+        group = by if by in _COST_BY else "model"
+        f = Filters().since(since).automated(include_automated)
+        rows = self.conn.execute(_COST.render(f, group), [*f.params, limit]).fetchall()
 
         results = [dict(r) for r in rows]
         if price_table:
-            self._add_estimated_cost(results, group, where, params, price_table)
+            self._add_estimated_cost(results, group, f, price_table)
         for d in results:
             del d["_key"]
             denom = d["cache_read_input_tokens"] + d["input_tokens"]
             d["cache_hit_rate"] = d["cache_read_input_tokens"] / denom if denom else None
         return results
 
-    def _add_estimated_cost(self, rows: list[dict], group: str, where: str, params: list, price_table: dict) -> None:
+    def _add_estimated_cost(self, rows: list[dict], group: str, filters: Filters, price_table: dict) -> None:
         """Price each (bucket, model) pair separately -- rates are per model,
         and a project/env/day bucket can mix models. A row is matched on its
         `_key` (the grouping key) when it has one, else on its `group` value."""
-        col = _COST_GROUPS[group]
-        per_model = self.conn.execute(
-            f"""
-            SELECT {col} AS bucket, sm.model AS model, {_USAGE_SUMS}
-            FROM session_models sm
-            JOIN sessions s ON s.session_id = sm.session_id
-            WHERE {where}
-            GROUP BY {col}, sm.model
-            """,
-            params,
-        ).fetchall()
+        per_model = self.conn.execute(_COST_PER_MODEL.render(filters, group), filters.params).fetchall()
 
         costs: dict = {}
         unpriced: dict = {}
@@ -681,42 +677,9 @@ class SessionSearch:
         session is counted once per skill it used. Rows not re-parsed since
         N8 (counts still NULL) are left out. `since` filters on the session's
         last activity (LAST_ACTIVE)."""
-        group = by if by in _FRICTION_GROUPS else "project"
-        col = _FRICTION_GROUPS[group]
-        label = _GROUP_LABELS.get(group, col)
-        join = (
-            "JOIN (SELECT DISTINCT session_id, skill_name FROM session_skills) sk ON sk.session_id = s.session_id"
-            if group == "skill"
-            else ""
-        )
-
-        conditions = ["s.interrupts IS NOT NULL"]
-        params = []
-        if since:
-            conditions.append(f"{LAST_ACTIVE} >= ?")
-            params.append(since)
-        if not include_automated:
-            conditions.append("COALESCE(s.is_automated, 0) = 0")
-        where = " AND ".join(conditions)
-
-        rows = self.conn.execute(
-            f"""
-            SELECT {label} AS {group},
-                   COUNT(*) AS session_count,
-                   SUM(s.interrupts > 0) AS interrupted,
-                   SUM(s.tool_errors > 0) AS tool_errored,
-                   SUM(s.ask_user_questions > 0) AS asked_user,
-                   SUM(s.corrections > 0) AS corrected
-            FROM sessions s
-            {PROJECT_JOIN}
-            {join}
-            WHERE {where}
-            GROUP BY {col}
-            ORDER BY session_count DESC, {group}
-            LIMIT ?
-            """,
-            [*params, limit],
-        ).fetchall()
+        group = by if by in _FRICTION_BY else "project"
+        f = Filters().since(since).automated(include_automated)
+        rows = self.conn.execute(_FRICTION.render(f, group), [*f.params, limit]).fetchall()
         return [dict(r) for r in rows]
 
     def first_tool_audit(
@@ -735,49 +698,11 @@ class SessionSearch:
         session's first file-editing call, and only considers sessions that
         edited something. Sessions with no tool events at all (including
         rows not yet re-parsed since N7) are never listed."""
-        conditions = ["s.session_id IN (SELECT session_id FROM tool_rows)"]
-        params: list = [within, _like_contains(match), 1 if before_edit else 0]
-        if before_edit:
-            conditions.append("s.session_id IN (SELECT session_id FROM first_edit)")
-        if project:
-            conditions.append(PROJECT_MATCH)
-            params.extend(project_match_params(project))
-        if project_id:
-            conditions.append("s.project_id = ?")
-            params.append(project_id)
-        if not include_automated:
-            conditions.append("COALESCE(s.is_automated, 0) = 0")
-        where = " AND ".join(conditions)
-
+        f = Filters().like("project", project).value("project_id", project_id).automated(include_automated)
+        edited = 1 if before_edit else 0
         rows = self.conn.execute(
-            f"""
-            WITH tool_rows AS (
-                SELECT session_id, seq, name,
-                       ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY seq) AS rn
-                FROM session_events
-                WHERE kind = 'tool'
-            ),
-            first_edit AS (
-                SELECT session_id, MIN(seq) AS edit_seq
-                FROM session_events
-                WHERE kind = 'tool' AND name IN ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')
-                GROUP BY session_id
-            )
-            SELECT s.session_id, s.title, s.title_display, s.start_time, s.project_name
-            FROM sessions s
-            WHERE NOT EXISTS (
-                SELECT 1 FROM tool_rows t
-                LEFT JOIN first_edit fe ON fe.session_id = t.session_id
-                WHERE t.session_id = s.session_id
-                  AND t.rn <= ?
-                  AND t.name LIKE ? ESCAPE '\\'
-                  AND (? = 0 OR t.seq < fe.edit_seq)
-            )
-              AND {where}
-            ORDER BY s.start_time DESC
-            LIMIT ?
-            """,
-            [*params, limit],
+            _FIRST_TOOL_AUDIT.render(f),
+            [within, _like_contains(match), edited, edited, *f.params, limit],
         ).fetchall()
         return [dict(r) for r in rows]
 
@@ -794,35 +719,9 @@ class SessionSearch:
         tool calls). One row per session with tool events, most memory calls
         first. `since` filters on the session's last activity (end_time,
         else start_time)."""
-        conditions = []
-        params: list = [_like_contains(match), _like_contains(match), within]
-        if since:
-            conditions.append(f"{LAST_ACTIVE} >= ?")
-            params.append(since)
-        if not include_automated:
-            conditions.append("COALESCE(s.is_automated, 0) = 0")
-        where = " AND ".join(conditions) if conditions else "1=1"
-
-        rows = self.conn.execute(
-            f"""
-            WITH tool_rows AS (
-                SELECT session_id, name,
-                       ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY seq) AS rn
-                FROM session_events
-                WHERE kind = 'tool'
-            )
-            SELECT s.session_id, s.title, s.title_display, s.start_time, s.project_name,
-                   COUNT(*) AS tool_calls,
-                   SUM(t.name LIKE ? ESCAPE '\\') AS memory_calls,
-                   SUM(t.name LIKE ? ESCAPE '\\' AND t.rn <= ?) AS memory_first_k
-            FROM tool_rows t
-            JOIN sessions s ON s.session_id = t.session_id
-            WHERE {where}
-            GROUP BY s.session_id
-            ORDER BY memory_calls DESC, s.start_time DESC
-            """,
-            params,
-        ).fetchall()
+        f = Filters().since(since).automated(include_automated)
+        pattern = _like_contains(match)
+        rows = self.conn.execute(_MEMORY_REPORT.render(f), [pattern, pattern, within, *f.params]).fetchall()
         return [dict(r) for r in rows]
 
     def latest_compaction_summary(self, session_id: str) -> str | None:

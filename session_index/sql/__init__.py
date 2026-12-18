@@ -7,6 +7,13 @@ subclass names its file and declares one `str` attribute per query. The
 names are checked when the class is defined: a query missing from the file,
 or one in the file that the class doesn't declare, raises immediately.
 Call sites read `conn.execute(IndexerSQL.insert_event, params)`.
+
+A dynamic query carries named `{slots}` (`{where}`, `{group_by}`, `{col}`, ...).
+Only a `Template` fills them, from fragments whitelisted when it is made
+(fixed parts, and the parts each `--by`-style choice selects); `{where}`
+comes from `search.Filters`. Values always stay `?` parameters. A whole-line
+`--` comment may name a slot without being one; a trailing `-- …` comment
+after SQL on the same line is still scanned, so don't write slots there.
 """
 
 from __future__ import annotations
@@ -14,9 +21,10 @@ from __future__ import annotations
 import inspect
 import re
 import sqlite3
+from collections.abc import Iterable, Iterator, Mapping
 from importlib import resources
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, Protocol
 
 BUSY_TIMEOUT_MS = 5000
 
@@ -81,6 +89,82 @@ class Queries:
             setattr(cls, name, text)
         if from_file and all(c.__qualname__ != cls.__qualname__ for c in Queries.registry):
             Queries.registry.append(cls)
+
+
+_SLOT = re.compile(r"\{(\w+)\}")
+
+
+def _is_comment(line: str) -> bool:
+    return line.lstrip().startswith("--")
+
+
+def slot_names(text: str) -> list[str]:
+    """A dynamic query's `{slot}` names, each once, in order of appearance.
+    A `--` comment line can name a slot without being one."""
+    return list(dict.fromkeys(n for ln in text.splitlines() if not _is_comment(ln) for n in _SLOT.findall(ln)))
+
+
+def _check_parts(origin: str, slots: Iterable[str], parts: Iterable[str]) -> None:
+    slots, parts = set(slots), set(parts)
+    missing, extra = sorted(slots - parts), sorted(parts - slots)
+    if missing or extra:
+        problems = [f"{label} {', '.join(names)}" for label, names in (("missing", missing), ("extra", extra)) if names]
+        raise ValueError(f"{origin}: {'; '.join(problems)}")
+
+
+def fill(text: str, parts: Mapping[str, str]) -> str:
+    """`text` with each `{slot}` replaced by its part. The parts must name
+    exactly the query's slots."""
+    _check_parts(text.split("\n", 1)[0][:60], slot_names(text), parts)
+    return "\n".join(ln if _is_comment(ln) else _SLOT.sub(lambda m: parts[m.group(1)], ln) for ln in text.split("\n"))
+
+
+class Where(Protocol):
+    """What fills a `{where}` slot: search.Filters, whose conditions are all
+    whitelisted fragments and whose values are all `?` parameters."""
+
+    @property
+    def where(self) -> str: ...
+
+
+class Template:
+    """A dynamic query and the only fragments its slots may hold: `fixed`
+    parts (always the same), one of `choices` (a `--by`-style key -> the
+    parts that key selects), and `{where}` from a `Where` (search.Filters).
+    The slots are checked against the whitelist when the template is made.
+    Every template registers itself, so one test can EXPLAIN each slot
+    filled with each of its fragments."""
+
+    registry: ClassVar[list[Template]] = []
+
+    def __init__(
+        self,
+        query: str,
+        *,
+        fixed: Mapping[str, str] | None = None,
+        choices: Mapping[str, Mapping[str, str]] | None = None,
+    ) -> None:
+        self.query = query
+        self.fixed = dict(fixed or {})
+        self.choices = {key: dict(parts) for key, parts in (choices or {"": {}}).items()}
+        slots = set(slot_names(query)) - {"where"}
+        origin = query.split("\n", 1)[0][:60]
+        for parts in self.choices.values():
+            _check_parts(origin, slots, [*self.fixed, *parts])
+        Template.registry.append(self)
+
+    def render(self, filters: Where | None = None, choice: str = "") -> str:
+        """The query for `choice` (a key of `choices`; KeyError otherwise),
+        with `{where}` from `filters`."""
+        parts = {**self.fixed, **self.choices[choice]}
+        if filters is not None:
+            parts["where"] = filters.where
+        return fill(self.query, parts)
+
+    def variants(self) -> Iterator[dict[str, str]]:
+        """Every whitelisted filling of the slots other than `{where}`."""
+        for parts in self.choices.values():
+            yield {**self.fixed, **parts}
 
 
 def connect(db_path: Path | str, *, wal: bool = False) -> sqlite3.Connection:
@@ -162,9 +246,28 @@ class SearchSQL(Queries, file="search.sql"):
     sessions_touching_path: str
     latest_compaction_summary: str
     topics_compact: str
+    search_content: str
+    find_sessions: str
+    activity: str
+    cost: str
+    cost_per_model: str
+    friction: str
+    first_tool_audit: str
+    memory_report: str
 
 
 class AnalyzerSQL(Queries, file="analyzer.sql"):
     """session_index/analyzer.py's queries."""
 
     context_session: str
+    time_per_client: str
+    overview: str
+    top_tools: str
+    top_topics: str
+    by_project: str
+    daily_trend: str
+    tool_trends: str
+    by_env: str
+    by_model: str
+    by_skill: str
+    by_mcp_server: str

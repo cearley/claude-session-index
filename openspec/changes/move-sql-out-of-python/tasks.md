@@ -50,13 +50,25 @@ tests at the start of the change), `just lint` on the touched files, and a ruff/
 
 ## 3. Dynamic queries and Filters (commit 3)
 
-- [ ] 3.1 Write `Filters` tests and the slot `EXPLAIN` test (every whitelisted fragment, including `LAST_ACTIVE`,
+- [x] 3.1 Write `Filters` tests and the slot `EXPLAIN` test (every whitelisted fragment, including `LAST_ACTIVE`,
   `PROJECT_KEY`, `PROJECT_LABEL`, `PROJECT_JOIN` and `PROJECT_MATCH`), and watch them fail.
-- [ ] 3.2 Add `Filters` (starting from `analyzer._analytics_filters`), replace `env_condition`'s `IN (?, ?, …)` with
+- [x] 3.2 Add `Filters` (starting from `analyzer._analytics_filters`), replace `env_condition`'s `IN (?, ?, …)` with
   `json_each(?)`, and move `find()`, `cost()`, `activity()`, `friction()` and the analytics queries to slotted `.sql`.
   Verify that the full suite is green and that `find()`'s complexipy score drops (compare with `docs/TECH-DEBT.md`).
-- [ ] 3.3 Run the acceptance grep: no SQL keyword literals in `session_index/*.py` outside the whitelist maps. Update
-  `docs/TECH-DEBT.md` (complexity numbers). Verify that `just lint` passes.
+- [x] 3.3 Run the acceptance grep: no SQL keyword literals in `session_index/*.py` outside the whitelist maps. Update
+  `docs/TECH-DEBT.md` (complexity numbers). Verify that `just lint` passes. Done 2026-12-18:
+  - `find()` 19 → 1 (complexipy 9.0.0). `tests/test_sql_slots.py::test_no_sql_literals_outside_the_whitelist_maps`
+    runs the acceptance scan; the remaining literals are in `PROJECT_MATCH`, `Filters.CONDITIONS` and
+    `_FRICTION_BY`.
+  - 604 tests pass (549 + 55 new). No touched file has more ruff, pyright or pylint findings than at 883e632.
+  - On a /tmp copy of the live DB, 33 CLI commands across find/recent/search/analytics/activity/cost/friction/
+    audit/report gave byte-identical output from 883e632 and step 3.
+  - `search()`'s role and automated clauses and `first_tool_audit`'s before-edit clause became fixed SQL with
+    `(? IS NULL OR …)` / `(? = 0 OR …)` params. Their EXPLAIN QUERY PLANs differ from 883e632's only by the extra
+    filter subqueries; each driving access path is unchanged. `activity()`'s `sa.local_date` bounds are a
+    whitelisted `{date_range}` slot (plain comparisons): code review caught that an `(? IS NULL OR …)` form
+    lost the `idx_activity_date` range search and reordered the `GROUP_CONCAT` lists. Every `Filters`
+    condition refers only to `s`, so it compiles in every template.
 
 ## Workflow follow-up
 

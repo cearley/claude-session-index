@@ -65,7 +65,13 @@ def test_every_packaged_query_file_is_loaded():
 
 
 def _all_queries():
-    return [(cls.__name__, name, text) for cls in sql.Queries.registry for name, text in cls.queries.items()]
+    """Fixed queries; templated ones (with `{slots}`) are EXPLAINed filled, in test_sql_slots.py."""
+    return [
+        (cls.__name__, name, text)
+        for cls in sql.Queries.registry
+        for name, text in cls.queries.items()
+        if not sql.slot_names(text)
+    ]
 
 
 @pytest.fixture(scope="module")

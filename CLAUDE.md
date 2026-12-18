@@ -39,7 +39,7 @@ sessions index --session a5b111c6
 
 Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics` — see `README.md` § The CLI.
 
-The test suite lives in `tests/` (37 test modules, 549 tests as of Dec 2026). Run `uv run pytest` before committing.
+The test suite lives in `tests/` (39 test modules, 604 tests as of Dec 2026). Run `uv run pytest` before committing.
 
 ## Architecture
 
@@ -49,7 +49,7 @@ The package (`session_index/`) has nine modules with clear separation of concern
 
 **`schema.py`**: schema creation and migrations. A new DB gets `sql/schema.sql`. Existing DBs run the ordered `STEPS` (`sql/migrations/NNNN_<name>.sql` files and Python functions), tracked by `PRAGMA user_version`. Pre-A0 DBs (version 0) are placed by `infer_version` from their tables and columns. A schema change means a new step plus an edit to `schema.sql`; never edit an existing step. Only writers migrate; read paths never change the schema.
 
-**`sql/__init__.py`**: the SQL layer. `Queries` subclasses (`IndexerSQL`, `SearchSQL`, `AnalyzerSQL`, `MigrationSQL`) load `sql/<module>.sql` files of `-- name: <query>` sections, one `str` attribute per query, and fail at import on a missing or extra name. Call sites read `conn.execute(IndexerSQL.insert_event, params)`. `connect()` is the one connection setup (Row rows, busy timeout, and WAL for writers). New SQL goes in a `.sql` file, not a Python string; `tests/test_sql_loader.py` runs `EXPLAIN` on every query against a fresh schema.
+**`sql/__init__.py`**: the SQL layer. `Queries` subclasses (`IndexerSQL`, `SearchSQL`, `AnalyzerSQL`, `MigrationSQL`) load `sql/<module>.sql` files of `-- name: <query>` sections, one `str` attribute per query, and fail at import on a missing or extra name. Call sites read `conn.execute(IndexerSQL.insert_event, params)`. `connect()` is the one connection setup (Row rows, busy timeout, and WAL for writers). Dynamic queries carry `{slots}` filled only by a `Template` from whitelisted fragments (the `--by` maps and fixed fragments in `search.py` and `analyzer.py`), with `{where}` from `search.Filters`, the shared WHERE builder whose conditions all come from `Filters.CONDITIONS`; values stay `?` parameters, and lists are one JSON param read with `json_each(?)`. New SQL goes in a `.sql` file, not a Python string; `tests/test_sql_loader.py` runs `EXPLAIN` on every fixed query, and `tests/test_sql_slots.py` on every template with each slot filled by each fragment and Filters condition, plus the no-SQL-literals scan.
 
 **`parsing.py`** — Pure transcript parsing, extracted from `indexer.py`: JSONL entries in, a `TranscriptFacts` value out (titles, tools/agents/skills, files, model usage, active time per day, the ordered event log). No DB or filesystem writes — the parsing boundary (DOMAIN.md invariant 4, alongside `topic_capture.py`'s tail-reader).
 
