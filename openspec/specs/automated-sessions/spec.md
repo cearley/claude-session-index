@@ -7,7 +7,7 @@ Defines which sessions are flagged as automated (scratch directories, SDK runs, 
 ## Requirements
 
 ### Requirement: Scratch, SDK and near-empty sessions are flagged automated
-On each parse the system SHALL flag a session as automated when its working directory string starts with `/tmp` or `/private/tmp` (a plain prefix check, so `/tmpfoo` also matches), when its entrypoint is `sdk-cli`, or when it has at most one real user turn and touched no files. Field meanings are defined in `docs/DOMAIN.md` (Session, `is_automated`).
+On each parse the system SHALL flag a session as automated when its working directory is `/tmp` or `/private/tmp` or a path under one of them (so `/tmpfoo` does not match), when its entrypoint is `sdk-cli`, or when it has at most one real user turn and touched no files. Field meanings are defined in `docs/DOMAIN.md` (Session, `is_automated`).
 
 #### Scenario: Scratch directory
 - **WHEN** a session's working directory is under `/tmp`
@@ -33,6 +33,16 @@ On each parse the system SHALL flag a session as automated when its working dire
 - **WHEN** a session has several real user turns from the CLI in a normal project folder
 - **THEN** it SHALL NOT be flagged automated
 - Source: `tests/test_automated_sessions.py::test_ordinary_multi_turn_session_is_not_automated`
+
+#### Scenario: Directory that only starts with tmp
+- **WHEN** a session's working directory is `/tmpfoo/project` or `/private/tmpfoo`
+- **THEN** it SHALL NOT be flagged automated for that reason
+- Source: `tests/test_reindex_metadata.py::test_tmp_lookalike_cwd_is_not_scratch`
+
+#### Scenario: Scratch root itself
+- **WHEN** a session's working directory is exactly `/tmp` or under `/private/tmp`
+- **THEN** it SHALL be flagged automated
+- Source: `tests/test_reindex_metadata.py::test_tmp_root_and_private_tmp_are_scratch`
 
 ### Requirement: Configured projects are flagged automated
 The system SHALL flag a session as automated when any `exclude_projects` entry in config appears, ignoring case, in the session's project folder name or its `project_names` display name (falling back to the folder name).
