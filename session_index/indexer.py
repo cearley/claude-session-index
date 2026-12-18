@@ -59,6 +59,16 @@ def resolve_project_identity(cwd_path: str | None) -> tuple[str | None, str | No
     return display.lower(), display
 
 
+# Scratch/plugin-test roots, not an insecure-tempfile use (nothing is created
+# or opened -- a session's recorded cwd is compared against them).
+SCRATCH_DIRS = ("/tmp", "/private/tmp")  # noqa: S108
+
+
+def _is_under_scratch_dir(cwd: str) -> bool:
+    """True when cwd is a scratch root or a path under one (`/tmpfoo` is not)."""
+    return any(cwd == root or cwd.startswith(root + "/") for root in SCRATCH_DIRS)
+
+
 class SessionIndexer:
     def __init__(self, db_path: Path = None, projects_dirs: list[Path] = None, projects_dir: Path = None):
         self.db_path = db_path or config.get_db_path()
@@ -314,8 +324,7 @@ class SessionIndexer:
         cwd = context.get("cwd")
         # Scratch/plugin-test cwd, not an actual insecure-tempfile use (no file
         # is created or opened here -- just a prefix check on an existing path).
-        tmp_prefixes = ("/private/tmp", "/tmp")  # noqa: S108
-        if cwd and cwd.startswith(tmp_prefixes):
+        if cwd and _is_under_scratch_dir(cwd):
             return True
         if context.get("entrypoint") == "sdk-cli":
             return True
@@ -575,6 +584,8 @@ class SessionIndexer:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                           ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET
+                    project=excluded.project, project_name=excluded.project_name,
+                    file_path=excluded.file_path, start_time=excluded.start_time,
                     title=excluded.title, title_display=excluded.title_display,
                     tags=excluded.tags, client=excluded.client,
                     machine=excluded.machine,
@@ -758,15 +769,23 @@ class SessionIndexer:
             [(data["session_id"], e["seq"], e["ts"], e["kind"], e["name"], e["detail"]) for e in data["events"]],
         )
 
-    def _needs_reparse(self, existing, current_hash: str, force: bool) -> bool:
+    def _needs_reparse(self, existing, current_hash: str, force: bool, path: Path) -> bool:
         """True if a session row must be (re)parsed: forced, missing, hash-changed,
-        or stamped by an older PARSER_VERSION (DOMAIN.md invariant 2)."""
+        moved, or stamped by an older PARSER_VERSION (DOMAIN.md invariant 2).
+        Moved means the recorded file_path is gone and the transcript now sits
+        at `path` (a rename keeps size and mtime, so the hash alone misses it).
+        A recorded path that still exists is the same file reached another way,
+        or a same-id duplicate, so it isn't re-parsed every pass."""
         if force or not existing:
             return True
-        if existing["file_hash"] != current_hash:
+        if existing["file_hash"] != current_hash or self._was_moved(existing["file_path"], path):
             return True
         stored_version = existing["parser_version"]
         return stored_version is None or stored_version < PARSER_VERSION
+
+    @staticmethod
+    def _was_moved(recorded: str | None, path: Path) -> bool:
+        return bool(recorded) and recorded != str(path) and not Path(recorded).exists()
 
     def backfill_all(self, progress_interval: int = 100, force: bool = False) -> dict:
         """Index all existing sessions. Returns stats dict.
@@ -797,9 +816,10 @@ class SessionIndexer:
             session_id = session_path.stem
             current_hash = self._file_hash(session_path)
             existing = self.conn.execute(
-                "SELECT file_hash, source_env, parser_version FROM sessions WHERE session_id=?", (session_id,)
+                "SELECT file_hash, file_path, source_env, parser_version FROM sessions WHERE session_id=?",
+                (session_id,),
             ).fetchone()
-            if not self._needs_reparse(existing, current_hash, force):
+            if not self._needs_reparse(existing, current_hash, force, session_path):
                 # Backfill source_env for sessions that were indexed before this column existed
                 if existing["source_env"] is None:
                     self.conn.execute("UPDATE sessions SET source_env=? WHERE session_id=?", (source_env, session_id))
@@ -839,10 +859,11 @@ class SessionIndexer:
                     current_hash = self._file_hash(session_path)
 
                     existing = self.conn.execute(
-                        "SELECT file_hash, parser_version FROM sessions WHERE session_id=?", (session_id,)
+                        "SELECT file_hash, file_path, parser_version FROM sessions WHERE session_id=?",
+                        (session_id,),
                     ).fetchone()
 
-                    if not self._needs_reparse(existing, current_hash, force):
+                    if not self._needs_reparse(existing, current_hash, force, session_path):
                         stats["unchanged"] += 1
                         continue
 

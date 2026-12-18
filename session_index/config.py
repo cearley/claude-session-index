@@ -234,9 +234,11 @@ def init_config():
     return True
 
 
-def ensure_indexed(db_path: Path = None) -> bool:
+def ensure_indexed(db_path: Path = None, projects_dirs: list[Path] | None = None) -> bool:
     """Auto-index on first use if database is empty or missing.
 
+    `projects_dirs` should be the directories the calling command resolved
+    (e.g. from --projects-dir); None means the configured/discovered ones.
     Returns True if backfill was triggered.
     """
     import sqlite3
@@ -270,7 +272,7 @@ def ensure_indexed(db_path: Path = None) -> bool:
                 from .indexer import SessionIndexer
             except ImportError:
                 from indexer import SessionIndexer
-        indexer = SessionIndexer(db_path=db_path)
+        indexer = SessionIndexer(db_path=db_path, projects_dirs=projects_dirs)
         indexer.connect()
         indexer.backfill_all()
         indexer.close()
