@@ -77,7 +77,7 @@ SESSION_INDEX_PROJECTS=~/.claude-personal/projects:~/.claude-work/projects:~/.cl
 ```
 Or use `projects_dirs` (list) in `config.json`. Single-path values work unchanged for backward compat.
 
-Each session is tagged with an `env:<name>` label in results (derived from its source directory). Use `--env` on `recent`, `find`, and `analytics` to filter by environment — pass a substring or `current` to resolve `CLAUDE_CONFIG_DIR`:
+Each session is tagged with an `env:<name>` label in results (derived from its source directory). Use `--env` on `recent`, `find`, and `analytics` to filter by environment — pass the name from the label exactly (`personal`, `claude` for the default `~/.claude`), a config dir path (relative paths and `~` are resolved), or `current` to resolve `CLAUDE_CONFIG_DIR`:
 ```bash
 sessions recent --env personal
 sessions recent --env current      # resolves CLAUDE_CONFIG_DIR

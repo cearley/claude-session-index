@@ -7,6 +7,7 @@ cli.py is the only CLI built on top of it (the standalone `session-search`
 entry point now points at cli.main too -- see pyproject.toml).
 """
 
+import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -46,6 +47,51 @@ PROJECT_MATCH = (
 def project_match_params(text: str) -> list[str]:
     """PROJECT_MATCH's params for `--project <text>`."""
     return [f"%{text}%"] * 3
+
+
+def _env_dir(path: str) -> str:
+    """An environment's config dir from a `source_env` (its `projects` dir)
+    or a user-given path: `~` expanded, trailing `/` and `/projects` dropped."""
+    p = os.path.expanduser(path).rstrip("/")
+    return p[: -len("/projects")] if p.endswith("/projects") else p
+
+
+def env_name(source_env: str) -> str:
+    """The name shown as `env:<name>`: `~/.claude-work/projects` -> `work`,
+    `~/.claude/projects` -> `claude`, any other dir -> its last segment."""
+    name = _env_dir(source_env).split("/")[-1]
+    if name.startswith(".claude-"):
+        return name[len(".claude-") :]
+    return "claude" if name == ".claude" else name
+
+
+def env_matches(source_env: str, env: str) -> bool:
+    """`--env` rule: a value containing `/` names one directory exactly;
+    anything else must equal the env name."""
+    if "/" in env:
+        return _env_dir(source_env) == _env_dir(env)
+    return env_name(source_env) == env
+
+
+def env_dirs(conn) -> list[str]:
+    """Sorted `source_env` values (projects dirs) that have indexed sessions."""
+    rows = conn.execute("SELECT DISTINCT source_env FROM sessions WHERE source_env IS NOT NULL").fetchall()
+    return sorted(r[0] for r in rows)
+
+
+def env_names(conn) -> list[str]:
+    """Sorted names of the environments that have indexed sessions."""
+    return sorted({env_name(d) for d in env_dirs(conn)})
+
+
+def env_condition(conn, env: str) -> tuple[str, list]:
+    """SQL condition (and params) keeping sessions from the environment(s) `env`
+    names. `env` is already resolved (see cli._resolve_env): a name, or an
+    absolute config-dir path; this does no validation."""
+    matched = [d for d in env_dirs(conn) if env_matches(d, env)]
+    if not matched:
+        return "0", []
+    return f"s.source_env IN ({', '.join('?' * len(matched))})", matched
 
 
 def period_cutoff(days: int) -> str:
@@ -360,8 +406,9 @@ class SessionSearch:
             params.append(1 if has_compaction else 0)
 
         if env:
-            conditions.append("s.source_env LIKE ?")
-            params.append(f"%{env}%")
+            env_sql, env_params = env_condition(self.conn, env)
+            conditions.append(env_sql)
+            params.extend(env_params)
 
         if branch:
             conditions.append("s.git_branch LIKE ?")
