@@ -3,12 +3,13 @@
 Session topic capture — hook script for live topic tracking.
 
 Single script handles all 4 hook events via CLAUDE_HOOK_EVENT_NAME env var:
-- UserPromptSubmit: Every 10 exchanges, extract topic from recent messages
+- UserPromptSubmit: Every 10 real user turns, extract topic from recent messages
 - PreCompact: Always capture (last chance before context loss). Fires before
   the compaction summary exists, so this uses the last real prompt.
 - PostCompact: Capture from the payload's compact_summary (no transcript read)
-- SessionEnd: Capture final topic + trigger full session index update, and
-  remove the session's topics_dir/{session_id}.txt file
+- SessionEnd: Remove the session's topics_dir/{session_id}.txt file and state
+  entry, prune other sessions' stale leftovers, capture a final topic, then
+  re-index this session
 
 Topic extraction: parse last 3 user messages from JSONL, take first
 substantive sentence of most recent, truncate to 60 chars. No API calls.
@@ -22,7 +23,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 try:
@@ -33,7 +34,8 @@ except ImportError:
     import text as text_rules
 
 # Config
-TOPIC_INTERVAL = 10  # Capture topic every N exchanges
+TOPIC_INTERVAL = 10  # Capture topic every N real user turns
+STALE_AFTER = timedelta(days=7)  # leftovers from sessions that never reached SessionEnd
 STATE_FILE = Path.home() / ".session-index" / "topic-capture-state.json"
 
 # Topic-worthiness noise (filler/non-answers) -- separate from harness-wrapper
@@ -78,11 +80,11 @@ def get_hook_event() -> str:
 
 
 def get_exchange_count(session_path: Path) -> int:
-    """Count user messages in session JSONL (reliable per-session count).
-
-    We count directly from the file rather than using the exchange counter
-    state file, which lumps all sessions under 'unknown' due to broken
-    CLAUDE_SESSION_ID env var.
+    """Count real user turns (real prompts and slash commands, per
+    text.classify_user_entry) in a session's JSONL -- the same count the
+    indexer stores as exchange_count. Tool results and other noise entries
+    don't count. Counted from the file rather than an exchange counter state
+    file, which lumped all sessions under 'unknown' (broken CLAUDE_SESSION_ID).
     """
     if not session_path or not session_path.exists():
         return 0
@@ -90,11 +92,27 @@ def get_exchange_count(session_path: Path) -> int:
     try:
         with open(session_path, encoding="utf-8", errors="ignore") as f:
             for line in f:
-                if '"type":"user"' in line or '"type": "user"' in line:
+                entry = _user_entry(line)
+                if entry and text_rules.classify_user_entry(entry).kind in _REAL_TURN_KINDS:
                     count += 1
-    except:
+    except OSError:
         pass
     return count
+
+
+_REAL_TURN_KINDS = (text_rules.EntryKind.REAL, text_rules.EntryKind.SLASH_COMMAND)
+
+
+def _user_entry(line: str) -> dict | None:
+    """The decoded entry if this JSONL line is a `type: "user"` entry. The
+    substring check skips decoding every assistant/tool line."""
+    if '"user"' not in line:
+        return None
+    try:
+        entry = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    return entry if isinstance(entry, dict) and entry.get("type") == "user" else None
 
 
 def load_state() -> dict:
@@ -106,9 +124,48 @@ def load_state() -> dict:
     return {}
 
 
+def _stamp(entry: dict) -> dict:
+    return {**entry, "updated_at": datetime.now().isoformat()}
+
+
+def prune_stale(state: dict) -> dict:
+    """Drop leftovers from sessions that never reached SessionEnd (crashed or
+    killed): state entries not updated within STALE_AFTER, and topic files
+    not modified within it. Entries written before entries carried an
+    updated_at are stamped now rather than dropped."""
+    cutoff = datetime.now() - STALE_AFTER
+    kept = {}
+    for sid, entry in state.items():
+        updated = _parse_time(entry.get("updated_at")) if isinstance(entry, dict) else None
+        if updated is None:
+            kept[sid] = _stamp(entry if isinstance(entry, dict) else {})
+        elif updated >= cutoff:
+            kept[sid] = entry
+    topic_dir = config.get_topics_dir()
+    if topic_dir.is_dir():
+        for topic_file in topic_dir.glob("*.txt"):
+            try:  # another hook process may remove it first
+                if datetime.fromtimestamp(topic_file.stat().st_mtime) < cutoff:
+                    topic_file.unlink(missing_ok=True)
+            except OSError:
+                continue
+    return kept
+
+
+def _parse_time(value) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+
+
 def save_state(state: dict):
+    """Write the state file atomically, so a hook reading it concurrently
+    never sees a half-written file (and saves `{}` over everyone's state)."""
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps(state))
+    tmp = STATE_FILE.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(state))
+    os.replace(tmp, STATE_FILE)
 
 
 def find_session_file(session_id: str) -> Path | None:
@@ -141,28 +198,7 @@ def extract_recent_user_messages(session_path: Path, count: int = 3) -> list[str
 
         # Parse in reverse to find user messages
         for line in reversed(lines):
-            try:
-                entry = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-
-            if entry.get("type") != "user":
-                continue
-
-            if entry.get("isCompactSummary"):
-                continue
-
-            raw_content = entry.get("message", {}).get("content", "")
-            if text_rules.is_tool_result_only(raw_content):
-                continue
-
-            content = text_rules.extract_text_from_content(raw_content)
-            if not content:
-                continue
-            if text_rules.is_interrupt(content) or text_rules.is_skill_body(content):
-                continue
-            content = text_rules.strip_wrappers(content)
-
+            content = _candidate_text(line)
             if not content or len(content) < 15:
                 continue
 
@@ -179,6 +215,22 @@ def extract_recent_user_messages(session_path: Path, count: int = 3) -> list[str
 
     messages.reverse()  # Chronological order
     return messages
+
+
+def _candidate_text(line: str) -> str | None:
+    """A JSONL line's topic-candidate text, per text.classify_user_entry (the
+    indexer's rules): a real prompt's cleaned text, or a slash command's
+    arguments. Everything else (tool results, compaction summaries,
+    interrupts, skill bodies, noise, bare slash commands) yields None."""
+    entry = _user_entry(line)
+    if not entry:
+        return None
+    classified = text_rules.classify_user_entry(entry)
+    if classified.kind == text_rules.EntryKind.REAL:
+        return classified.text
+    if classified.kind == text_rules.EntryKind.SLASH_COMMAND:
+        return classified.slash_args or None
+    return None
 
 
 def extract_topic(messages: list[str]) -> str | None:
@@ -293,6 +345,10 @@ def handle_user_prompt_submit(session_id: str):
     state = load_state()
     session_state = state.get(session_id, {"last_capture_at": 0})
     last_capture = session_state.get("last_capture_at", 0)
+    if last_capture > exchange_count:
+        # Written before captures counted real turns (it held raw user-line
+        # counts); the real-turn count only grows, so this point is stale.
+        last_capture = 0
 
     # Capture at intervals: 10, 20, 30, etc.
     if exchange_count < TOPIC_INTERVAL:
@@ -310,7 +366,7 @@ def handle_user_prompt_submit(session_id: str):
     write_topic_db(session_id, topic, "hook_periodic", exchange_count)
 
     # Update state
-    state[session_id] = {"last_capture_at": exchange_count}
+    state[session_id] = _stamp({"last_capture_at": exchange_count})
     save_state(state)
 
 
@@ -361,12 +417,20 @@ def handle_post_compact(session_id: str):
 
 
 def handle_session_end(session_id: str):
-    """Handle SessionEnd — final topic + full index update.
+    """Handle SessionEnd — cleanup, final topic, then a re-index of this session.
 
-    The status-line topic file is removed first: the session is over, so nothing
-    reads it again, and SessionEnd's short hook timeout may cut off the index pass.
+    Cleanup comes first: the status-line topic file and the state entry are
+    no longer needed, and SessionEnd's short hook timeout may cut off the index
+    pass. Leftovers from sessions that never got a SessionEnd are pruned too.
     """
     (config.get_topics_dir() / f"{session_id}.txt").unlink(missing_ok=True)
+    state = load_state()
+    state.pop(session_id, None)
+    try:
+        state = prune_stale(state)
+    except OSError as e:  # housekeeping only -- never block the real work below
+        print(f"Topic-capture prune skipped: {e}", file=sys.stderr)
+    save_state(state)
 
     session_path = find_session_file(session_id)
     if not session_path:
@@ -379,13 +443,8 @@ def handle_session_end(session_id: str):
         exchange_count = get_exchange_count(session_path)
         write_topic_db(session_id, topic, "hook_session_end", exchange_count)
 
-    # Full session index update
+    # Re-index this session's transcript
     trigger_full_index(session_id, session_path)
-
-    # Clean up state for this session
-    state = load_state()
-    state.pop(session_id, None)
-    save_state(state)
 
 
 def main():

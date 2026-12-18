@@ -40,6 +40,7 @@ and synthesizes in-session via a subagent. See skills/session-index/SKILL.md.
 
 import csv
 import os
+import shlex
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -173,8 +174,10 @@ def _resume_command(r: dict) -> str:
     [CLAUDE_CONFIG_DIR=<env dir>] claude --resume <id>`. CLAUDE_CONFIG_DIR is
     left out for the default ~/.claude environment -- recognized by name, not
     by comparing against this machine's actual home directory, since the
-    session being resumed may not be this machine's."""
-    cwd = r.get("cwd") or "?"
+    session being resumed may not be this machine's. Paths are shell-quoted,
+    and the `cd` part is dropped when no cwd was recorded."""
+    cwd = r.get("cwd")
+    cd = f"cd {shlex.quote(cwd)} && " if cwd else ""
     prefix = ""
     source_env = r.get("source_env")
     if source_env:
@@ -182,8 +185,8 @@ def _resume_command(r: dict) -> str:
         if env_dir.endswith("/projects"):
             env_dir = env_dir[: -len("/projects")]
         if not env_dir.endswith("/.claude"):
-            prefix = f"CLAUDE_CONFIG_DIR={env_dir} "
-    return f"cd {cwd} && {prefix}claude --resume {r['session_id']}"
+            prefix = f"CLAUDE_CONFIG_DIR={shlex.quote(env_dir)} "
+    return f"{cd}{prefix}claude --resume {r['session_id']}"
 
 
 def _format_resume_meta(r: dict) -> str:

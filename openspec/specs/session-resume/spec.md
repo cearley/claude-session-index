@@ -77,7 +77,7 @@ The system SHALL list under `Files touched:` up to eight of the session's touche
 - Source: (untested) `session_index/cli.py` `_format_resume_files`
 
 ### Requirement: Resume card shows the last compaction summary
-The system SHALL show one of the session's compaction-summary topics, when it has any, as `Last compaction summary: <text>`, where the text is that topic (the summary cut to 120 characters). All summaries from one parse share a capture time, so with several the one shown is arbitrary.
+The system SHALL show the session's latest compaction-summary topic, when it has any, as `Last compaction summary: <text>`, where the text is that topic (the summary cut to 120 characters). With several, it SHALL show the latest: the most recently captured, and among summaries captured together (one parse), the one that comes last in the transcript.
 
 #### Scenario: Compacted session
 - **WHEN** a session was compacted
@@ -88,6 +88,11 @@ The system SHALL show one of the session's compaction-summary topics, when it ha
 - **WHEN** a session was never compacted
 - **THEN** no compaction summary line SHALL be shown
 - Source: `tests/test_resume.py::test_latest_compaction_summary_is_none_without_compaction`
+
+#### Scenario: Several summaries from one parse
+- **WHEN** a session's transcript holds two compaction summaries and it is indexed once
+- **THEN** the card SHALL show the second one
+- Source: `tests/test_reindex_metadata.py::test_latest_compaction_summary_is_the_last_in_the_transcript`
 
 ### Requirement: Resume card prints a ready-to-run resume command
 The system SHALL end each card with `→ cd <cwd> && [CLAUDE_CONFIG_DIR=<env dir>] claude --resume <session_id>`, where the env dir is the session's source environment without its trailing `/projects`. `CLAUDE_CONFIG_DIR` SHALL be left out when the environment directory is named `.claude` (the default), judged by name rather than by this machine's home directory.

@@ -7,7 +7,7 @@ Defines how the indexer turns Claude Code transcript files into database rows: i
 ## Requirements
 
 ### Requirement: Incremental indexing
-`sessions index` with no flags SHALL scan every configured projects directory, parse each transcript that is new or needs a re-parse, leave the rest alone, and print one summary line with the counts of new/updated, unchanged and errored sessions.
+`sessions index` with no flags SHALL scan every configured projects directory, parse each transcript that is new or needs a re-parse, leave the rest alone, and print one summary line with the counts of new/updated, unchanged and errored sessions. A transcript needs a re-parse when it has no row, its size or modification time changed, its row was parsed by an older parser version, or its recorded `file_path` no longer exists and the transcript was found at a different path (a move).
 
 #### Scenario: Nothing to index
 - **WHEN** the database already has sessions and the user runs `sessions index` against a projects directory with no new transcripts
@@ -17,38 +17,40 @@ Defines how the indexer turns Claude Code transcript files into database rows: i
 #### Scenario: New or changed transcript picked up
 - **WHEN** a transcript has no row yet, or its file size or modification time changed since it was last indexed
 - **THEN** the system SHALL re-parse it and count it as new/updated
-- Source: (untested) `session_index/indexer.py` `index_incremental`, `_needs_reparse`, `_file_hash`
+- Source: `tests/test_reindex_metadata.py::test_incremental_reparses_a_transcript_that_grew`
+
+#### Scenario: Moved transcript picked up
+- **WHEN** a transcript is moved to another project folder with its size and modification time unchanged, and the user runs `sessions index`
+- **THEN** the system SHALL re-parse it, count it as new/updated, and record its new `file_path` and `project`
+- Source: `tests/test_reindex_metadata.py::test_incremental_reparses_a_moved_transcript`
 
 #### Scenario: Unchanged transcript skipped
-- **WHEN** a transcript's size and modification time are unchanged and its row was parsed by the current parser version
+- **WHEN** a transcript's size and modification time are unchanged, it was not moved, and its row was parsed by the current parser version
 - **THEN** the system SHALL NOT re-parse it and SHALL count it as unchanged
 - Source: `tests/test_parser_version.py::test_backfill_skips_unchanged_hash_and_current_version` (same `_needs_reparse` check as `index_incremental`)
 
+#### Scenario: Same transcript reachable through two directories
+- **WHEN** two configured projects directories reach the same transcript (for example one is a symlink to the other) and the user runs `sessions index` twice
+- **THEN** the second pass SHALL count both as unchanged, because the recorded path still exists
+- Source: `tests/test_reindex_metadata.py::test_same_file_reachable_twice_settles`
+
 ### Requirement: Backfill indexing
-`sessions index --backfill` SHALL walk every transcript in every configured projects directory, re-parse the ones that need it, and report how many were indexed, unchanged and errored. A skipped row with no recorded environment SHALL have its environment filled in.
+`sessions index --backfill` SHALL walk every transcript in every configured projects directory, re-parse the ones that need it (as defined under Incremental indexing), and report how many were indexed, unchanged and errored. A skipped row with no recorded environment SHALL have its environment filled in.
 
 #### Scenario: Second backfill skips unchanged rows
 - **WHEN** the user backfills twice with no transcript changes in between
 - **THEN** the second pass SHALL index 0 sessions and skip each one
 - Source: `tests/test_parser_version.py::test_backfill_skips_unchanged_hash_and_current_version`
 
+#### Scenario: Moved transcript re-parsed
+- **WHEN** a transcript is moved to another project folder with its size and modification time unchanged, and the user backfills
+- **THEN** the system SHALL re-parse it and record its new `file_path`
+- Source: `tests/test_reindex_metadata.py::test_backfill_reparses_a_moved_transcript`
+
 #### Scenario: Environment filled in on skipped rows
 - **WHEN** a backfill skips an up-to-date row that has no recorded environment
 - **THEN** the system SHALL record the projects directory it was found under, without re-parsing
 - Source: (untested) `session_index/indexer.py` `backfill_all`
-
-### Requirement: First run indexes automatically
-Any `sessions` subcommand (bare `sessions` only prints help) SHALL run a full backfill first when the database is missing, has no sessions table, or has no sessions. This first-run backfill SHALL use the configured or discovered projects directories, not `--projects-dir`.
-
-#### Scenario: First run ignores --projects-dir
-- **WHEN** the database is empty and the user runs `sessions --projects-dir /path/x recent`
-- **THEN** the first-run backfill SHALL scan the configured or discovered directories, not `/path/x`
-- Source: (untested) `session_index/cli.py:1019`, `session_index/config.py:273`; worked around in `tests/test_cli_characterization.py:366-369`
-
-#### Scenario: Empty database on first command
-- **WHEN** the user runs any `sessions` subcommand and the database has no sessions
-- **THEN** the system SHALL print a first-run notice, backfill all sessions, and then run the command
-- Source: (untested) `session_index/config.py` `ensure_indexed`, called from `session_index/cli.py` `main`
 
 ### Requirement: Parser-version-driven re-parse
 The system SHALL re-parse a row whose stored parser version is older than the current `PARSER_VERSION`, or missing, even when the transcript file is unchanged, and SHALL stamp every parsed row with the current version.
@@ -82,15 +84,30 @@ The system SHALL re-parse a row whose stored parser version is older than the cu
 - Source: (untested) `session_index/cli.py` `_cmd_index`
 
 ### Requirement: Single-session indexing
-`sessions index --session <id>` SHALL index the one transcript whose filename is `<id>.jsonl` in any configured projects directory, always re-parsing it, and SHALL exit non-zero when it can't be found or indexed.
+`sessions index --session <id>` SHALL index the one transcript whose filename is `<id>.jsonl` in any configured projects directory, or, when no such file exists and `<id>` is shorter than 36 characters, the one transcript whose filename starts with `<id>`, always re-parsing it. It SHALL exit non-zero when the transcript can't be found or indexed, or when the prefix matches more than one transcript.
 
 #### Scenario: Session indexed
 - **WHEN** the user runs `sessions index --session basic-session` and that transcript exists
 - **THEN** the system SHALL print `Indexed: basic-session`
 - Source: `tests/test_cli_characterization.py::test_index_single_session`
 
+#### Scenario: Prefix
+- **WHEN** the user runs `sessions index --session basic-se` and only `basic-session.jsonl` starts with it
+- **THEN** the system SHALL index `basic-session`
+- Source: `tests/test_search_and_id_lookup.py::test_index_session_accepts_a_prefix`
+
+#### Scenario: Full-length ID is not a prefix
+- **WHEN** `<id>` is 36 characters or longer and no `<id>.jsonl` exists, but a transcript whose filename starts with `<id>` does
+- **THEN** the system SHALL NOT index that transcript and SHALL report the session as not found
+- Source: `tests/test_search_and_id_lookup.py::test_index_session_full_length_id_is_not_a_prefix`
+
+#### Scenario: Ambiguous prefix
+- **WHEN** the prefix matches transcripts for more than one session ID
+- **THEN** the system SHALL print the `Ambiguous session ID` error (see session-search) to stderr and exit with status 1, indexing nothing
+- Source: `tests/test_search_and_id_lookup.py::test_index_session_ambiguous_prefix_fails`, `tests/test_search_and_id_lookup.py::test_standalone_indexer_ambiguous_prefix_exits_cleanly` (the `session-index --index` entry point)
+
 #### Scenario: Session not found
-- **WHEN** no configured projects directory holds `<id>.jsonl`
+- **WHEN** no configured projects directory holds `<id>.jsonl` or a transcript starting with `<id>`
 - **THEN** the system SHALL print `Session file not found: <id>` and `Failed to index: <id>` to stderr and exit with status 1
 - Source: (untested) `session_index/indexer.py` `index_session`, `session_index/cli.py` `_cmd_index`
 
@@ -136,12 +153,12 @@ Re-indexing SHALL never delete or rewrite topics captured live by the hooks (`ho
 - Source: (untested) `session_index/indexer.py:688-704`. The cited `tests/test_hook_topics_survive_reindex.py::test_compaction_summary_topics_are_added_not_duplicated_on_reindex` asserts only that row ids are unique, which is always true
 
 ### Requirement: Session id collision warning
-The system SHALL print a warning to stderr, then carry on with the write, when a session id is written from a different environment than the one it was previously indexed from. It SHALL NOT warn when the same environment re-indexes the session.
+The system SHALL print a warning to stderr, then carry on with the write, when a session id is written from a different environment than the one it was previously indexed from. It SHALL NOT warn when the same environment re-indexes the session. The write SHALL replace the whole row, so afterwards the row's `file_path`, `project` and environment are the newer file's.
 
 #### Scenario: Same id from another environment
 - **WHEN** a session id already indexed from one projects directory is indexed again from a different one
-- **THEN** stderr SHALL contain `WARNING` and the session id, and the write SHALL proceed
-- Source: `tests/test_parser_version.py::test_warns_on_cross_environment_session_id_collision`
+- **THEN** stderr SHALL contain `WARNING` and the session id, the write SHALL proceed, and the row's `file_path` SHALL be the newer file's
+- Source: `tests/test_parser_version.py::test_warns_on_cross_environment_session_id_collision`, `tests/test_reindex_metadata.py::test_collision_overwrite_updates_file_path`
 
 #### Scenario: Same environment re-index
 - **WHEN** a session is re-indexed from the same projects directory
@@ -165,3 +182,34 @@ The system SHALL count a transcript that can't be read as an error and continue,
 - **WHEN** a readable transcript has an entry whose shape breaks the parser (for example a non-string custom title)
 - **THEN** the error SHALL propagate instead of being swallowed
 - Source: `tests/test_error_handling.py::test_bug_inside_scan_transcript_propagates_instead_of_being_swallowed`
+
+### Requirement: A re-parse rewrites every session column
+Whenever the system re-parses a transcript (incremental, backfill, forced or single-session), it SHALL overwrite every column of the session's row with the freshly parsed values, including `project`, `project_name`, `file_path` and `start_time`. A `project_names` config change SHALL reach an existing row on that row's next re-parse; a config change alone does not trigger one.
+
+#### Scenario: project_names change reaches an existing row
+- **WHEN** a session was indexed, its folder is then mapped to `Demo Renamed` in `project_names`, and the session is re-parsed
+- **THEN** its `project_name` SHALL be `Demo Renamed`
+- Source: `tests/test_reindex_metadata.py::test_reparse_updates_project_name`
+
+#### Scenario: Start time changes
+- **WHEN** a transcript's first entry is rewritten with an earlier timestamp and the session is re-parsed
+- **THEN** its `start_time` SHALL be the new, earlier timestamp
+- Source: `tests/test_reindex_metadata.py::test_reparse_updates_start_time`
+
+### Requirement: First run indexes the resolved projects directories
+Any `sessions` subcommand (bare `sessions` only prints help) SHALL run a full backfill first when the database is missing, has no sessions table, or has no sessions. This first-run backfill SHALL scan the same projects directories the command resolved: `--projects-dir` when given, otherwise the configured or discovered ones.
+
+#### Scenario: First run honors --projects-dir
+- **WHEN** the database is empty and the user runs `sessions --projects-dir /path/x recent`
+- **THEN** the first-run backfill SHALL scan `/path/x`, and `recent` SHALL list the sessions found there
+- Source: `tests/test_reindex_metadata.py::test_first_run_backfill_honors_projects_dir`
+
+#### Scenario: Empty database on first command
+- **WHEN** the user runs any `sessions` subcommand and the database has no sessions
+- **THEN** the system SHALL print a first-run notice, backfill all sessions, and then run the command
+- Source: `tests/test_reindex_metadata.py::test_ensure_indexed_backfills_the_given_dirs`, `tests/test_reindex_metadata.py::test_first_run_backfill_honors_projects_dir`
+
+#### Scenario: Database already has sessions
+- **WHEN** the database has at least one session
+- **THEN** the system SHALL NOT backfill before running the command
+- Source: `tests/test_reindex_metadata.py::test_ensure_indexed_leaves_a_populated_db_alone`

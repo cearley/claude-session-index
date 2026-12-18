@@ -105,9 +105,11 @@ with no enforced FK beyond `ON DELETE CASCADE`, plus one many-to-one relationshi
 An append-only timeline entry: something worth remembering happened at a point in the
 session. Not a summary of the whole session — a point-in-time marker.
 
-- `topic` (≤120 chars), `captured_at`, `exchange_number` (nullable), `source`
+- `topic` (≤120 chars), `captured_at`, `exchange_number` (nullable; for hook rows, the
+  session's real-turn count at capture, the same unit as `sessions.exchange_count`;
+  hook rows written before v1.0.1 hold a raw user-line count instead), `source`
 - `source` is the real type discriminator, an open string enum with five known values:
-  `hook_periodic` (every 10 exchanges, live), `hook_precompact` (just before context is
+  `hook_periodic` (every 10 real user turns, live), `hook_precompact` (just before context is
   cut; last real prompt), `hook_postcompact` (just after, from the hook payload's
   `compact_summary`), `hook_session_end` (final capture), `compaction_summary` (pulled from the
   transcript's own `type: summary` entries during indexing).
