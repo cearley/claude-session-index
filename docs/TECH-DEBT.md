@@ -106,6 +106,38 @@ explicit scope note below. This is the last step of Phase P0.
 | `indexer.py::main()` (the `session-index` entry point) | Explicitly out of scope per the plan: not in complexipy's failure list, and serves direct indexer control (`--backfill`, `--incremental`, single-session re-index, `--stats`) that `sessions index` doesn't fully overlap with. |
 | Complexipy threshold check in CI/lint-delta | Optional follow-up noted in the plan's Verification section, not blocking: would stop N4-N9 from silently re-bloating `main()`/`_parse_session` the way this review caught. |
 
+## Open items to revisit
+
+Known gaps that were deliberately left unfixed and still need a decision.
+Keep each entry until it ships or is explicitly dropped.
+
+### Search terms split between prompt and reply don't match
+
+- **Status:** open, deferred at the 2026-12-18 spec-gap triage
+  (`openspec/changes/archive/2026-12-18-baseline-v1-specs/proposal.md`,
+  "Gaps noted while writing"). Every other gap from that list has shipped
+  (PRs #4-#11).
+- **Behavior:** `sessions "<a> <b>"` matches a session only if one role's
+  text (your prompts, Claude's replies, or compaction summaries) contains
+  every term. If `a` appears only in your prompt and `b` only in Claude's
+  reply, the session is not found. The spec currently records this as
+  intended: `openspec/specs/session-search/spec.md`, scenario "Terms split
+  across roles" (still marked untested).
+- **Cause:** the FTS5 table `session_content` holds one row per
+  (session, role) (`SessionIndexer._ensure_session_content_table`, `indexer.py`), and
+  FTS5 matches all terms within a single row.
+- **Why deferred:** fixing it means redesigning the FTS layout, not a
+  small patch. Options to weigh:
+  - an extra combined row per session holding every role's text, used when
+    no `--mine`/`--claude` role filter is given;
+  - a per-term query per role, intersected by session in SQL;
+  - accepting the limit, and documenting it in README/SKILL.md.
+  Each affects index size, ranking/snippets (which role "matched"), and
+  needs a `PARSER_VERSION` bump or an FTS rebuild.
+- **Next step:** open an OpenSpec change (`session-search` delta that
+  replaces the "Terms split across roles" scenario), decide the design, and
+  implement test-first.
+
 ## After this phase
 
 Resume at Phase P1 of `.omc/plans/session-roadmap-remaining.md` (N4 /
