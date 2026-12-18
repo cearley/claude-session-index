@@ -1,5 +1,63 @@
 # Changelog
 
+## [1.0.0](https://github.com/cearley/claude-session-index/compare/claude-session-index-v0.5.0...claude-session-index-v1.0.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* point session-search/session-analyze at the unified sessions CLI
+* remove the direct-API `synthesize` command; cross-session synthesis now runs in-session through the session-index skill ([d351cce](https://github.com/cearley/claude-session-index/commit/d351cce7c800eda03641cdbe9a9dd6b46726f0a9))
+* schema migrates to 10 tables (`PARSER_VERSION` 14) on first run; run `sessions index --force` to re-parse existing rows
+
+### Features
+
+* add friction signals (N8) ([ae50397](https://github.com/cearley/claude-session-index/commit/ae50397f804be138d9e526619b6653325f072405))
+* add memory-workflow overhead report (N9) ([54fb809](https://github.com/cearley/claude-session-index/commit/54fb80927ffcb2e07a52b60da0bd2f00a66e792c))
+* add PostCompact handler storing the compaction summary (S4) ([aa9ad66](https://github.com/cearley/claude-session-index/commit/aa9ad66c59a2720d804d81003023752f81bd0bcf))
+* add session_events and sessions audit first-tool (N7) ([00ca610](https://github.com/cearley/claude-session-index/commit/00ca61092a58fa07ffa84fe42509a0ab9fba6c66))
+* add sessions activity (active time by day/project) (N5) ([681faf1](https://github.com/cearley/claude-session-index/commit/681faf17d8b0650891bcba3f686b9aca5460a455))
+* add sessions cost (N4) ([edc8f02](https://github.com/cearley/claude-session-index/commit/edc8f02cc7a13a736a39d71a8974b362a00482ae))
+* add sessions resume, serving UC5 (N3) ([3d7acd7](https://github.com/cearley/claude-session-index/commit/3d7acd7aa5cf55c07aed13d95afd789523cc3158))
+* break down analytics by env/model/skill/MCP server, add cost (S2) ([b5d54d3](https://github.com/cearley/claude-session-index/commit/b5d54d35d6997b2a25a358fc96832f092ffb0061))
+* configure real clients, fall back to default_client (F7 wrap-up) ([8e3eea0](https://github.com/cearley/claude-session-index/commit/8e3eea0667a1f28cc7c7c83e64fd84127638f105))
+* flag automated sessions, excluded by default (N6) ([e4770ea](https://github.com/cearley/claude-session-index/commit/e4770ea679ccbe77c39905be84c402e8ecde8f84))
+* index Claude's replies and compaction summaries for search (N1) ([3c39fc8](https://github.com/cearley/claude-session-index/commit/3c39fc8965d1afd0ca7fb8091f33c5ba3f868d5c))
+* **indexer:** add parser_version and a session_id collision warning (F0) ([73dadc4](https://github.com/cearley/claude-session-index/commit/73dadc416b8cf40f43b58132986e458904f858d5))
+* **indexer:** compute active_minutes and active_days, not just wall-clock span (F4) ([01199ce](https://github.com/cearley/claude-session-index/commit/01199ce932c49c63da7de5817c6696e42ae70f04))
+* model/exchange-count accuracy via session_models (F6) ([ac82345](https://github.com/cearley/claude-session-index/commit/ac82345fd95705265bbbd9d803c9a4e09a870e41))
+* promote Project to a real entity, capture cwd/branch/version/entrypoint (F5) ([c99d955](https://github.com/cearley/claude-session-index/commit/c99d955ef54a69ee56ae501f27075c9077f554af))
+* track Agent/Skill/slash-command use and detect real compaction (F2, F3) ([263fc03](https://github.com/cearley/claude-session-index/commit/263fc03416222bcb8a3b1276d033088683403f3b))
+* track files touched per session (N2) ([dc5df61](https://github.com/cearley/claude-session-index/commit/dc5df617c6c8c0d520191c71db7b93e03c7d79c7))
+* unify noise/text cleaning into session_index/text.py (F1) ([d89d19f](https://github.com/cearley/claude-session-index/commit/d89d19fdde7de3e76e2ddfabde01d9084df7ac66))
+* write machine properly, auto-derive tags, drop direct-API synthesize (F7) ([d351cce](https://github.com/cearley/claude-session-index/commit/d351cce7c800eda03641cdbe9a9dd6b46726f0a9))
+
+
+### Bug Fixes
+
+* bound topic-capture state growth on SessionEnd (S4, partial) ([58c4137](https://github.com/cearley/claude-session-index/commit/58c413735458557e19446ce4a532bea7df6a0be5))
+* forward --project . to SessionSearch.activity() ([6ec7a02](https://github.com/cearley/claude-session-index/commit/6ec7a02c86085bfc2a43d2678cca5fba368f2206))
+* narrow _parse_session's try to file I/O only (Step 2, Commit D) ([c4f5f7a](https://github.com/cearley/claude-session-index/commit/c4f5f7ada459b76812bd16053f36953cde0d9ac8))
+* point LaunchAgent at the real uv-tool entrypoint (F8) ([2c4c764](https://github.com/cearley/claude-session-index/commit/2c4c7640e0b2a99c912ec6e6e559f9699efd2d23))
+
+
+### Documentation
+
+* add domain baseline and usage review/roadmap ([dc51e00](https://github.com/cearley/claude-session-index/commit/dc51e00269c1ffd9c86d498f865e5555bb520880))
+* add tool comparison and Phase 4 roadmap ([7c92814](https://github.com/cearley/claude-session-index/commit/7c928144ac227b372d7fccea247d47447a74b79d))
+* bring README/CLAUDE.md up to date with final schema and commands (S3) ([335643a](https://github.com/cearley/claude-session-index/commit/335643a499e80238d065fd75460413ec8ab6bc75))
+* list Activity by day in invariant 3's snapshot-table enumeration ([acd715f](https://github.com/cearley/claude-session-index/commit/acd715f2c769dc33ffdaeaf0a75c977dbfec47d2))
+* mark Phase 1 complete, record the live DB migration (F8 wrap-up) ([567c322](https://github.com/cearley/claude-session-index/commit/567c32274135621fb75fa8708eb20df56154a25b))
+* record Phase 1-3 final check results (P6) ([596b32d](https://github.com/cearley/claude-session-index/commit/596b32d253e11756ed0f9fcc8d584e84c02abd63))
+* record Step 1's cli.py complexity numbers in TECH-DEBT.md ([f913eab](https://github.com/cearley/claude-session-index/commit/f913eab930f58fb2cc6d9edcfd9b32d833814246))
+* record Step 2's before/after complexity numbers in TECH-DEBT.md ([714354a](https://github.com/cearley/claude-session-index/commit/714354a75d3473cb923cee17ab34eea8c8cff796))
+* record Step 3's results in TECH-DEBT.md, close out Phase P0 ([ee16d4c](https://github.com/cearley/claude-session-index/commit/ee16d4cf497c41678be894367f6c8b233871f6c6))
+* route session-index skill to final command set (S1) ([b421f50](https://github.com/cearley/claude-session-index/commit/b421f50140f6bee29a7ef2f977d5d8b2d27d8f29))
+
+
+### Code Refactoring
+
+* point session-search/session-analyze at the unified sessions CLI ([356e3f2](https://github.com/cearley/claude-session-index/commit/356e3f2cd3e317c11219795de14194145534b3af))
+
 ## v0.5.0 — Multi-environment discovery, no configuration required
 
 Multi-environment support used to require manually exporting `SESSION_INDEX_PROJECTS` in your shell profile. That's no longer necessary.
