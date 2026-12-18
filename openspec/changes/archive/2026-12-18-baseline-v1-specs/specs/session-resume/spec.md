@@ -1,0 +1,102 @@
+## ADDED Requirements
+
+### Requirement: sessions resume picks the most recent matching sessions
+The system SHALL, for `sessions resume`, show the `-n` (default 3) most recently started sessions whose project name or folder contains `--project` and whose git branch contains `--branch`, newest first, and SHALL print `No matching sessions.` when none match. It excludes automated sessions by default (see automated-sessions) and has no `--include-automated` flag.
+
+#### Scenario: By project
+- **WHEN** the user runs `sessions resume --project demo` and three non-automated sessions belong to that project
+- **THEN** the system SHALL print a card for each of them
+- Source: `tests/test_cli_characterization.py::test_resume_by_project`
+
+#### Scenario: No match
+- **WHEN** the user runs `sessions resume --project zzznotaproject`
+- **THEN** the system SHALL print exactly `No matching sessions.`
+- Source: `tests/test_cli_characterization.py::test_resume_no_matches`
+
+#### Scenario: Limit
+- **WHEN** the user runs `sessions resume --project demo -n 1`
+- **THEN** the system SHALL print only the most recently started matching session
+- Source: (untested) `session_index/cli.py` `_cmd_resume`
+
+### Requirement: --project . means the current folder
+The system SHALL, when `--project .` is given, resolve the current working directory to its project (the git root when inside a repository) and show only sessions from that exact project, instead of matching `.` as a substring.
+
+#### Scenario: Resume from inside a project
+- **WHEN** the user runs `sessions resume --project .` from a folder inside a project
+- **THEN** the system SHALL show only sessions belonging to that folder's project
+- Source: (untested for resume): `session_index/cli.py` `_resolve_dot_project`; the same resolution is tested for `activity` in `tests/test_activity_query.py::test_cli_activity_dash_project_filters_by_cwds_project`
+
+### Requirement: --branch filters by git branch
+The system SHALL keep only sessions whose recorded git branch contains the `--branch` value as a substring.
+
+#### Scenario: Branch substring
+- **WHEN** one session is on `feature/oauth-refactor`, another on `main`, and the user filters with `--branch oauth`
+- **THEN** only the `feature/oauth-refactor` session SHALL be returned
+- Source: `tests/test_resume.py::test_find_filters_by_branch`
+
+### Requirement: Resume card shows where the session left off
+The system SHALL print, for each session, a card with its title, start time, environment label and active minutes, the session's last three cleaned user prompts in chronological order (each cut to 200 characters), and Claude's last non-empty reply (cut to 400 characters), read from the session's transcript. Which prompts count as "cleaned" is defined by transcript-text-cleaning.
+
+#### Scenario: Last prompts and reply
+- **WHEN** a session's transcript has the prompts "Let's refactor the auth module." and "Great, now also add rate limiting." and Claude's last reply "Added rate limiting to the login endpoint."
+- **THEN** the card SHALL show both prompts in that order and that reply
+- Source: `tests/test_resume.py::test_last_messages_returns_cleaned_user_prompts_in_chronological_order`, `tests/test_resume.py::test_last_messages_returns_claudes_last_reply`, `tests/test_cli_characterization.py::test_resume_by_project`
+
+#### Scenario: Only the most recent prompts
+- **WHEN** a session has more prompts than are asked for
+- **THEN** only the most recent ones SHALL be shown
+- Source: `tests/test_resume.py::test_last_messages_limits_to_n_most_recent_prompts`
+
+#### Scenario: Transcript file missing
+- **WHEN** the session's transcript file no longer exists
+- **THEN** the card SHALL show no prompts and no reply, and still show the rest
+- Source: `tests/test_resume.py::test_last_messages_on_missing_file_returns_empty`
+
+#### Scenario: Card header
+- **WHEN** a session card is printed
+- **THEN** its first lines SHALL be `╭─── <title>` and a metadata line of start time (to the minute), `env:<name>` and `<N>min active`
+- Source: `tests/test_cli_characterization.py::test_resume_by_project` (title line); metadata line (untested) `session_index/cli.py` `_format_resume_meta`
+
+### Requirement: Resume card lists files touched
+The system SHALL list under `Files touched:` up to eight of the session's touched files, most recently touched first, each with its operation and path, and SHALL omit the section when the session touched no files.
+
+#### Scenario: Session that wrote files
+- **WHEN** a session wrote `/Users/testuser/work/demo-project/README.md`
+- **THEN** its card SHALL show `Files touched:` and a `Write` line for that path
+- Source: `tests/test_cli_characterization.py::test_resume_by_project`
+
+#### Scenario: More than eight files
+- **WHEN** a session touched more than eight (path, operation) pairs
+- **THEN** only the eight most recently touched SHALL be listed
+- Source: (untested) `session_index/cli.py` `_format_resume_files`
+
+### Requirement: Resume card shows the last compaction summary
+The system SHALL show one of the session's compaction-summary topics, when it has any, as `Last compaction summary: <text>`, where the text is that topic (the summary cut to 120 characters). All summaries from one parse share a capture time, so with several the one shown is arbitrary.
+
+#### Scenario: Compacted session
+- **WHEN** a session was compacted
+- **THEN** its card SHALL include `Last compaction summary:` followed by the summary text, cut to 120 characters
+- Source: `tests/test_resume.py::test_latest_compaction_summary_is_found`, `tests/test_cli_characterization.py::test_resume_by_project`
+
+#### Scenario: Never compacted
+- **WHEN** a session was never compacted
+- **THEN** no compaction summary line SHALL be shown
+- Source: `tests/test_resume.py::test_latest_compaction_summary_is_none_without_compaction`
+
+### Requirement: Resume card prints a ready-to-run resume command
+The system SHALL end each card with `→ cd <cwd> && [CLAUDE_CONFIG_DIR=<env dir>] claude --resume <session_id>`, where the env dir is the session's source environment without its trailing `/projects`. `CLAUDE_CONFIG_DIR` SHALL be left out when the environment directory is named `.claude` (the default), judged by name rather than by this machine's home directory.
+
+#### Scenario: Default environment
+- **WHEN** the session came from `/Users/testuser/.claude/projects`
+- **THEN** the command SHALL be `cd /Users/testuser/work/demo-project && claude --resume abc123`
+- Source: `tests/test_resume.py::test_resume_command_omits_claude_config_dir_for_the_default_environment`
+
+#### Scenario: Named environment
+- **WHEN** the session came from `/Users/testuser/.claude-work/projects`
+- **THEN** the command SHALL be `cd /Users/testuser/work/demo-project && CLAUDE_CONFIG_DIR=/Users/testuser/.claude-work claude --resume abc123`
+- Source: `tests/test_resume.py::test_resume_command_includes_claude_config_dir_for_a_named_environment`, `tests/test_cli_characterization.py::test_resume_by_project`
+
+#### Scenario: Unknown working directory
+- **WHEN** the session has no recorded working directory
+- **THEN** the command SHALL begin `cd ? && `
+- Source: (untested) `session_index/cli.py` `_resume_command`

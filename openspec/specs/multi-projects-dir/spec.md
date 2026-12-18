@@ -1,7 +1,9 @@
 ## Purpose
 
 Defines requirements for indexing Claude sessions from multiple projects directories, enabling users to aggregate sessions from separate Claude environments (e.g., personal, work, Bedrock) into a single database with per-environment filtering.
+
 ## Requirements
+
 ### Requirement: Config accepts multiple project directories
 The system SHALL accept a list of Claude projects directories in place of a single directory. A single path value SHALL be treated as a one-element list for backward compatibility.
 
@@ -77,15 +79,32 @@ The `--env` flag on `recent`, `find`, and `analytics` commands SHALL restrict re
 - **THEN** the system SHALL print a clear error: `--env current requires CLAUDE_CONFIG_DIR to be set`
 
 ### Requirement: Session display includes environment label
-When sessions from multiple environments are present in results, each result SHALL include an `env:<name>` label derived from the tail of `source_env`.
+Session lists from `search`, `recent`, `find` and `resume` SHALL include an `env:<name>` label derived from the tail of `source_env` on each session whose `source_env` is set, whether or not other environments are present. The `analytics` by-environment section and `cost --by env` SHALL label their environment buckets the same way. `audit first-tool`, `report memory`, `files`, `tools` and `skills` SHALL NOT show an environment label.
 
 #### Scenario: env label in output
 - **WHEN** a session result has `source_env` of `/Users/craig/.claude-personal/projects`
 - **THEN** the display SHALL include the label `env:personal` in the session summary line
+- Source: `tests/test_cli_characterization.py::test_recent_excludes_automated_by_default`, `tests/test_analytics_breakdown.py::test_format_analytics_shows_breakdowns_and_cost_column`
 
 #### Scenario: env label derivation
 - **WHEN** `source_env` is `/Users/craig/.claude-work/projects`
-- **THEN** the label SHALL be `env:work` (last path segment of the parent directory, stripped of `claude-` prefix if present)
+- **THEN** the label SHALL be `env:work` (a trailing `/projects` is dropped, then the last path segment is used with any `.claude-` prefix removed)
+- Source: (untested): `session_index/cli.py` `_env_label`
+
+#### Scenario: Default environment label
+- **WHEN** `source_env` is `/Users/craig/.claude/projects`
+- **THEN** the label SHALL be `env:claude`
+- Source: (untested): `session_index/cli.py` `_env_label`
+
+#### Scenario: Custom directory label
+- **WHEN** `source_env` is a custom path such as `/custom/sessions`
+- **THEN** the label SHALL be the last path segment unchanged, `env:sessions`
+- Source: (untested): `session_index/cli.py` `_env_label`
+
+#### Scenario: Newer report commands carry no label
+- **WHEN** the user runs `sessions audit first-tool` or `sessions report memory`
+- **THEN** the per-session lines SHALL show short ID, date, project or counts and title, with no `env:<name>` label
+- Source: (untested): `session_index/cli.py` `_cmd_audit_first_tool`, `_print_memory_report`
 
 ### Requirement: Automatic discovery of sibling environments when unconfigured
 When no explicit configuration is present (no `overrides`, no `SESSION_INDEX_PROJECTS`, no `projects_dirs`/`projects_dir` in `config.json`, no `CLAUDE_CONFIG_DIR`), the system SHALL discover multi-environment directories on its own by globbing sibling `~/.claude-*/projects` directories, rather than requiring shell-side cooperation to export them.
@@ -101,4 +120,3 @@ When no explicit configuration is present (no `overrides`, no `SESSION_INDEX_PRO
 #### Scenario: Explicit configuration takes precedence over discovery
 - **WHEN** `SESSION_INDEX_PROJECTS`, `config.json` (`projects_dirs` or `projects_dir`), or `CLAUDE_CONFIG_DIR` is set
 - **THEN** the system SHALL use that configuration exactly as specified and SHALL NOT additionally glob for sibling `~/.claude-*/projects` directories
-
