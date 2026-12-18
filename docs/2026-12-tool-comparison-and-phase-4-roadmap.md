@@ -10,7 +10,7 @@ This document has four parts:
 1. [Decision](#1-decision): keep building this repo, and why
 2. [New use cases](#2-new-use-cases): what the user added on 2026-12-18
 3. [Comparison summary](#3-comparison-summary): the alternatives reviewed, with traction evidence
-4. [Phase 4 roadmap](#4-phase-4-roadmap): A1–A6, plus the companion browser (A7)
+4. [Phase 4 roadmap](#4-phase-4-roadmap): A0 (SQL out of Python modules), A1–A6, plus the companion browser (A7)
 
 ---
 
@@ -109,6 +109,51 @@ re-index; run `verify-config-resolution` on any change to projects-dir resolutio
   today.
 
 ### Items
+
+**A0. Move SQL out of the Python modules (code health; do before A1–A4).**
+Today about 100 `execute` calls carry SQL inline, in three kinds: the schema plus about 20
+guarded `ALTER TABLE` migrations (`indexer.py`), fixed queries (mostly `indexer.py`), and
+dynamic queries built with f-strings from optional filters and `--by` dimensions (`search.py`,
+`analyzer.py`). A1–A4 add tables and queries, so settle the pattern first.
+
+Decision (2026-12-18): a small in-repo loader, standard library only. Libraries considered:
+- **aiosql**: active and dependency-free, but its query methods are created at runtime, so pyright
+  can't see them without a typed wrapper. It also can't express the dynamic queries. Not adopted;
+  the loader below borrows its `-- name:` file convention, so switching later stays cheap.
+- **PugSQL** (needs SQLAlchemy 2; last release 2025-12), **PyPika** (SQL built in Python, weak
+  FTS5 support; last release 2026-02), **MyBatis-style XML mappers** (untouched since 2019): rejected.
+
+Work:
+- **Schema and migrations.** Move the DDL to `session_index/sql/schema.sql`, and each migration to
+  a numbered file (`sql/migrations/NNNN_<name>.sql`) tracked with `PRAGMA user_version`. Add a
+  one-time bootstrap that reads an existing DB's columns, works out which migrations it already
+  has, and sets `user_version`, so existing DBs upgrade in place (ground rule: never require
+  deleting `sessions.db`).
+- **Fixed queries.** Put them in `.sql` files with `-- name: <query_name>` headers (for example
+  `sql/indexer.sql`, `sql/search.sql`). A loader of about 40 lines (`session_index/sql/__init__.py`,
+  `importlib.resources`) exposes each file as a class with one annotated `str` attribute per query,
+  checked at load time: a missing or extra name raises immediately. Call sites become
+  `conn.execute(SQL.insert_event, params)`; `row_factory`, `executemany` and transactions are
+  unchanged.
+- **Dynamic queries.** Keep each base SELECT in a `.sql` file with named slots (`{where}`,
+  `{group_by}`, `{order_by}`, `{col}`). Python fills slots only from whitelisted fragments
+  (dimension name → fragment maps); values always stay `?` parameters. Move WHERE-building into
+  one `Filters` helper shared by `find()`, `cost()`, `activity()`, `friction()` and the
+  analytics queries, instead of each method building its own `conditions`/`params` lists.
+- **Packaging.** Add `[tool.setuptools.package-data] session_index = ["sql/*.sql", "sql/migrations/*.sql"]`
+  so `uv tool install` ships the files.
+- **Tests.** One test loads every named query and runs `EXPLAIN` on it against a fresh schema
+  (slots filled with each whitelisted fragment), catching SQL typos and missing columns. One test
+  runs the bootstrap against a pre-A0 DB fixture and checks the resulting schema matches a fresh one.
+
+Do it in steps, one commit each (Conventional Commits: `refactor:`): schema and migrations, then
+fixed queries file by file, then dynamic queries with `Filters`. Existing CLI output must not change
+(the characterization tests from Phase P0 cover this).
+
+*Acceptance:* no `SELECT`/`INSERT`/`UPDATE`/`DELETE`/`CREATE`/`ALTER` literals remain in
+`session_index/*.py` except slot fragments in the whitelist maps; `just lint` and the full test
+suite pass; the live DB upgrades in place (after a backup) and `sqlite3 .schema` matches a fresh
+install; `find()`'s complexipy score drops.
 
 **A1. Compressed raw archive (serves UC7).**
 Keep a compressed, byte-exact copy of every session JSONL, so the index survives Claude Code's
@@ -211,9 +256,10 @@ Used only for reading transcripts in a web page. This repo stays the engine.
 ### Suggested order
 
 1. Finish Phases 1–3 (S3, Final check), merge, push.
-2. A1 (archive) → A5 (canary): protect the data and the maintenance budget first.
-3. A2 (subagents) → A3 (footprint) → A4 (post-mortems).
-4. A6 when needed.
+2. A0 (SQL out of Python), so A1–A4 write their SQL the new way from the start.
+3. A1 (archive) → A5 (canary): protect the data and the maintenance budget first.
+4. A2 (subagents) → A3 (footprint) → A4 (post-mortems).
+5. A6 when needed.
 
 ### Open questions for the user
 
