@@ -248,7 +248,7 @@ Add to `~/.claude/settings.json` (or merge with your existing hooks):
 }
 ```
 
-Topics are captured every 10 exchanges, before compaction, from the compaction summary after it, and at session end. The same block is in `hooks/settings-snippet.json`.
+Topics are captured every 10 real prompts (tool results don't count), before compaction, from the compaction summary after it, and at session end. The same block is in `hooks/settings-snippet.json`.
 
 ### Background indexing (macOS)
 
