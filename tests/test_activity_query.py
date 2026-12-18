@@ -88,4 +88,4 @@ def test_cli_activity_dash_project_filters_by_cwds_project(indexer, project_dir,
     out = capsys.readouterr().out
     assert "(1 sessions)" in out
     assert "plugin" not in out
-    assert "demo-project" in out
+    assert "demo project" in out  # projects.name, not the raw folder

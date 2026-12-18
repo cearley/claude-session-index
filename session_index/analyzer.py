@@ -25,11 +25,31 @@ from pathlib import Path
 try:
     from . import config
     from . import text as text_rules
-    from .search import LAST_ACTIVE, SessionSearch, period_cutoff, resolve_session_id
+    from .search import (
+        LAST_ACTIVE,
+        PROJECT_JOIN,
+        PROJECT_KEY,
+        PROJECT_LABEL,
+        PROJECT_MATCH,
+        SessionSearch,
+        period_cutoff,
+        project_match_params,
+        resolve_session_id,
+    )
 except ImportError:
     import config
     import text as text_rules
-    from search import LAST_ACTIVE, SessionSearch, period_cutoff, resolve_session_id
+    from search import (
+        LAST_ACTIVE,
+        PROJECT_JOIN,
+        PROJECT_KEY,
+        PROJECT_LABEL,
+        PROJECT_MATCH,
+        SessionSearch,
+        period_cutoff,
+        project_match_params,
+        resolve_session_id,
+    )
 
 # ---------------------------------------------------------------------------
 # A. Context retrieval — JSONL parsing
@@ -388,65 +408,35 @@ def analytics(
 
     results["period"] = period_label
 
-    # Client filter
-    client_clause = ""
-    client_params = []
-    if client:
-        client_clause = "AND s.client LIKE ?"
-        client_params = [f"%{client}%"]
-
-    # Project filter
-    project_clause = ""
-    project_params = []
-    if project:
-        project_clause = "AND (s.project_name LIKE ? OR s.project LIKE ?)"
-        project_params = [f"%{project}%", f"%{project}%"]
-    elif project_id:
-        project_clause = "AND s.project_id = ?"
-        project_params = [project_id]
-
-    # Env filter
-    env_clause = ""
-    env_params = []
-    if env:
-        env_clause = "AND s.source_env LIKE ?"
-        env_params = [f"%{env}%"]
-
-    # Automated sessions (N6, fixes G5) are excluded by default -- scratch/plugin
-    # runs and SDK/headless invocations would otherwise skew these numbers.
-    automated_clause = "" if include_automated else "AND COALESCE(s.is_automated, 0) = 0"
-
-    base_where = f"WHERE 1=1 {period_clause} {client_clause} {project_clause} {env_clause} {automated_clause}"
-    base_params = period_params + client_params + project_params + env_params
+    # Every section takes the filters; all but the two trends also take the period.
+    filter_where, filter_params = _analytics_filters(client, project, project_id, env, include_automated)
+    base_where = f"{filter_where} {period_clause}"
+    base_params = filter_params + period_params
 
     # 1. Time per client
     rows = conn.execute(
         f"""
         SELECT s.client, COUNT(*) as sessions,
+               SUM(COALESCE(s.active_minutes, 0)) as active_minutes,
                SUM(s.duration_minutes) as total_minutes,
                ROUND(AVG(s.exchange_count), 1) as avg_exchanges
         FROM sessions s
         {base_where} AND s.client IS NOT NULL
-        GROUP BY s.client ORDER BY total_minutes DESC
+        GROUP BY s.client ORDER BY active_minutes DESC, total_minutes DESC
     """,
         base_params,
     ).fetchall()
     results["time_per_client"] = [dict(r) for r in rows]
 
-    # 2. Session frequency (last 14 days, ignoring period filter)
-    rows = conn.execute("""
-        SELECT date(start_time) as day, COUNT(*) as sessions,
-               SUM(duration_minutes) as minutes
-        FROM sessions
-        WHERE start_time >= date('now', '-14 days')
-        GROUP BY day ORDER BY day
-    """).fetchall()
-    results["daily_trend"] = [dict(r) for r in rows]
+    # 2 and 5. Daily trend and tool trends: their own fixed windows
+    results.update(_trends(conn, filter_where, filter_params))
 
     # 3. Overall stats for period
     row = conn.execute(
         f"""
         SELECT COUNT(*) as total_sessions,
+               SUM(COALESCE(active_minutes, 0)) as total_active_minutes,
+               ROUND(AVG(COALESCE(active_minutes, 0)), 1) as avg_active_minutes,
                SUM(duration_minutes) as total_minutes,
                ROUND(AVG(duration_minutes), 1) as avg_duration,
                ROUND(AVG(exchange_count), 1) as avg_exchanges,
@@ -472,26 +462,6 @@ def analytics(
     ).fetchall()
     results["top_tools"] = [dict(r) for r in rows]
 
-    # 5. Tool trends: this week vs last week
-    this_week_start = period_cutoff(7)
-    last_week_start = period_cutoff(14)
-    rows = conn.execute(
-        """
-        SELECT tool_name,
-               SUM(CASE WHEN s.start_time >= ? THEN use_count ELSE 0 END) as this_week,
-               SUM(CASE WHEN s.start_time >= ? AND s.start_time < ? THEN use_count ELSE 0 END) as last_week
-        FROM session_tools st
-        JOIN sessions s ON s.session_id = st.session_id
-        WHERE s.start_time >= ?
-        GROUP BY tool_name
-        HAVING this_week > 0 OR last_week > 0
-        ORDER BY this_week DESC
-        LIMIT 15
-    """,
-        (this_week_start, last_week_start, this_week_start, last_week_start),
-    ).fetchall()
-    results["tool_trends"] = [dict(r) for r in rows]
-
     # 6. Most-discussed topics
     rows = conn.execute(
         f"""
@@ -507,14 +477,16 @@ def analytics(
     ).fetchall()
     results["top_topics"] = [dict(r) for r in rows]
 
-    # 7. Sessions per project
+    # 7. Sessions per project, by project identity (labelled with its name)
     rows = conn.execute(
         f"""
-        SELECT s.project_name, COUNT(*) as sessions,
+        SELECT {PROJECT_LABEL} as project_name, COUNT(*) as sessions,
+               SUM(COALESCE(s.active_minutes, 0)) as active_minutes,
                SUM(s.duration_minutes) as total_minutes
         FROM sessions s
+        {PROJECT_JOIN}
         {base_where}
-        GROUP BY s.project_name ORDER BY sessions DESC
+        GROUP BY {PROJECT_KEY} ORDER BY sessions DESC
     """,
         base_params,
     ).fetchall()
@@ -525,6 +497,62 @@ def analytics(
 
     conn.close()
     return results
+
+
+def _analytics_filters(client, project, project_id, env, include_automated) -> tuple[str, list]:
+    """analytics()'s non-period filters as a `WHERE` clause and its params.
+    Automated sessions (N6, fixes G5) are excluded by default -- scratch/plugin
+    runs and SDK/headless invocations would otherwise skew these numbers."""
+    clauses = []
+    params = []
+    if client:
+        clauses.append("s.client LIKE ?")
+        params.append(f"%{client}%")
+    if project:
+        clauses.append(PROJECT_MATCH)
+        params += project_match_params(project)
+    elif project_id:
+        clauses.append("s.project_id = ?")
+        params.append(project_id)
+    if env:
+        clauses.append("s.source_env LIKE ?")
+        params.append(f"%{env}%")
+    if not include_automated:
+        clauses.append("COALESCE(s.is_automated, 0) = 0")
+    return "WHERE 1=1" + "".join(f" AND {c}" for c in clauses), params
+
+
+def _trends(conn, filter_where: str, filter_params: list) -> dict:
+    """The daily trend (sessions active in the last 14 days, bucketed by
+    start date) and tool trends (this week vs last week, by last activity).
+    They take analytics()'s filters but not its period flag."""
+    this_week_start = period_cutoff(7)
+    last_week_start = period_cutoff(14)
+    daily = _rows(
+        conn,
+        f"""SELECT date(s.start_time) as day, COUNT(*) as sessions,
+                   SUM(COALESCE(s.active_minutes, 0)) as active_minutes,
+                   SUM(s.duration_minutes) as minutes
+            FROM sessions s
+            {filter_where} AND {LAST_ACTIVE} >= ?
+            GROUP BY day ORDER BY day""",  # noqa: S608 -- only constant SQL fragments are interpolated
+        [*filter_params, last_week_start],
+    )
+    tools = _rows(
+        conn,
+        f"""SELECT st.tool_name,
+                   SUM(CASE WHEN {LAST_ACTIVE} >= ? THEN st.use_count ELSE 0 END) as this_week,
+                   SUM(CASE WHEN {LAST_ACTIVE} < ? THEN st.use_count ELSE 0 END) as last_week
+            FROM session_tools st
+            JOIN sessions s ON s.session_id = st.session_id
+            {filter_where} AND {LAST_ACTIVE} >= ?
+            GROUP BY st.tool_name
+            HAVING this_week > 0 OR last_week > 0
+            ORDER BY this_week DESC
+            LIMIT 15""",  # noqa: S608 -- only constant SQL fragments are interpolated
+        [this_week_start, this_week_start, *filter_params, last_week_start],
+    )
+    return {"daily_trend": daily, "tool_trends": tools}
 
 
 # S2: an MCP tool_name is `mcp__<server>__<fn>`; the server is everything
@@ -546,7 +574,8 @@ def _breakdowns(conn, base_where: str, base_params: list, price_table: dict = No
     out = {
         "by_env": _rows(
             conn,
-            f"""SELECT s.source_env AS env, COUNT(*) AS sessions, SUM(s.duration_minutes) AS total_minutes
+            f"""SELECT s.source_env AS env, COUNT(*) AS sessions,
+                       SUM(COALESCE(s.active_minutes, 0)) AS active_minutes, SUM(s.duration_minutes) AS total_minutes
                 FROM sessions s {base_where}
                 GROUP BY s.source_env ORDER BY sessions DESC""",
             base_params,
@@ -608,11 +637,10 @@ def format_analytics(data: dict) -> str:
     # Overview
     ov = data.get("overview", {})
     total = ov.get("total_sessions", 0)
-    mins = ov.get("total_minutes") or 0
-    hours = round(mins / 60, 1) if mins else 0
     lines.append(
-        f"\n  📊 {total} sessions · {hours}h total · "
-        f"avg {ov.get('avg_duration') or 0}min/session · "
+        f"\n  📊 {total} sessions · {_hours(ov.get('total_active_minutes'))}h active "
+        f"({_hours(ov.get('total_minutes'))}h wall-clock) · "
+        f"avg {ov.get('avg_active_minutes') or 0}min active/session · "
         f"avg {ov.get('avg_exchanges') or 0} exchanges"
     )
 
@@ -622,9 +650,9 @@ def format_analytics(data: dict) -> str:
         lines.append("\n  ⏱  Time per client")
         lines.append(f"  {'─' * 46}")
         for r in tpc:
-            hrs = round((r["total_minutes"] or 0) / 60, 1)
             lines.append(
-                f"  {r['client']:25s}  {r['sessions']:>4d} sessions  {hrs:>6.1f}h  avg {r['avg_exchanges']} exchanges"
+                f"  {r['client']:25s}  {r['sessions']:>4d} sessions  {_active_wall(r, 'total_minutes', 6)}  "
+                f"avg {r['avg_exchanges']} exchanges"
             )
 
     # By project
@@ -633,8 +661,9 @@ def format_analytics(data: dict) -> str:
         lines.append("\n  📁 By project")
         lines.append(f"  {'─' * 46}")
         for r in bp:
-            hrs = round((r["total_minutes"] or 0) / 60, 1)
-            lines.append(f"  {r['project_name']:25s}  {r['sessions']:>4d} sessions  {hrs:>6.1f}h")
+            lines.append(
+                f"  {r['project_name']:25s}  {r['sessions']:>4d} sessions  {_active_wall(r, 'total_minutes', 6)}"
+            )
 
     lines.extend(_format_breakdowns(data))
 
@@ -644,9 +673,8 @@ def format_analytics(data: dict) -> str:
         lines.append("\n  📈 Daily trend (last 14 days)")
         lines.append(f"  {'─' * 46}")
         for r in dt:
-            mins = r["minutes"] or 0
-            bar = "█" * min(int(mins / 15), 40)
-            lines.append(f"  {r['day']}  {r['sessions']:>3d} sessions  {round(mins / 60, 1):>5.1f}h  {bar}")
+            bar = "█" * min(int((r["active_minutes"] or 0) / 15), 40)
+            lines.append(f"  {r['day']}  {r['sessions']:>3d} sessions  {_active_wall(r, 'minutes', 5)}  {bar}")
 
     # Top tools
     tt = data.get("top_tools", [])
@@ -685,6 +713,19 @@ def format_analytics(data: dict) -> str:
     return "\n".join(lines)
 
 
+def _hours(minutes) -> float:
+    """Minutes as hours to one decimal; 0 (shown as `0`) when there are none."""
+    return round(minutes / 60, 1) if minutes else 0
+
+
+def _active_wall(row: dict, wall_key: str, width: int) -> str:
+    """A row's active hours, then its wall-clock hours (from `wall_key`) in
+    parentheses, e.g. `   1.2h active (1.6h wall-clock)`."""
+    active = (row.get("active_minutes") or 0) / 60
+    wall = (row[wall_key] or 0) / 60
+    return f"{active:>{width}.1f}h active ({wall:.1f}h wall-clock)"
+
+
 def _format_section(title: str, rows: list[dict], cells, cost_cell=None) -> list[str]:
     """One S2 breakdown section; `cells(row)` renders a row's own columns,
     `cost_cell(row)`, when given, the trailing est_cost column."""
@@ -712,7 +753,7 @@ def _format_breakdowns(data: dict) -> list[str]:
         data.get("by_env", []),
         lambda r: (
             f"  {_env_label(r['env'] or '(none)'):25s}  {r['sessions']:>4d} sessions  "
-            f"{round((r['total_minutes'] or 0) / 60, 1):>6.1f}h"
+            f"{_active_wall(r, 'total_minutes', 6)}"
         ),
         cost_cell,
     )

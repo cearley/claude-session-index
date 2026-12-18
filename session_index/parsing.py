@@ -28,8 +28,9 @@ except ImportError:
 # Bump whenever scan_transcript's output changes in a way existing rows
 # should pick up. backfill_all/index_incremental re-parse a row when its
 # stored parser_version is older than this, even if the source file's hash
-# hasn't changed (DOMAIN.md invariant 2).
-PARSER_VERSION = 14
+# hasn't changed (DOMAIN.md invariant 2). 15: project_id became the full
+# git-root/cwd path (resolved indexer-side, but stamped through this version).
+PARSER_VERSION = 15
 
 
 @dataclass

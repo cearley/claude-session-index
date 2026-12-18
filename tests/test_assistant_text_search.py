@@ -57,7 +57,8 @@ def test_search_with_no_flags_finds_a_match_in_assistant_text(indexer, project_d
 
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.conn = indexer.conn
-    results = searcher.search('"payload change" "schema change"')
+    # The fixture has one real prompt, so it's flagged automated (near-empty).
+    results = searcher.search('"payload change" "schema change"', include_automated=True)
 
     assert len(results) == 1
     assert results[0]["session_id"] == "assistant-options-session"
@@ -72,8 +73,9 @@ def test_mine_flag_limits_to_user_text(indexer, project_dir):
     searcher.conn = indexer.conn
 
     # "payload change" only appears in Claude's reply, not the user's prompt.
-    assert searcher.search("payload change", mine=True) == []
-    assert len(searcher.search("payload change", claude=True)) == 1
+    # The fixture has one real prompt, so it's flagged automated (near-empty).
+    assert searcher.search("payload change", mine=True, include_automated=True) == []
+    assert len(searcher.search("payload change", claude=True, include_automated=True)) == 1
 
 
 def test_claude_flag_excludes_user_only_matches(indexer, project_dir):
@@ -86,8 +88,9 @@ def test_claude_flag_excludes_user_only_matches(indexer, project_dir):
     # "should we handle" only appears in the user's own prompt (the assistant
     # text separately contains "webhook" and "mismatch" as unrelated words, so
     # a query sharing both of those would match both roles).
-    assert searcher.search("should we handle", claude=True) == []
-    assert len(searcher.search("should we handle", mine=True)) == 1
+    # The fixture has one real prompt, so it's flagged automated (near-empty).
+    assert searcher.search("should we handle", claude=True, include_automated=True) == []
+    assert len(searcher.search("should we handle", mine=True, include_automated=True)) == 1
 
 
 def test_a_session_with_no_assistant_text_only_has_a_user_row(indexer, project_dir):

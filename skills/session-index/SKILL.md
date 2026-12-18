@@ -220,7 +220,7 @@ sqlite3 ~/.session-index/sessions.db "<query>"
 | Table | What it holds |
 |---|---|
 | `sessions` | One row per session transcript: `title_display`, `start_time`/`end_time`, `active_minutes`, `active_days`, `source_env`, `cwd`, `git_branch`, `project_id`, `project_name`, `model`, `exchange_count`, `has_compaction`, `is_automated`, friction counts (`interrupts`, `tool_errors`, `ask_user_questions`, `corrections`) |
-| `projects` | One row per project, keyed by `project_id` (from the session's working folder, git root name when available); `name`, `first_seen`, `last_seen` |
+| `projects` | One row per project, keyed by `project_id` (the lowercased full path of the session's git root, else of its working folder); `name`, `first_seen`, `last_seen` |
 | `session_topics` | Point-in-time topic timeline; `source` is `hook_periodic`, `hook_precompact`, `hook_postcompact`, `hook_session_end` or `compaction_summary` |
 | `session_tools` | Per-session tool-use counts (`tool_name`, `use_count`); MCP tools are `mcp__<server>__<tool>` |
 | `session_agents` | Per-session subagent counts by `agent_name` (subagent type) |
@@ -259,7 +259,7 @@ sessions index                     # index new/changed sessions (runs automatica
 sessions index --session <id>      # re-index one session
 ```
 
-`recent`, `find`, `analytics`, `activity`, `cost`, `friction`, `audit first-tool` and `report memory` all accept `--include-automated` to bring back the scratch, SDK and near-empty sessions they leave out by default.
+`recent`, `find`, search (`sessions "<query>"`), `files <path>`, `resume`, `analytics`, `activity`, `cost`, `friction`, `audit first-tool` and `report memory` all accept `--include-automated` to bring back the scratch, SDK and near-empty sessions they leave out by default.
 
 ## Installation
 

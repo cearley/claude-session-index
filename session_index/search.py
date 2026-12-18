@@ -22,6 +22,31 @@ except ImportError:
 # active in, not only the one it started in.
 LAST_ACTIVE = "COALESCE(s.end_time, s.start_time)"
 
+# Project reports group by project identity (DOMAIN.md, Project), not the
+# legacy per-folder project_name, so folders that resolve to one project_id
+# land in one bucket. Rows from before project_id fall back to project_name.
+# The label is the project's name; without a projects row, the id's last path
+# segment (not the full path, which would put home paths in exports); without
+# an id, project_name. Queries using PROJECT_LABEL need PROJECT_JOIN.
+PROJECT_KEY = "COALESCE(s.project_id, s.project_name)"
+_ID_LAST_SEGMENT = "NULLIF(replace(s.project_id, rtrim(s.project_id, replace(s.project_id, '/', '')), ''), '')"
+PROJECT_LABEL = f"COALESCE(p.name, {_ID_LAST_SEGMENT}, s.project_name)"
+PROJECT_JOIN = "LEFT JOIN projects p ON p.project_id = s.project_id"
+
+# `--project <text>`: a substring of the legacy project_name, the raw folder,
+# or the project's name (so a label copied from a report works). The columns
+# are COALESCEd to '' and EXISTS is 0 or 1, so the condition is never NULL
+# and `NOT` of it is safe (`NULL OR FALSE` would be NULL, dropping the row).
+PROJECT_MATCH = (
+    "(COALESCE(s.project_name, '') LIKE ? OR COALESCE(s.project, '') LIKE ? OR EXISTS "
+    "(SELECT 1 FROM projects pm WHERE pm.project_id = s.project_id AND pm.name LIKE ?))"
+)
+
+
+def project_match_params(text: str) -> list[str]:
+    """PROJECT_MATCH's params for `--project <text>`."""
+    return [f"%{text}%"] * 3
+
 
 def period_cutoff(days: int) -> str:
     """The UTC cutoff for "the last `days` days", comparable with the stored
@@ -121,8 +146,9 @@ def _escape_fts_query(query: str) -> str:
 # start-date: session_models has no per-message timestamps, so a session
 # crossing midnight attributes all its tokens to the day it started (unlike
 # session_activity's exact per-day split -- see DOMAIN.md, Model usage).
+# "project" groups by PROJECT_KEY and is labelled through _GROUP_LABELS.
 _COST_GROUPS = {
-    "project": "s.project_name",
+    "project": PROJECT_KEY,
     "model": "sm.model",
     "env": "s.source_env",
     "day": "date(s.start_time, 'localtime')",
@@ -131,9 +157,12 @@ _COST_GROUPS = {
 # `sessions friction` (N8) grouping columns. A session with several skills
 # counts once under each; a session with none has no skill bucket.
 _FRICTION_GROUPS = {
-    "project": "s.project_name",
+    "project": PROJECT_KEY,
     "skill": "sk.skill_name",
 }
+
+# Display label for a grouping column whose key isn't itself readable.
+_GROUP_LABELS = {"project": PROJECT_LABEL}
 
 _USAGE_SUMS = """
     SUM(sm.input_tokens) AS input_tokens,
@@ -161,6 +190,14 @@ def _estimate_cost(row, rates: dict) -> float:
     ) / 1_000_000
 
 
+def _role_filter(mine: bool, claude: bool) -> str | None:
+    """The one role `search` narrows to, or None when neither or both of
+    --mine/--claude are given."""
+    if mine == claude:
+        return None
+    return "user" if mine else "assistant"
+
+
 class SessionSearch:
     def __init__(self, db_path: Path = None):
         self.db_path = db_path or config.get_db_path()
@@ -179,20 +216,19 @@ class SessionSearch:
         if self.conn:
             self.conn.close()
 
-    def search(self, query: str, limit: int = 20, mine: bool = False, claude: bool = False) -> list[dict]:
+    def search(
+        self, query: str, limit: int = 20, mine: bool = False, claude: bool = False, include_automated: bool = False
+    ) -> list[dict]:
         """Full-text search across session content.
 
         By default searches every role (user/assistant/summary -- N1, fixes G1).
         `mine` restricts to the user's own text, `claude` to Claude's replies; both
         can't narrow at once, so if both are set the restriction is dropped (same
         as neither). One result per session: the best-ranked matching role wins,
-        and `matched_in` says which role that was.
+        and `matched_in` says which role that was. Automated sessions are left
+        out unless `include_automated`.
         """
-        role_filter = None
-        if mine and not claude:
-            role_filter = "user"
-        elif claude and not mine:
-            role_filter = "assistant"
+        role_filter = _role_filter(mine, claude)
 
         sql = """
             SELECT session_id, role,
@@ -207,6 +243,8 @@ class SessionSearch:
         if role_filter:
             sql += " AND role = ?"
             params.append(role_filter)
+        if not include_automated:
+            sql += " AND session_id IN (SELECT session_id FROM sessions s WHERE COALESCE(s.is_automated, 0) = 0)"
         sql += " ORDER BY rank LIMIT ?"
         # Overfetch: several roles of the same session can match: only the first
         # (best-ranked) is kept, so the candidate pool must be wider than `limit`.
@@ -297,8 +335,8 @@ class SessionSearch:
             params.extend([_like_contains(file), _like_contains(file)])
 
         if project:
-            conditions.append("(s.project_name LIKE ? OR s.project LIKE ?)")
-            params.extend([f"%{project}%", f"%{project}%"])
+            conditions.append(PROJECT_MATCH)
+            params.extend(project_match_params(project))
 
         if project_id:
             conditions.append("s.project_id = ?")
@@ -314,8 +352,8 @@ class SessionSearch:
             params.append(period_cutoff(window))
 
         if exclude_project:
-            conditions.append("NOT (s.project_name LIKE ? OR s.project LIKE ?)")
-            params.extend([f"%{exclude_project}%", f"%{exclude_project}%"])
+            conditions.append(f"NOT {PROJECT_MATCH}")
+            params.extend(project_match_params(exclude_project))
 
         if has_compaction is not None:
             conditions.append("s.has_compaction = ?")
@@ -458,9 +496,13 @@ class SessionSearch:
             ).fetchall()
         return [dict(r) for r in rows]
 
-    def files_usage(self, path_substring: str = None, session_id: str = None, limit: int = 20) -> list[dict]:
+    def files_usage(
+        self, path_substring: str = None, session_id: str = None, limit: int = 20, include_automated: bool = False
+    ) -> list[dict]:
         """Sessions that touched a given file, newest first, or everything
-        touched in one session (N2, fixes G2, serves UC2)."""
+        touched in one session (N2, fixes G2, serves UC2). The path search
+        leaves automated sessions out unless `include_automated`; naming one
+        session lists its files whatever its flag."""
         if session_id:
             rows = self.conn.execute(
                 """
@@ -480,11 +522,12 @@ class SessionSearch:
                    sf.path, sf.rel_path, sf.op, sf.count, sf.last_ts
             FROM session_files sf
             JOIN sessions s ON s.session_id = sf.session_id
-            WHERE sf.path LIKE ? ESCAPE '\\' OR sf.rel_path LIKE ? ESCAPE '\\'
+            WHERE (sf.path LIKE ? ESCAPE '\\' OR sf.rel_path LIKE ? ESCAPE '\\')
+              AND (? OR COALESCE(s.is_automated, 0) = 0)
             ORDER BY s.start_time DESC
             LIMIT ?
         """,
-            (like, like, limit),
+            (like, like, 1 if include_automated else 0, limit),
         ).fetchall()
         return [dict(r) for r in rows]
 
@@ -504,9 +547,11 @@ class SessionSearch:
         as evidence: the sessions that make up that bucket's total, traceable
         back via `sessions resume`/`sessions context`."""
         group_cols = [c for c in by.split(",") if c in ("day", "project")] or ["day"]
-        col_sql = {"day": "sa.local_date", "project": "s.project_name"}
-        select_cols = ", ".join(f"{col_sql[c]} AS {c}" for c in group_cols)
+        col_sql = {"day": "sa.local_date", "project": PROJECT_KEY}
+        label_sql = {"day": "sa.local_date", "project": PROJECT_LABEL}
+        select_cols = ", ".join(f"{label_sql[c]} AS {c}" for c in group_cols)
         group_by = ", ".join(col_sql[c] for c in group_cols)
+        order_by = ", ".join(f"{c} DESC" for c in group_cols)
 
         conditions = []
         params = []
@@ -517,8 +562,8 @@ class SessionSearch:
             conditions.append("sa.local_date <= ?")
             params.append(end)
         if project:
-            conditions.append("(s.project_name LIKE ? OR s.project LIKE ?)")
-            params.extend([f"%{project}%", f"%{project}%"])
+            conditions.append(PROJECT_MATCH)
+            params.extend(project_match_params(project))
         if project_id:
             conditions.append("s.project_id = ?")
             params.append(project_id)
@@ -535,14 +580,15 @@ class SessionSearch:
                    SUM(sa.active_minutes) AS active_minutes,
                    COUNT(DISTINCT sa.session_id) AS session_count,
                    GROUP_CONCAT(DISTINCT s.client) AS clients,
-                   GROUP_CONCAT(DISTINCT s.project_name) AS projects,
+                   GROUP_CONCAT(DISTINCT {PROJECT_LABEL}) AS projects,
                    GROUP_CONCAT(DISTINCT sa.session_id) AS session_ids,
                    GROUP_CONCAT(DISTINCT s.title_display) AS titles
             FROM session_activity sa
             JOIN sessions s ON s.session_id = sa.session_id
+            {PROJECT_JOIN}
             WHERE {where}
             GROUP BY {group_by}
-            ORDER BY {group_by} DESC
+            ORDER BY {order_by}
             LIMIT ?
             """,
             [*params, limit],
@@ -566,6 +612,7 @@ class SessionSearch:
         activity (LAST_ACTIVE)."""
         group = by if by in _COST_GROUPS else "model"
         col = _COST_GROUPS[group]
+        label = _GROUP_LABELS.get(group, col)
 
         conditions = []
         params = []
@@ -579,11 +626,12 @@ class SessionSearch:
 
         rows = self.conn.execute(
             f"""
-            SELECT {col} AS {group}, {_USAGE_SUMS},
+            SELECT {label} AS {group}, {col} AS _key, {_USAGE_SUMS},
                    SUM(sm.messages) AS messages,
                    COUNT(DISTINCT sm.session_id) AS session_count
             FROM session_models sm
             JOIN sessions s ON s.session_id = sm.session_id
+            {PROJECT_JOIN}
             WHERE {where}
             GROUP BY {col}
             ORDER BY {order}
@@ -592,19 +640,19 @@ class SessionSearch:
             [*params, limit],
         ).fetchall()
 
-        results = []
-        for r in rows:
-            d = dict(r)
-            denom = d["cache_read_input_tokens"] + d["input_tokens"]
-            d["cache_hit_rate"] = d["cache_read_input_tokens"] / denom if denom else None
-            results.append(d)
+        results = [dict(r) for r in rows]
         if price_table:
             self._add_estimated_cost(results, group, where, params, price_table)
+        for d in results:
+            del d["_key"]
+            denom = d["cache_read_input_tokens"] + d["input_tokens"]
+            d["cache_hit_rate"] = d["cache_read_input_tokens"] / denom if denom else None
         return results
 
     def _add_estimated_cost(self, rows: list[dict], group: str, where: str, params: list, price_table: dict) -> None:
         """Price each (bucket, model) pair separately -- rates are per model,
-        and a project/env/day bucket can mix models."""
+        and a project/env/day bucket can mix models. A row is matched on its
+        `_key` (the grouping key) when it has one, else on its `group` value."""
         col = _COST_GROUPS[group]
         per_model = self.conn.execute(
             f"""
@@ -626,8 +674,9 @@ class SessionSearch:
             elif r["total_tokens"]:
                 unpriced.setdefault(r["bucket"], []).append(r["model"])
         for row in rows:
-            row["estimated_cost"] = costs.get(row[group])
-            row["unpriced_models"] = sorted(unpriced.get(row[group], []))
+            key = row.get("_key", row[group])
+            row["estimated_cost"] = costs.get(key)
+            row["unpriced_models"] = sorted(unpriced.get(key, []))
 
     def friction(
         self,
@@ -645,6 +694,7 @@ class SessionSearch:
         last activity (LAST_ACTIVE)."""
         group = by if by in _FRICTION_GROUPS else "project"
         col = _FRICTION_GROUPS[group]
+        label = _GROUP_LABELS.get(group, col)
         join = (
             "JOIN (SELECT DISTINCT session_id, skill_name FROM session_skills) sk ON sk.session_id = s.session_id"
             if group == "skill"
@@ -662,13 +712,14 @@ class SessionSearch:
 
         rows = self.conn.execute(
             f"""
-            SELECT {col} AS {group},
+            SELECT {label} AS {group},
                    COUNT(*) AS session_count,
                    SUM(s.interrupts > 0) AS interrupted,
                    SUM(s.tool_errors > 0) AS tool_errored,
                    SUM(s.ask_user_questions > 0) AS asked_user,
                    SUM(s.corrections > 0) AS corrected
             FROM sessions s
+            {PROJECT_JOIN}
             {join}
             WHERE {where}
             GROUP BY {col}
@@ -700,8 +751,8 @@ class SessionSearch:
         if before_edit:
             conditions.append("s.session_id IN (SELECT session_id FROM first_edit)")
         if project:
-            conditions.append("(s.project_name LIKE ? OR s.project LIKE ?)")
-            params.extend([f"%{project}%", f"%{project}%"])
+            conditions.append(PROJECT_MATCH)
+            params.extend(project_match_params(project))
         if project_id:
             conditions.append("s.project_id = ?")
             params.append(project_id)

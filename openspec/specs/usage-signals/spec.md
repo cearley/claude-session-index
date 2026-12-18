@@ -42,24 +42,6 @@ The system SHALL report each bucket's cache-hit rate as cache-read tokens divide
 - **THEN** its rate SHALL be absent, while a model with input but no cache reads SHALL have rate 0.0
 - Source: `tests/test_cost_query.py::test_cost_cache_hit_rate_is_none_without_input_or_cache_reads`
 
-### Requirement: Cost can be limited to a recent period
-`sessions cost` SHALL accept one of `--week` (last 7 days), `--month` (last 30 days) or `--days N` (where `--days 0` means no cutoff, i.e. all time), filtering on session start time, and SHALL print `No token usage in range.` when nothing matches.
-
-#### Scenario: Start-time cutoff
-- **WHEN** two sessions start on different days and the cutoff is the later day
-- **THEN** only the later session SHALL be counted
-- Source: `tests/test_cost_query.py::test_cost_since_filters_by_start_time`
-
-#### Scenario: Empty period
-- **WHEN** the user runs `sessions cost --week` and every session is older
-- **THEN** the CLI SHALL print exactly `No token usage in range.`
-- Source: `tests/test_cost_query.py::test_cli_cost_week_is_empty_for_old_fixtures`
-
-#### Scenario: Period flags are exclusive
-- **WHEN** the user passes two of `--week`, `--month` and `--days`
-- **THEN** argument parsing SHALL reject the command
-- Source: (untested): `session_index/cli.py` `main` (mutually exclusive group for `cost`)
-
 ### Requirement: Estimated cost appears only with a price table
 The system SHALL show an estimated-cost column only when `price_table` in config has entries; with none, the column SHALL be left out, not shown as zero. Each model SHALL be priced by its longest matching name prefix, and models with tokens but no price SHALL be flagged rather than priced at zero.
 
@@ -125,7 +107,7 @@ The system SHALL count a real user turn (not a slash command) as a correction wh
 - Source: `tests/test_friction_signals.py::test_get_correction_patterns_reads_config`, `tests/test_friction_signals.py::test_correction_patterns_come_from_the_caller`
 
 ### Requirement: Friction report counts sessions with each signal
-`sessions friction` SHALL show, per project (`--by project`, the default) or per skill (`--by skill`), how many sessions there are and how many had at least one of each signal. It SHALL leave out sessions whose counts were never measured, and `--days N` SHALL filter on session start time.
+`sessions friction` SHALL show, per project (`--by project`, the default) or per skill (`--by skill`), how many sessions there are and how many had at least one of each signal. It SHALL leave out sessions whose counts were never measured, and `--days N` SHALL keep sessions active in that window (see activity-reporting, "Period flags share one window rule").
 
 #### Scenario: By project
 - **WHEN** four friction fixtures in one project are indexed
@@ -145,7 +127,7 @@ The system SHALL count a real user turn (not a slash command) as a correction wh
 #### Scenario: Empty period
 - **WHEN** `--days 7` matches no session
 - **THEN** the CLI SHALL print exactly `No sessions in range.`
-- Source: `tests/test_friction_signals.py::test_cli_friction_by_skill_and_days`, `tests/test_friction_signals.py::test_friction_since_filters_on_start_time`
+- Source: `tests/test_friction_signals.py::test_cli_friction_by_skill_and_days`, `tests/test_friction_signals.py::test_friction_since_filters_on_last_activity`
 
 ### Requirement: Memory report measures basic-memory call overhead
 `sessions report memory` SHALL report, for sessions with tool calls that were last active in the past `--days` days (default 30), how many ordinary tool calls each made, how many were basic-memory calls (tool name contains `basic-memory`), and how many of those fell within its first `--within` calls (default 10). It SHALL print window totals, then list up to `-n` (default 20) sessions that used basic-memory, most calls first.
@@ -184,3 +166,26 @@ The system SHALL count a real user turn (not a slash command) as a correction wh
 - **WHEN** no session in the window made a tool call
 - **THEN** the CLI SHALL print `No sessions with tool calls in range.`
 - Source: (untested): `session_index/cli.py` `_cmd_report_memory`
+
+### Requirement: Cost can be limited to a recently active period
+`sessions cost` SHALL accept one of `--week` (last 7 days), `--month` (last 30 days) or `--days N` (N ≥ 1), keeping sessions active in that window (see activity-reporting, "Period flags share one window rule"), and SHALL print `No token usage in range.` when nothing matches.
+
+#### Scenario: Last-activity cutoff
+- **WHEN** two sessions fall on different days and the cutoff lies between them
+- **THEN** only the later session SHALL be counted (the next scenario covers a session that started before the cutoff)
+- Source: `tests/test_cost_query.py::test_cost_since_filters_by_last_activity`
+
+#### Scenario: Started before the window, active in it
+- **WHEN** a session started 10 days ago and was last active 2 days ago
+- **THEN** `sessions cost --week` SHALL count its tokens
+- Source: `tests/test_time_windows.py::test_cost_week_counts_a_session_active_this_week`
+
+#### Scenario: Empty period
+- **WHEN** the user runs `sessions cost --week` and every session is older
+- **THEN** the CLI SHALL print exactly `No token usage in range.`
+- Source: `tests/test_cost_query.py::test_cli_cost_week_is_empty_for_old_fixtures`
+
+#### Scenario: Period flags are exclusive
+- **WHEN** the user passes two of `--week`, `--month` and `--days`
+- **THEN** argument parsing SHALL reject the command
+- Source: (untested): `session_index/cli.py` `main` (mutually exclusive group for `cost`)

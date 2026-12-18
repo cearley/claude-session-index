@@ -68,11 +68,11 @@ The aggregate root. One row per JSONL file.
 |---|---|
 | `session_id` | Natural key = the JSONL filename stem. **Assumed globally unique across every configured `projects_dir`.** Nothing qualifies it by environment — a same-named file in two environments would collide and overwrite. Not currently a known problem, but it's a load-bearing, unenforced assumption. |
 | `project` / `project_name` | The raw, often path-mangled JSONL parent-directory name, and the older substring-derived friendly label (still computed the same way as before F5; kept for back-compat and because `project` is still how a session is physically found on disk). Superseded for grouping/display purposes by `project_id` below — see **Project**. |
-| `project_id` | F5, fixes B6/G6: a lowercase, cwd-derived merge key — FK (unenforced, like all child-table FKs here) to `projects.project_id`. NULL when no entry in the file carried a `cwd`. |
+| `project_id` | F5, fixes B6/G6: the lowercased full path of the cwd's git root (else of the cwd) — a merge key, FK (unenforced, like all child-table FKs here) to `projects.project_id`. NULL when no entry in the file carried a `cwd`. |
 | `cwd`, `git_branch`, `cc_version`, `entrypoint` | F5: `cwd` and `cc_version` are the most-common value seen across the file's entries (they almost never change mid-session); `git_branch` is the *last-seen* value (this one does change, e.g. on `git checkout`); `entrypoint` is most-common too. All four come from per-entry JSONL fields (`cwd`, `gitBranch`, `version`, `entrypoint`), not session-level fields. |
 | `title` / `title_display` | Auto- or user-derived label. `title_display` is latest-custom-title-wins; falls back to a compaction summary, then a heuristically-picked first user prompt. |
 | `file_path`, `file_size`, `file_hash` | Identity/change-detection for the source file. `file_hash` = `md5(size:mtime)` — shallow by design (fast backfill). |
-| `parser_version` | Stamped with the indexer's `PARSER_VERSION` constant on every (re)parse. `backfill_all`/`index_incremental` re-parse a row when its hash changed, when the transcript was moved (the recorded `file_path` no longer exists and the file now sits elsewhere: a rename keeps size+mtime, so the hash misses it), **or** when `parser_version < PARSER_VERSION` (NULL counts as stale) — this is what lets a parser-logic fix reach existing rows without requiring `file_hash` to change (closes the gap in old roadmap item B9; carries out invariant 2 below). `sessions index --force` bypasses both checks and re-parses everything. |
+| `parser_version` | Stamped with the indexer's `PARSER_VERSION` constant on every (re)parse. `backfill_all`/`index_incremental` re-parse a row when its hash changed, when the transcript was moved (the recorded `file_path` no longer exists and the file now sits elsewhere: a rename keeps size+mtime, so the hash misses it), **or** when `parser_version < PARSER_VERSION` (NULL counts as stale) — this is what lets a parser-logic fix reach existing rows without requiring `file_hash` to change (closes the gap in old roadmap item B9; carries out invariant 2 below). `sessions index --force` bypasses both checks and re-parses everything. `PARSER_VERSION` 15 was bumped for an indexer-side change (full-path `project_id`, see **Project**), not a `scan_transcript` one. Like every bump it only reaches rows whose transcript still exists; frozen rows get the new id from the transcript-free migration described under **Project**. |
 | `source_env` | Which configured `projects_dir` this file was found under — see **Environment**. |
 | `start_time`, `end_time`, `duration_minutes` | Wall-clock span of the transcript. |
 | `active_minutes`, `active_days` | F4, fixes B5: `active_minutes` sums gaps between consecutive timestamped entries, excluding any gap over `idle_gap_minutes` (config, default 15) entirely -- not capping it, dropping it. N5: `active_minutes` is now the sum of the per-local-day breakdown below (**Activity by day**), so the session-level total and the per-day rows never drift apart from independent rounding. `active_days` counts distinct **local** calendar dates with activity (timestamps are UTC in the JSONL; converted via `datetime.astimezone()`, which uses the indexing machine's local timezone). `duration_minutes` is kept as the wall-clock span but is no longer the "time spent" figure.|
@@ -81,7 +81,7 @@ The aggregate root. One row per JSONL file.
 | `model`, `has_compaction`, `compaction_count` | F6, fixes B7: `model` is now the most-used *non-synthetic* model by message count (falls back to the most-used model overall if every model seen was synthetic -- see **Model usage** below), not whichever model the first assistant entry happened to use. `has_compaction`/`compaction_count` are whether compaction was ever detected (F3: either a legacy `type:"summary"` entry, or the current `type:"system", subtype:"compact_boundary"` marker) and how many times. |
 | `client`, `tags` | Optional labels — see **Client** and **Tag** below. `client` is still always NULL until `config.clients` is populated. `tags` (F7, fixes B7): the old `>>> NAME ...... [tags]` title convention still wins when present; when it's absent, `tags` is auto-derived from the skills/slash-commands used in the session (`session_skills.skill_name`, leading `/` stripped, sorted, comma-joined) -- so it's no longer always NULL. |
 | `machine` | F7, fixes B7: `socket.gethostname()` of the indexing machine, written on every (re)parse. Pre-F7, this column existed in some live databases (an older version or another tool wrote it) but nothing in this codebase's schema or parser wrote or read it -- F7 makes it a real, current field, useful mainly if a `sessions.db` is synced between machines. |
-| `is_automated` | N6, fixes G5: true for a scratch/plugin-test run (`cwd` under `/private/tmp` or `/tmp`), an SDK/headless invocation (`entrypoint == "sdk-cli"` -- the only two values seen across ~500 sampled real session files are `"cli"` and `"sdk-cli"`; there's no separate `-p`/print-mode marker, so `"sdk-cli"` is taken to cover both), a near-empty session (`exchange_count <= 1` and no files touched), or a project listed in config's `exclude_projects`. `recent`/`find`/`analytics` exclude these by default; `--include-automated` shows them. |
+| `is_automated` | N6, fixes G5: true for a scratch/plugin-test run (`cwd` under `/private/tmp` or `/tmp`), an SDK/headless invocation (`entrypoint == "sdk-cli"` -- the only two values seen across ~500 sampled real session files are `"cli"` and `"sdk-cli"`; there's no separate `-p`/print-mode marker, so `"sdk-cli"` is taken to cover both), a near-empty session (`exchange_count <= 1` and no files touched), or a project listed in config's `exclude_projects`. `recent`/`find`/`analytics` exclude these by default, as do search, `files <path>`, `resume` and the other reporting commands; `--include-automated` shows them. |
 | `interrupts`, `tool_errors`, `ask_user_questions`, `corrections` | N8, friction signals: per-session counts, re-derived on every parse (`PARSER_VERSION` 14); NULL, not 0, on a row not parsed since N8 (including one frozen because its transcript is gone -- invariant 2). `interrupts` = `interrupt` rows in **Ordered event log** (a `user` entry starting `[Request interrupted by user`; a tool result that only quotes that text doesn't count). `tool_errors` = `tool_result` blocks with `is_error: true` -- the `error` events minus `api_error`. A user rejecting a tool call is one of these (its result is `is_error: true`), and usually also an interrupt, via the separate `[Request interrupted by user for tool use]` entry that follows (both shapes sampled from real transcripts, Dec 2026). `ask_user_questions` = `AskUserQuestion` tool_use blocks. `corrections` = real user turns (`REAL`, not slash commands) containing any `config.correction_patterns` phrase, as a case-insensitive substring; a config change reaches existing rows only on re-parse (`sessions index --force`). `sessions friction [--by project\|skill] [--days N]` (`SessionSearch.friction()`) counts, per bucket, the sessions with at least one of each; it leaves out NULL (unmeasured) rows, excludes automated sessions by default, and `--by skill` joins through **Skill**, so a session counts once per skill it used. |
 | `indexed_at`, `last_modified` | Bookkeeping, not domain facts. |
 
@@ -310,27 +310,68 @@ are logged as `type:"system", subtype:"local_command"` entries carrying the
 
 New in F5, fixes B6/G6. Promoted from a derived label to a real entity, at the
 user's explicit choice (the alternative considered was keeping it a label and just
-improving the name heuristic). Identity is `project_id`: a lowercase key derived from
-a session's resolved `cwd` -- the enclosing git repository's root folder name when
-`cwd` still exists on the indexing machine and a `.git` is found by walking up from
-it, otherwise the last path segment of `cwd`. This makes identity robust to the raw
-`project` JSONL-parent-directory name being path-mangled or differing across
-environments, and merges case-only variants (`Time-Tracking` and `time-tracking`
-both resolve to `project_id = "time tracking"`). A `config.project_names` entry
-still overrides the computed `name`, checked first by the raw directory name
-(back-compat with pre-F5 config) and then by `project_id`.
+improving the name heuristic). Identity is `project_id`: the lowercased **full path**
+of the enclosing git repository's root when `cwd` still exists on the indexing
+machine and a `.git` is found by walking up from it, otherwise of `cwd` itself.
+This makes identity robust to the raw `project` JSONL-parent-directory name being
+path-mangled or differing across environments, and merges case-only variants
+(`/w/Time-Tracking` and `/w/time-tracking` both resolve to
+`project_id = "/w/time-tracking"`). Until fix-session-accounting (Dec 2026) the key
+was only the lowercased last segment, which merged unrelated repos with the same
+folder name (`/x/clientA/api` and `/x/clientB/api`); those are now two projects.
+Existing rows reach the new ids two ways, because `PARSER_VERSION` 15 only
+re-parses rows whose transcript still exists (Claude Code deletes transcripts after
+about 30 days, leaving frozen rows -- invariant 2). `_migrate_short_project_ids`
+runs from `SessionIndexer.connect()`, the one entry point every writer (`sessions
+index`, the LaunchAgent, the SessionEnd hook) goes through, right after the schema
+migrations. It rewrites every row whose `project_id` doesn't start with `/` from
+its stored `sessions.cwd`, needing no transcript, then upserts the `projects` rows
+(`first_seen` = the earliest `start_time` of their sessions) and prunes. A
+`SELECT 1 ... LIMIT 1` makes it a no-op once no short ids remain. Read-only
+commands never open the indexer for writing, so they see the new ids only after
+the next write.
 
-- `name`: display name, hyphens/underscores rendered as spaces.
+**A gone `cwd` keeps its project.** When `cwd` no longer exists (repo moved or
+deleted, DB synced from another machine) the git walk can't run, so
+`resolve_project_identity(cwd, known_id)` takes the id already stored on the
+session as a hint. The root becomes the ancestor of `cwd` whose lowercased path
+equals a full-path hint, or whose lowercased display name equals an old short hint
+(the short id *was* the git root's display name): `app` with `/w/app/frontend`
+gives `/w/app`. With no match the root is `cwd`. Re-parses pass the stored id too,
+so `index --force` on a moved repo doesn't drop from `/w/app` to `/w/app/frontend`.
+
+A `config.project_names` entry still overrides the computed `name`, checked first
+by the raw directory name (back-compat with pre-F5 config), then by the full-path
+`project_id`, then by the old short key (the lowercased display name, back-compat
+with config written for short ids). Path-like keys (starting with `/`) are
+lowercased when config is loaded, so they can be written in natural case.
+
+Known trade-offs, accepted: same-named projects under different parents share a
+label unless a `project_names` override tells them apart; lowercasing merges paths
+that differ only in case, which are distinct directories on case-sensitive (Linux)
+filesystems; symlinks aren't resolved, so one repo reached by two paths is two
+projects.
+
+- `name`: display name: the root's last path segment, hyphens/underscores rendered
+  as spaces (`/` for the filesystem root), unless overridden. **Last write wins:** every (re)index of any session
+  in the project rewrites it, so after a `project_names` change it settles once
+  those sessions are re-parsed. Two projects with the same folder name share a
+  display name, so reports show two rows with the same label; key a
+  `project_names` override by the full-path `project_id` to tell them apart.
 - `first_seen`, `last_seen`: bookkeeping, updated on every session that resolves to
   this `project_id`.
 - **Lifecycle differs from every session-child table above.** `projects` isn't a
   child of one session replaced wholesale on that session's re-index -- it's a
   shared dimension row that many sessions point into. `_upsert_project` does a
   plain insert-or-update: created the first time any session resolves to a given
-  `project_id`, then only ever has `name`/`last_seen` refreshed. It is never
-  deleted by a re-index or migration, the same hard guarantee Topic's `hook_*`
-  rows have, for a different reason -- there's no "stale" `projects` row to clean
-  up, since nothing but a session's own `project_id` FK ever points at it.
+  `project_id`, then only ever has `name`/`last_seen` refreshed. A re-index never
+  deletes it. At the end of every `backfill_all`/`index_incremental` pass,
+  and after the short-id migration, `_prune_projects` deletes rows that no
+  session's `project_id` points at any more (for example the short-id rows left
+  when ids became full paths). Nothing else
+  references a `projects` row, so an unreferenced one only carries a name and
+  `first_seen`/`last_seen`; it is recreated if a session resolves to it again.
+  (Through D1 these rows were never deleted.)
 - Resolving `project_id` requires filesystem access (the git-root walk); it's a
   lightweight exception to DOMAIN.md invariant 4 -- it doesn't read transcript
   *format*, only an already-extracted `cwd` string, and gracefully degrades to a
@@ -339,8 +380,16 @@ still overrides the computed `name`, checked first by the raw directory name
 - `sessions find --project .` / `sessions analytics --project .` resolve `.` to the
   current shell's own `project_id` via the same `resolve_project_identity` helper,
   then filter on `project_id` exactly (not the substring match `--project <text>`
-  uses) -- a resolved identity like `"claude session index"` would rarely be a
-  substring of the shorter, differently-heuristic `project_name`.
+  uses) -- a resolved identity like `"/users/me/work/claude-session-index"` would
+  rarely be a substring of the shorter, differently-heuristic `project_name`.
+  `--project <text>` matches a substring of `project_name`, the raw `project`
+  folder, or this table's `name`, so a label copied from a report works as input.
+- Per-project reports (`sessions analytics`' by-project section, `activity --by
+  project`, `cost --by project`, `friction --by project`) group by
+  `COALESCE(project_id, project_name)` and label each bucket with `projects.name`,
+  else the last path segment of `project_id` (never the full path, which would put
+  home directories into exports), else `project_name`, so two raw folders that
+  resolve to one `project_id` are one bucket.
 
 ### SessionContent — FTS5 virtual table `session_content`
 
@@ -397,7 +446,7 @@ strings).
 Environment (config path) ──labels──> Session.source_env
 Client (config name list) ──labels, 0..1──> Session.client
 
-Project 1 ──* Session         (via Session.project_id; upsert dimension, never deleted)
+Project 1 ──* Session         (via Session.project_id; upsert dimension, pruned when unreferenced)
 Session 1 ──* Topic           (append-only timeline; hook_* rows survive re-index)
 Session 1 ──* Tool            (snapshot, replaced on re-index)
 Session 1 ──* Agent           (snapshot, replaced on re-index)
@@ -438,7 +487,7 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
    touched/Activity by day/Ordered event log/SessionContent are snapshots (delete+reinsert every index run). Topic is append-only for
    hook-sourced rows and add-only-if-absent for compaction-sourced rows. F5's
    `projects` table is a third kind, a shared *dimension*, not a per-session
-   child: insert-or-update, never deleted, and pointed at by many sessions rather
+   child: insert-or-update, pruned once no session points at it, and pointed at by many sessions rather
    than owned by one (see **Project** above). Any future table needs to pick
    one of these lifecycles deliberately, not inherit one by accident --
    `session_events` (N7) picked snapshot because every row is rederivable

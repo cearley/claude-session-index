@@ -259,11 +259,11 @@ def test_analytics_overview(seeded_db, monkeypatch, capsys):
     run_cli(monkeypatch, seeded_db, ["analytics"])
     out = capsys.readouterr().out
     assert "Session analytics — all time" in out
-    assert "📊 3 sessions · 1.6h total · avg 31.7min/session · avg 1.3 exchanges" in out
+    assert "📊 3 sessions · 0.1h active (1.6h wall-clock) · avg 1.7min active/session · avg 1.3 exchanges" in out
     assert "⏱  Time per client" in out
-    assert "Personal                      3 sessions     1.6h  avg 1.3 exchanges" in out
+    assert "Personal                      3 sessions     0.1h active (1.6h wall-clock)  avg 1.3 exchanges" in out
     assert "📁 By project" in out
-    assert "-Users-testuser-work-demo-project     3 sessions     1.6h" in out
+    assert "demo project                  3 sessions     0.1h active (1.6h wall-clock)" in out
     assert "🔧 Top tools" in out
     assert "💬 Most discussed topics" in out
 
@@ -275,7 +275,7 @@ def test_analytics_week_is_empty_for_old_fixtures(seeded_db, monkeypatch, capsys
     run_cli(monkeypatch, seeded_db, ["analytics", "--week"])
     out = capsys.readouterr().out
     assert "Session analytics — this week" in out
-    assert "📊 0 sessions · 0h total · avg 0min/session · avg 0 exchanges" in out
+    assert "📊 0 sessions · 0h active (0h wall-clock) · avg 0min active/session · avg 0 exchanges" in out
 
 
 def test_activity_default_table(seeded_db, monkeypatch, capsys):
