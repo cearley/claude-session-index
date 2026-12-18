@@ -123,7 +123,7 @@ session. Not a summary of the whole session — a point-in-time marker.
 
 ### Tool — `session_tools`, composite PK `(session_id, tool_name)`
 
-A per-session usage count for one tool name (`Read`, `Bash`, `mcp__basic-memory__bm_search`, …).
+A per-session usage count (`use_count`) for one tool name (`Read`, `Bash`, `mcp__basic-memory__bm_search`, …).
 Fully replaced (delete-then-reinsert) on every re-index — a **snapshot of final totals**,
 not an append log. Derived from `assistant` entries' `tool_use` content blocks.
 `tool_name` strings for MCP tools follow `mcp__<server>__<tool>` (or
@@ -136,7 +136,7 @@ finer split is reliable). Non-MCP tool names are left out of that section.
 
 ### Agent — `session_agents`, composite PK `(session_id, agent_name)`
 
-Same snapshot-replace semantics as Tool. Records subagent invocations: `agent_name` =
+Same snapshot-replace semantics as Tool. Records subagent invocations (`invocation_count` per agent): `agent_name` =
 `input.subagent_type` on a dispatching `Agent` or `Task` tool_use block (F3 fixes B3 --
 the parser now recognizes both tool names, since Claude Code renamed `Task` to `Agent`
 sometime in 2026; `Task` is kept for old session files that still use it). A tool_use
@@ -144,7 +144,7 @@ with no `subagent_type` in its input defaults to `general-purpose`.
 
 ### Skill — `session_skills`, composite PK `(session_id, skill_name, source)`
 
-New in F2. Same snapshot-replace semantics as Tool/Agent -- fully derivable from the
+New in F2. One `use_count` per `(skill_name, source)`. Same snapshot-replace semantics as Tool/Agent -- fully derivable from the
 JSONL on every re-parse, no live-only component, so it follows DOMAIN.md invariant 3's
 "snapshot" lifecycle rather than Topic's append-only one. `source` is `tool` (from a
 `Skill` tool_use block's `input.skill`) or `slash` (from a user entry's `<command-name>`

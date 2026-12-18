@@ -1,16 +1,17 @@
 # Usage review and improvement roadmap (December 2026)
 
-Status: **accepted — all items in scope for implementation**
+Status: **Phases 1–3 complete (F0–F8, N1–N9, S1–S4); N10 deferred to Phase 4 (A2)** — final check in [§5](#5-final-check-results-2026-12-18)
 Follow-up: Phase 4 (A1–A7) is in [`2026-12-tool-comparison-and-phase-4-roadmap.md`](2026-12-tool-comparison-and-phase-4-roadmap.md).
 Source: review of the code at v0.5.0 (commit `318425c`) and of the live database
 `~/.session-index/sessions.db` as of 2026-12-12 (1,769 sessions, 2026-04-21 → 2026-12-11).
 
-This document has four parts:
+This document has five parts:
 
 1. [How the tool is actually used](#1-how-the-tool-is-actually-used): the real use cases the work must serve
 2. [What's broken in the data](#2-whats-broken-in-the-data): defects, with evidence
 3. [What it can't see](#3-what-it-cant-see): limitations of the current model
 4. [Roadmap](#4-roadmap): every fix, capability and skill update, with acceptance criteria
+5. [Final check results](#5-final-check-results-2026-12-18): UC1–UC5 against the live DB, Appendix A re-run
 
 All numbers below come from read-only SQL against the live DB. Queries you can rerun are
 in [Appendix A](#appendix-a-evidence-queries).
@@ -340,6 +341,85 @@ sessions that ended (the state file grows with no limit).
 Run each example question from §1 (UC1–UC5) through the updated skill and CLI against the live DB,
 and record the command used and whether it found the right session(s). Re-run the Appendix A queries
 and compare with the numbers in §2.
+
+---
+
+## 5. Final check results (2026-12-18)
+
+Run against the live `~/.session-index/sessions.db` with the branch CLI (`uv run sessions …`),
+code at `335643a` plus this commit, `PARSER_VERSION` 14, 273 tests passing.
+
+### Live DB migration (prerequisite)
+
+Before the check, the live DB was still at the F8 state: the newest rows were at `parser_version`
+7, 1,348 rows had none, and `session_files`, `session_activity` and `session_events` didn't exist.
+The `uv tool` install that the hooks and LaunchAgent run is still **v0.5.0**, so since Dec 12 it
+had been adding rows with the old parser (43 of them). With the user's approval:
+
+1. Backed up the DB with `sqlite3 .backup` to `sessions.db.bak-20261218112317` (integrity ok, 1,815 sessions, 4,283 `hook_*` topics).
+2. Ran `uv run sessions index --backfill --force`: 486 files indexed, 0 errors, 12 s.
+3. After: 1,827 sessions (12 new files picked up), 486 rows at v14. 1,305 rows (NULL) and 36 rows (v7) have no source file left, so they're frozen per invariant 2 (all 36 checked: none has a file). There are still **4,283 `hook_*` topics**, so the "re-index never deletes hook topics" invariant held.
+
+New tables after the migration: `projects` 148, `session_skills` 757, `session_models` 475,
+`session_files` 2,761, `session_activity` 550, `session_events` 27,907, `session_agents` 184
+(116 sessions).
+
+**Still open:** the `uv tool` install is v0.5.0. Until it's reinstalled from this branch (after the
+merge to `main`), each SessionEnd hook re-writes that session's row with the old parser. The next
+branch-code index pass re-parses it, because a NULL `parser_version` counts as stale, so the damage
+is temporary, but it's still churn.
+
+### UC1–UC5 walkthrough
+
+The transcripts behind the original §1 requests (Apr–Oct 2026) have since been rotated off disk.
+Their rows are frozen with v0.5.0-era content, so "right session" means "the result is the
+relevant kind of session and is reachable." Source files reach back only to 2026-11-12.
+
+| UC | Command | Result |
+|---|---|---|
+| UC1 | `sessions search "Option C" --claude` | ✅ Matches now come from Claude's replies (marked `(assistant)`), which was impossible before N1 (G1). Top hit 93bcb2b9 is a FulcrumAppAPI options discussion. |
+| UC1 | `sessions search "Fulcrum form javascript"` / `"yq jq"` / `"extract markdown prompt"` | ✅ Returns relevant sessions (FulcrumAppAPI, chezmoi). |
+| UC1 | `sessions search "FrontEgg"` | ⚠️ Only hit is this roadmap's own session. The original FrontEgg session's file is gone, and its frozen v0.5.0 content doesn't contain the word. |
+| UC2 | `sessions files time-worksheet` / `files setup-memory-workflow` | ✅ Exact paths, op and date (e.g. `.../skills/setup-memory-workflow/scripts/lib-pieces.sh`, Edit, 2026-12-17). This was full-text guessing before N2. |
+| UC2 | `sessions files freshbooks` | ⚠️ No matches: no session since 2026-11-12 touched a freshbooks plugin file. `search "freshbooks plugin"` finds the time-tracking session (e31a3fcd). |
+| UC3 | `sessions activity --week` and `--week --by project` | ✅ Active hours per local day/project, e.g. 12-17 08:34 over 11 sessions; e31a3fcd counts 40 active min against an 8,092 min wall span (B5). |
+| UC3 | `sessions activity --from 2026-05-11 --to 2026-05-17` | ✅ "No activity in range" is correct: the DB holds no sessions that week at all. |
+| UC4 | `sessions audit first-tool --match basic-memory --project .` | ✅ Lists the 4 session-index sessions whose first 10 tool calls skipped basic-memory, this one included. |
+| UC4 | `sessions skills doctor`, `find --skill doctor`, `friction --by skill --days 30` | ✅ Finds `/doctor`, `/memory-doctor` and `omc-doctor` runs, slash and tool forms separately. Friction counts per skill work. |
+| UC5 | `sessions resume --project .` / `--project chezmoi` | ✅ Latest session per project with its last prompts, Claude's last reply, files touched, and a working `cd … && CLAUDE_CONFIG_DIR=… claude --resume …` line. |
+| — | `sessions report memory --days 7`, `cost --week --by env` | ✅ 16 of 49 sessions used basic-memory (177 of 5,373 tool calls, 3.3%). Per-env tokens and cache-hit rate. |
+
+### Appendix A re-run vs §2
+
+Rows at v14 (486) are what the fixes can reach. Frozen rows keep their old values.
+
+| §2 item | Then (2026-12-12, 1,769 sessions) | Now (1,827 sessions) |
+|---|---|---|
+| B1 junk titles | 463 + 201 caveat, 200+ `<command-message>`, 9+ skill body, 64 NULL | v14 rows: **0** caveat / `<command-message>` / skill-body titles, 51 NULL. Frozen rows still have 590 + 170 + 6. **New noise:** titles starting `This session is being continued…` (32), `<hc from=…>` and `<pasted_content …>`. Candidates for a follow-up text.py rule. |
+| B2 search noise | `"session index"` matched 229 sessions | **20** sessions (28 FTS rows) |
+| B3 agents | `session_agents` 0 rows; `Agent` 936 calls / 275 sessions | **184 rows / 116 sessions**; `Agent` 988 calls / 283 sessions (the rest are frozen rows) |
+| B4 compaction | `has_compaction` 0 for all | **33** sessions (32 at v14), 50 compactions; 33 `compaction_summary` topics (S4/PostCompact) |
+| B5 durations | 6,386 h wall-clock | Wall-clock unchanged (6,916 h); v14 rows: 2,747 h wall vs **208 h active** |
+| B6 project names | `time tracking` 87 / `Time Tracking` 9 / raw `-Users-craig-Business-time-tracking` 34 | `project_name` kept for back-compat (time tracking 88); grouping now goes through `projects` (148 cwd-derived rows) |
+| B7 fields | `client`/`tags` NULL everywhere; `model` NULL 248, `<synthetic>` 37 | v14: `client` set on all, `tags` on 318/486, `model` NULL 53 (all have no assistant usage at all), `<synthetic>` 3 |
+| B10 exchanges | avg ~141 | v14: **6.4** real turns avg (`message_count` 149.8 keeps the raw figure) |
+| G5 automated | not flagged | 251 of 486 v14 rows flagged `is_automated` (hidden by default) |
+| MCP breakdown | basic-memory 8,049 calls / 931 sessions | basic-memory 8,167 / 945; then playwright plugin 1,148, freshbooks 321 |
+
+### Schema drift check
+
+Diffed the live schema (`PRAGMA table_info` for every table, plus indexes) against a fresh DB created
+by the branch's `SessionIndexer.connect()`: **no drift**. Same 16 tables (10 domain tables, the FTS5
+table and its shadow tables) and the same indexes. `docs/DOMAIN.md` documents all 10 tables. It
+didn't name three count columns (`session_tools.use_count`, `session_agents.invocation_count`,
+`session_skills.use_count`), and this commit adds them.
+
+### Before/after summary
+
+- **Phase 1 (F0–F8):** parser versioning, shared `text.py` cleaning, agent/skill/slash/MCP tracking, real compaction detection, active time, `projects` entity with cwd/branch/version, accurate model and exchange counts, `client`/`tags`/`machine` cleanup and `synthesize` removal, and a working LaunchAgent installer.
+- **Phase 2 (N1–N9):** Claude's replies indexed (`--mine`/`--claude`), `session_files` + `sessions files`, `sessions resume`, tokens/cache/cost (`sessions cost`), active time by day (`sessions activity`, the generalized N5), automated-session flagging, the `session_events` log + `sessions audit first-tool`, friction signals + `sessions friction`, and `sessions report memory`.
+- **Phase 3 (S1–S4):** SKILL.md routing to the final command set, `analytics` by env/model/skill/MCP with cost, README/CLAUDE.md brought current, and topic capture using F1 cleaning plus a PostCompact hook.
+- **N10 (subagent transcripts, G8)** isn't abandoned. It's deferred to Phase 4 item A2 in [`2026-12-tool-comparison-and-phase-4-roadmap.md`](2026-12-tool-comparison-and-phase-4-roadmap.md).
 
 ---
 
