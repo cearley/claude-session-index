@@ -1,6 +1,7 @@
 # Tool comparison and Phase 4 roadmap (December 2026)
 
-Status: **proposed — awaiting the user's approval per item.** A0 approved 2026-12-18.
+Status: **proposed — awaiting the user's approval per item.** A0 approved 2026-12-18 and done (#16, #17).
+A0b and A0c proposed 2026-12-18.
 Follows: [`2026-12-usage-review-and-roadmap.md`](2026-12-usage-review-and-roadmap.md) (Phases 1–3, F0–S4).
 That roadmap's prerequisite is met: its open items (S3 docs pass, Final check) are done and
 `feat/session-roadmap-dec2026` was merged and released as v1.0.0.
@@ -10,7 +11,7 @@ This document has four parts:
 1. [Decision](#1-decision): keep building this repo, and why
 2. [New use cases](#2-new-use-cases): what the user added on 2026-12-18
 3. [Comparison summary](#3-comparison-summary): the alternatives reviewed, with traction evidence
-4. [Phase 4 roadmap](#4-phase-4-roadmap): A0 (SQL out of Python modules), A1–A6, plus the companion browser (A7)
+4. [Phase 4 roadmap](#4-phase-4-roadmap): A0 (SQL out of Python modules), A0b (lint baseline, strict typing), A0c (typed records), A1–A6, plus the companion browser (A7)
 
 ---
 
@@ -110,7 +111,7 @@ re-index; run `verify-config-resolution` on any change to projects-dir resolutio
 
 ### Items
 
-**A0. Move SQL out of the Python modules (code health; do before A1–A4).** *Approved 2026-12-18.*
+**A0. Move SQL out of the Python modules (code health; do before A1–A4).** *Approved 2026-12-18. Done: #16, #17.*
 Today about 100 `execute` calls carry SQL inline, in three kinds: the schema plus about 20
 guarded `ALTER TABLE` migrations (`indexer.py`), fixed queries (mostly `indexer.py`), and
 dynamic queries built with f-strings from optional filters and `--by` dimensions (`search.py`,
@@ -177,6 +178,74 @@ fixed queries file by file, then dynamic queries with `Filters`. Existing CLI ou
 `session_index/*.py` except slot fragments in the whitelist maps; `just lint` and the full test
 suite pass; the live DB upgrades in place (after a backup) and `sqlite3 .schema` matches a fresh
 install; `find()`'s complexipy score drops.
+
+**A0b. Lint baseline, ratchet and strict typing checks (code health; do before A1).** *Proposed 2026-12-18.*
+`just lint` (and the local Stop-hook gate, which runs it) reports every finding in a touched file. Most of them
+predate the change, so a new finding looks like an old one, and each change ends with a hand count against the
+previous commit. A0 ran into this on every step. Current totals for `session_index/`: about 148 pyright
+findings, about 70 ruff findings, and 10 functions over complexipy's threshold.
+
+Work:
+- **Ratchet.** A tracked baseline file (`lint-baseline.json`) holds every current finding, keyed without line
+  numbers, so moving code doesn't count as new. `just lint` checks the whole package (about 4 s) and fails only
+  on findings that aren't in the baseline. For complexipy, that means a function newly over the threshold, or an
+  already-listed function whose score rose. `just lint --all` still prints everything, and
+  `just lint-baseline` rewrites the file. A finding that gets fixed leaves the baseline the next time it is
+  rewritten, so the baseline only shrinks.
+- **Strict typing checks.** The goal is well-typed code whose types map naturally to Rust (a possible
+  future port): structs, enums and serde. pyright moves from `standard` to `strict` (207 errors today,
+  mostly unknown types from untyped dicts and rows), and ruff adds `ANN` (68 missing annotations today)
+  including `ANN401` (no explicit `Any`). Both go under the ratchet, so new code must be fully typed from
+  the start. The mechanical part is fixed here: implicit-Optional defaults (`x: str = None` becomes
+  `x: str | None = None`), and `self.conn` possibly being None (one "connected" accessor that raises a clear
+  error when used before `connect()`). Behavior doesn't change, except for that error message on misuse.
+- **Type conventions doc** (`docs/TYPES.md`). How a Python type maps to Rust, stdlib only (the
+  zero-dependency rule stands):
+  - `@dataclass(frozen=True, slots=True, kw_only=True)` maps to a `struct`; `Enum` maps to an `enum`
+    (`class X(str, Enum)` while the floor is Python 3.10).
+  - A union of dataclasses with a `Literal` tag field maps to an enum with data; `X | None` maps to
+    `Option<X>`.
+  - No `Any`, and no dicts with mixed value types in APIs.
+  - Explicit `to_json`/`from_json` at the JSON boundary stand in for `serde`.
+
+  Linters enforce "typed"; the doc covers "Rust-shaped", for review.
+- **Ruff rule decisions.** Turn off `magic-value-comparison` (PLR2004): 14 findings, and most of its
+  "magic values" are well-known (exchange counts, prefix lengths). Pass `usedforsecurity=False` to the md5
+  file hash. Give the two bare `except: pass` blocks in `topic_capture.py` (a hook must never fail the
+  user's turn) a narrow exception type, or a `noqa` with the reason. Leave the size rules (`too-many-*`)
+  on, under the ratchet.
+- **Complexity policy, no refactors here.** Ground rule: refactor a function over the threshold in the
+  roadmap item that next changes it, before extending it. Record the mapping in `docs/TECH-DEBT.md`:
+  `backfill_all`/`index_incremental` go first in A1 (the archive sweep runs on every index pass);
+  `extract_exchanges`/`format_context`/`format_analytics` go with A1/A2 (the archive fallback reads) as the
+  `analyzer.py` split TECH-DEBT.md already recommends; `scan_transcript` goes with A2; the rest are fixed
+  whenever something touches them.
+
+*Acceptance:* `just lint` passes on `main`; a test shows it fails on an injected new finding and passes on
+a pre-existing one; pyright is strict and ruff selects `ANN`, both ratcheted; the implicit-Optional and
+`self.conn` findings are gone; `docs/TYPES.md` exists; the full test suite passes and CLI output doesn't change;
+TECH-DEBT.md has the per-function plan.
+
+**A0c. Typed records (code health; do after A0b, before A1).** *Proposed 2026-12-18.*
+Most of the query API passes data around as dicts. About 40 functions return `dict` or `list[dict]`, mostly
+`dict(sqlite3.Row)` from `search.py` and `analyzer.py`, and the CLI formats them by key. Under strict
+checking every key read is an unknown type, and the shape maps to Rust as a `HashMap<String, Value>`, not a
+struct.
+
+Work:
+- Each query gets a frozen dataclass row type, following `docs/TYPES.md`: sessions, activity buckets, cost
+  and friction rows, analytics sections, audit and memory reports. A small typed mapping turns `sqlite3.Row`
+  into it, with columns checked against the dataclass fields, so a renamed column fails a test.
+- `--by` choices and other closed string sets become `Enum`s. Optional analytics keys (`estimated_cost` only
+  with a price table) become explicit `X | None` fields, or a separate type.
+- The CLI's table, CSV, Markdown and JSON output read the dataclasses. JSON goes through explicit `to_json`,
+  so key names and order stay exactly as they are.
+- `parsing.TranscriptFacts` and the indexer's upsert dict get the same treatment where they cross a module
+  boundary.
+
+*Acceptance:* no public function in `search.py`/`analyzer.py` returns `dict`/`list[dict]`; the
+characterization tests and an old-vs-new CLI comparison on a DB copy show byte-identical output; pyright strict
+findings drop well below A0b's baseline (the ratchet records the new floor).
 
 **A1. Compressed raw archive (serves UC7).**
 Keep a compressed, byte-exact copy of every session JSONL, so the index survives Claude Code's
@@ -279,7 +348,9 @@ Used only for reading transcripts in a web page. This repo stays the engine.
 ### Suggested order
 
 1. ~~Finish Phases 1–3 (S3, Final check), merge, push.~~ Done (v1.0.0).
-2. A0 (SQL out of Python), so A1–A4 write their SQL the new way from the start.
+2. A0 (SQL out of Python), so A1–A4 write their SQL the new way from the start. Done.
+2b. A0b (lint baseline, ratchet, strict typing checks), so A1 onward fails only on its own new findings.
+2c. A0c (typed records), so A1–A4's new tables and queries return dataclasses from the start.
 3. A1 (archive) → A5 (canary): protect the data and the maintenance budget first.
 4. A2 (subagents) → A3 (footprint) → A4 (post-mortems).
 5. A6 when needed.
