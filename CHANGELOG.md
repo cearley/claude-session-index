@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.0.0](https://github.com/cearley/claude-session-index/compare/claude-session-index-v0.5.0...claude-session-index-v1.0.0) (2026-12-18)
+## [1.0.0](https://github.com/cearley/claude-session-index/compare/v0.5.0...v1.0.0) (2026-12-18)
 
 
 ### ⚠ BREAKING CHANGES
