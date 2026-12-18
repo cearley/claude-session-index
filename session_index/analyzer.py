@@ -19,17 +19,17 @@ import json
 import re
 import sqlite3
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 try:
     from . import config
     from . import text as text_rules
-    from .search import SessionSearch, resolve_session_id
+    from .search import LAST_ACTIVE, SessionSearch, period_cutoff, resolve_session_id
 except ImportError:
     import config
     import text as text_rules
-    from search import SessionSearch, resolve_session_id
+    from search import LAST_ACTIVE, SessionSearch, period_cutoff, resolve_session_id
 
 # ---------------------------------------------------------------------------
 # A. Context retrieval — JSONL parsing
@@ -381,14 +381,10 @@ def analytics(
     period_clause = ""
     period_params = []
     period_label = "all time"
-    if week:
-        period_clause = "AND s.start_time >= ?"
-        period_params = [(datetime.now() - timedelta(days=7)).isoformat()]
-        period_label = "this week"
-    elif month:
-        period_clause = "AND s.start_time >= ?"
-        period_params = [(datetime.now() - timedelta(days=30)).isoformat()]
-        period_label = "this month"
+    if week or month:
+        period_clause = f"AND {LAST_ACTIVE} >= ?"
+        period_params = [period_cutoff(7 if week else 30)]
+        period_label = "this week" if week else "this month"
 
     results["period"] = period_label
 
@@ -477,8 +473,8 @@ def analytics(
     results["top_tools"] = [dict(r) for r in rows]
 
     # 5. Tool trends: this week vs last week
-    this_week_start = (datetime.now() - timedelta(days=7)).isoformat()
-    last_week_start = (datetime.now() - timedelta(days=14)).isoformat()
+    this_week_start = period_cutoff(7)
+    last_week_start = period_cutoff(14)
     rows = conn.execute(
         """
         SELECT tool_name,
