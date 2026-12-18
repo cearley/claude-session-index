@@ -215,7 +215,7 @@ A `--project <text>` substring filter (on `find`, `resume`, `activity`, `analyti
 - Source: `tests/test_session_accounting.py::test_project_filter_matches_the_project_name_label`
 
 ### Requirement: Short project ids migrate without the transcript
-When the index is opened for writing, the system SHALL move every session still on a pre-full-path short project id to a full-path id computed from its stored working directory, whether or not its transcript still exists, then upsert its project record (honoring `project_names`, with `first_seen` the earliest start of its sessions) and delete records no session references. Once no short ids remain this SHALL be a single cheap check.
+When the index is opened for writing, the system SHALL move every session still on a pre-full-path short project id to a full-path id computed from its stored working directory, whether or not its transcript still exists, then upsert its project record (honoring `project_names`, with `first_seen` the earliest start of its sessions) and delete records no session references.
 
 #### Scenario: Frozen row
 - **WHEN** a session on the short id `demo project` has had its transcript deleted
@@ -254,3 +254,11 @@ When a session's working directory no longer exists (so the git root can't be fo
 - **WHEN** the cwd exists
 - **THEN** the git-root walk SHALL decide the id, whatever is stored
 - Source: `tests/test_session_accounting.py::test_existing_cwd_ignores_the_hint`
+
+### Requirement: The short-id migration runs once
+The short-id migration SHALL run as a schema upgrade step, once per database. After it has committed, opening the index SHALL NOT check for short ids again.
+
+#### Scenario: Runs only once
+- **WHEN** the migration step has committed and a short id is later written to a session
+- **THEN** opening the index again SHALL leave that id unchanged
+- Source: `tests/test_schema_migrations.py::test_short_id_step_runs_once`
