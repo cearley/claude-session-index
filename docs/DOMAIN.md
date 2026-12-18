@@ -58,6 +58,34 @@ and classifies entry shape — it has no opinion on whether a message is a *good
 candidate; `topic_capture.py` keeps its own filler-word skip list for that, layered on
 top of `text.py`'s classification.
 
+## Schema versioning
+
+`session_index/sql/schema.sql` is the current schema. A new, empty database gets it
+whole and is stamped with the latest `PRAGMA user_version`. Existing databases move
+forward through `schema.STEPS`, one ordered list of `.sql` files
+(`session_index/sql/migrations/NNNN_<name>.sql`) and Python functions (for data
+rewrites that need config or the filesystem, such as step 14's short-id move). Each
+step commits together with its `user_version` bump, so a step that fails or defers
+leaves the version unchanged and runs again on the next writer connect. Steps 1-13
+replay the schema's git history (source_env through the N8 friction columns). A
+database from before A0 has `user_version` 0, and the one-time bootstrap
+(`schema.infer_version`) places it by checking, in order, which steps' tables and
+columns it already has: before A0 every connect applied every missing change, so a
+real DB always holds a prefix of the list. Only writers (`SessionIndexer.connect`)
+migrate. Each pass takes the write lock (`BEGIN IMMEDIATE`) before reading
+`user_version`, so concurrent writers (the LaunchAgent and the SessionEnd hook) can't
+move it backwards. A DB that isn't a prefix of the history (later columns present,
+earlier ones missing) fails with an error naming the steps. A version newer than the
+release knows prints a warning and is left alone. `SessionSearch` and the other read
+paths never change the schema; a read against a DB older than the columns its
+queries use fails until the next writer connect, as it did before A0.
+`tests/fixtures/pre_a0_schemas/` keeps a fresh-install schema from every pre-A0
+schema state, and `tests/test_schema_migrations.py` checks that each one upgrades to
+the same tables, columns and indexes as a fresh install (column order differs:
+`ALTER TABLE ADD COLUMN` appends). `PARSER_VERSION` re-parses are separate: they're
+about transcript parsing, not schema. A schema change now means a new step and an
+edit to `schema.sql`, never an edit to an existing step.
+
 ## Core entities (persisted, each with a table)
 
 ### Session — `sessions`, PK `session_id`
@@ -322,15 +350,17 @@ was only the lowercased last segment, which merged unrelated repos with the same
 folder name (`/x/clientA/api` and `/x/clientB/api`); those are now two projects.
 Existing rows reach the new ids two ways, because `PARSER_VERSION` 15 only
 re-parses rows whose transcript still exists (Claude Code deletes transcripts after
-about 30 days, leaving frozen rows -- invariant 2). `_migrate_short_project_ids`
-runs from `SessionIndexer.connect()`, the one entry point every writer (`sessions
-index`, the LaunchAgent, the SessionEnd hook) goes through, right after the schema
-migrations. It rewrites every row whose `project_id` doesn't start with `/` from
-its stored `sessions.cwd`, needing no transcript, then upserts the `projects` rows
-(`first_seen` = the earliest `start_time` of their sessions) and prunes. A
-`SELECT 1 ... LIMIT 1` makes it a no-op once no short ids remain. Read-only
-commands never open the indexer for writing, so they see the new ids only after
-the next write.
+about 30 days, leaving frozen rows -- invariant 2). Migration step 14
+(`full_path_project_ids` in `schema.py`, see **Schema versioning**) runs once from
+`SessionIndexer.connect()`, the one entry point every writer (`sessions index`, the
+LaunchAgent, the SessionEnd hook) goes through. It rewrites every row whose
+`project_id` doesn't start with `/` from its stored `sessions.cwd`, needing no
+transcript, then upserts the `projects` rows (`first_seen` = the earliest
+`start_time` of their sessions) and prunes. If another writer holds the lock past
+`migration_timeout`, it rolls back and runs on a later connect. Once it has
+committed, nothing checks for short ids again (until A0 a `SELECT 1 ... LIMIT 1`
+ran on every connect). Read-only commands never open the indexer for writing, so
+they see the new ids only after the next write.
 
 **A gone `cwd` keeps its project.** When `cwd` no longer exists (repo moved or
 deleted, DB synced from another machine) the git walk can't run, so
@@ -366,10 +396,10 @@ projects.
   shared dimension row that many sessions point into. `_upsert_project` does a
   plain insert-or-update: created the first time any session resolves to a given
   `project_id`, then only ever has `name`/`last_seen` refreshed. A re-index never
-  deletes it. At the end of every `backfill_all`/`index_incremental` pass,
-  and after the short-id migration, `_prune_projects` deletes rows that no
-  session's `project_id` points at any more (for example the short-id rows left
-  when ids became full paths). Nothing else
+  deletes it. At the end of every `backfill_all`/`index_incremental` pass
+  (`_prune_projects`) and in the short-id migration step, `schema.delete_orphan_projects`
+  deletes rows that no session's `project_id` points at any more (for example the
+  short-id rows left when ids became full paths). Nothing else
   references a `projects` row, so an unreferenced one only carries a name and
   `first_seen`/`last_seen`; it is recreated if a session resolves to it again.
   (Through D1 these rows were never deleted.)

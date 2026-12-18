@@ -1,0 +1,334 @@
+"""Schema creation, versioned migrations and the pre-A0 bootstrap (A0 step 1).
+
+The fixtures under tests/fixtures/pre_a0_schemas/ are `.schema` dumps of a fresh
+install at each commit that changed the schema before A0 (FTS5 shadow tables
+left out; SQLite recreates them), so every DB that exists in the wild matches
+one of them. NN in the file name is the migration version that state is at.
+"""
+
+import re
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from session_index import schema
+from session_index.indexer import SessionIndexer
+from session_index.search import SessionSearch
+
+PRE_A0_DIR = Path(__file__).parent / "fixtures" / "pre_a0_schemas"
+PRE_A0 = sorted(PRE_A0_DIR.glob("*.sql"))
+
+
+def _version_of(fixture: Path) -> int:
+    return int(fixture.name.split("_")[0])
+
+
+def _load(db_path: Path, fixture: Path) -> None:
+    conn = sqlite3.connect(db_path)
+    conn.executescript(fixture.read_text())
+    conn.close()
+
+
+def _user_tables(conn) -> list[str]:
+    rows = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' "
+        "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'session_content_%' ORDER BY name"
+    )
+    return [r[0] for r in rows]
+
+
+def signature(conn) -> dict:
+    """Structure of a DB, ignoring column order and stored CREATE text (an
+    ALTER TABLE ADD COLUMN appends its column at the end)."""
+    sig = {}
+    for table in _user_tables(conn):
+        cols = frozenset(tuple(r)[1:6] for r in conn.execute(f"PRAGMA table_xinfo({table})"))
+        indexes = frozenset(
+            (r[1], r[2], r[3], tuple(c[2] for c in conn.execute(f"PRAGMA index_info({r[1]})")))
+            for r in conn.execute(f"PRAGMA index_list({table})")
+        )
+        sig[table] = (cols, indexes)
+    fts = conn.execute("SELECT sql FROM sqlite_master WHERE name='session_content'").fetchone()
+    sig["session_content.sql"] = re.sub(r"\s+", " ", fts[0]) if fts else None
+    return sig
+
+
+def _open(db_path: Path, projects_root: Path) -> SessionIndexer:
+    idx = SessionIndexer(db_path=db_path, projects_dirs=[projects_root])
+    idx.connect()
+    return idx
+
+
+def _user_version(conn) -> int:
+    return conn.execute("PRAGMA user_version").fetchone()[0]
+
+
+@pytest.fixture
+def fresh_signature(tmp_path, projects_root):
+    idx = _open(tmp_path / "fresh.db", projects_root)
+    try:
+        return signature(idx.conn)
+    finally:
+        idx.close()
+
+
+def test_fixtures_cover_every_pre_a0_schema_state():
+    assert [_version_of(f) for f in PRE_A0] == list(range(14))
+
+
+def test_fresh_db_is_at_latest_version(indexer):
+    assert schema.LATEST == 14
+    assert _user_version(indexer.conn) == schema.LATEST
+
+
+def test_fresh_db_matches_the_last_pre_a0_schema(tmp_path, fresh_signature):
+    """schema.sql is a move of the old DDL: a fresh install is unchanged."""
+    db = tmp_path / "pre.db"
+    _load(db, PRE_A0[-1])
+    conn = sqlite3.connect(db)
+    try:
+        assert signature(conn) == fresh_signature
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("fixture", PRE_A0, ids=lambda f: f.stem)
+def test_bootstrap_infers_version_from_columns(tmp_path, fixture):
+    db = tmp_path / "pre.db"
+    _load(db, fixture)
+    conn = sqlite3.connect(db)
+    try:
+        assert schema.infer_version(conn) == _version_of(fixture)
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("fixture", PRE_A0, ids=lambda f: f.stem)
+def test_pre_a0_db_upgrades_to_fresh_schema(tmp_path, projects_root, fixture, fresh_signature):
+    db = tmp_path / "pre.db"
+    _load(db, fixture)
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "INSERT INTO sessions (session_id, project, file_path, start_time, indexed_at) "
+        "VALUES ('kept', 'demo', '/gone.jsonl', '2026-01-01T09:00:00', '2026-01-01T10:00:00')"
+    )
+    conn.commit()
+    conn.close()
+
+    idx = _open(db, projects_root)
+    try:
+        assert signature(idx.conn) == fresh_signature
+        assert _user_version(idx.conn) == schema.LATEST
+        assert [tuple(r) for r in idx.conn.execute("SELECT session_id, project FROM sessions")] == [("kept", "demo")]
+    finally:
+        idx.close()
+
+
+def _extra_step(monkeypatch, run, version=None):
+    version = version or schema.LATEST + 1
+    monkeypatch.setattr(schema, "STEPS", (*schema.STEPS, schema.Step(version, "test_step", run)))
+    return version
+
+
+def test_steps_do_not_rerun_at_latest_version(tmp_path, projects_root, monkeypatch):
+    db = tmp_path / "s.db"
+    _open(db, projects_root).close()
+    calls = []
+    version = _extra_step(monkeypatch, lambda conn, ctx: calls.append(1))
+
+    idx = _open(db, projects_root)
+    assert _user_version(idx.conn) == version
+    idx.close()
+    _open(db, projects_root).close()
+    assert calls == [1]
+
+
+def test_failed_step_rolls_back_and_keeps_version(tmp_path, projects_root, monkeypatch):
+    db = tmp_path / "s.db"
+    _open(db, projects_root).close()
+
+    def half_done(conn, ctx):
+        conn.execute("ALTER TABLE sessions ADD COLUMN half_done TEXT")
+        raise RuntimeError("boom")
+
+    _extra_step(monkeypatch, half_done)
+    with pytest.raises(RuntimeError, match="boom"):
+        _open(db, projects_root)
+
+    conn = sqlite3.connect(db)
+    try:
+        assert _user_version(conn) == schema.LATEST
+        assert "half_done" not in {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}
+    finally:
+        conn.close()
+
+
+def test_failed_sql_step_rolls_back_and_keeps_version(tmp_path, projects_root, monkeypatch):
+    """A .sql step's first statements must not persist when a later one
+    fails (executescript would have committed them)."""
+    db = tmp_path / "s.db"
+    _open(db, projects_root).close()
+    run = schema.sql_step_text(
+        "ALTER TABLE sessions ADD COLUMN half_done TEXT;\nALTER TABLE no_such_table ADD COLUMN x;"
+    )
+    _extra_step(monkeypatch, run)
+    with pytest.raises(sqlite3.OperationalError):
+        _open(db, projects_root)
+
+    conn = sqlite3.connect(db)
+    try:
+        assert _user_version(conn) == schema.LATEST
+        assert "half_done" not in {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}
+    finally:
+        conn.close()
+
+
+def test_search_connect_does_not_change_schema(tmp_path):
+    """Read paths never migrate: the oldest DB (no source_env) stays as it is."""
+    db = tmp_path / "pre.db"
+    _load(db, PRE_A0[0])
+    search = SessionSearch(db_path=db)
+    search.connect()
+    try:
+        assert "source_env" not in {r[1] for r in search.conn.execute("PRAGMA table_info(sessions)")}
+        assert _user_version(search.conn) == 0
+    finally:
+        search.close()
+
+
+def test_short_id_step_runs_once(tmp_path, projects_root):
+    db = tmp_path / "s.db"
+    idx = _open(db, projects_root)
+    idx.conn.execute(
+        "INSERT INTO sessions (session_id, project, project_id, cwd, file_path, indexed_at) "
+        "VALUES ('late', 'demo', 'demo', '/Users/testuser/work/demo', '/gone.jsonl', '2026-01-01')"
+    )
+    idx.conn.commit()
+    idx.close()
+
+    idx = _open(db, projects_root)
+    try:
+        assert idx.conn.execute("SELECT project_id FROM sessions").fetchone()[0] == "demo"
+    finally:
+        idx.close()
+
+
+def _locked_wal_db(tmp_path, fixture):
+    """A pre-A0 DB in WAL mode (as every indexer-opened DB is) with another
+    writer holding its write lock."""
+    db = tmp_path / "pre.db"
+    _load(db, fixture)
+    blocker = sqlite3.connect(db)
+    blocker.execute("PRAGMA journal_mode=WAL")
+    blocker.execute("BEGIN IMMEDIATE")
+    return db, blocker
+
+
+def test_bootstrap_waits_while_another_writer_holds_the_lock(tmp_path, projects_root):
+    """The first connect after upgrading a current pre-A0 DB only has
+    deferrable work left (the version stamp and the short-id step), so a held
+    write lock must not make it fail, as it didn't before A0."""
+    db, blocker = _locked_wal_db(tmp_path, PRE_A0[-1])
+    idx = SessionIndexer(db_path=db, projects_dirs=[projects_root])
+    idx.migration_timeout = 0.1
+    try:
+        idx.connect()
+        assert _user_version(idx.conn) == 0
+    finally:
+        blocker.rollback()
+        blocker.close()
+        idx.close()
+    idx = _open(db, projects_root)
+    try:
+        assert _user_version(idx.conn) == schema.LATEST
+    finally:
+        idx.close()
+
+
+def test_bootstrap_with_schema_steps_left_still_raises_on_a_lock(tmp_path, projects_root):
+    """Schema steps don't defer: the indexer can't write rows against a
+    schema that's behind."""
+    db, blocker = _locked_wal_db(tmp_path, PRE_A0[12])
+    conn = sqlite3.connect(db, timeout=0.1)
+    ctx = schema.MigrationContext(SessionIndexer(db_path=db, projects_dirs=[projects_root])._resolve_project_display)
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            schema.migrate(conn, ctx)
+        assert _user_version(conn) == 0
+    finally:
+        blocker.rollback()
+        blocker.close()
+        conn.close()
+
+
+def test_concurrent_bootstrap_does_not_move_the_version_back(tmp_path, projects_root):
+    """Writer B reads an unversioned DB (infers 12) while writer A holds the
+    lock and finishes the upgrade. B must re-read the version under the lock,
+    not stamp its stale 12 over A's 14 (which wedged every later connect on a
+    duplicate-column error)."""
+    db = tmp_path / "pre.db"
+    _load(db, PRE_A0[12])
+    a = sqlite3.connect(db, isolation_level=None)
+    a.execute("PRAGMA journal_mode=WAL")
+    a.execute("BEGIN IMMEDIATE")
+
+    errors = []
+
+    def writer_b():
+        try:
+            _open(db, projects_root).close()
+        except Exception as e:  # surfaced in the main thread
+            errors.append(e)
+
+    b = threading.Thread(target=writer_b)
+    b.start()
+    time.sleep(0.5)  # B has inferred its version and is waiting for the lock
+    a.execute("ALTER TABLE sessions ADD COLUMN interrupts INTEGER")
+    a.execute("ALTER TABLE sessions ADD COLUMN tool_errors INTEGER")
+    a.execute("ALTER TABLE sessions ADD COLUMN ask_user_questions INTEGER")
+    a.execute("ALTER TABLE sessions ADD COLUMN corrections INTEGER")
+    a.execute(f"PRAGMA user_version = {schema.LATEST}")
+    a.execute("COMMIT")
+    a.close()
+    b.join(10)
+
+    assert not b.is_alive(), "writer B hung"
+    assert errors == []
+    idx = _open(db, projects_root)
+    try:
+        assert _user_version(idx.conn) == schema.LATEST
+    finally:
+        idx.close()
+
+
+def test_columns_out_of_history_order_raise_a_clear_error(tmp_path, projects_root):
+    """A DB whose columns aren't a prefix of the step list (e.g. last opened by
+    an unmerged branch) must fail with a message naming the step, not a
+    duplicate-column error on every connect."""
+    db = tmp_path / "pre.db"
+    _load(db, PRE_A0[1])
+    conn = sqlite3.connect(db)
+    conn.execute("ALTER TABLE sessions ADD COLUMN machine TEXT")
+    conn.commit()
+    conn.close()
+    with pytest.raises(RuntimeError, match="machine"):
+        _open(db, projects_root)
+
+
+def test_newer_db_version_warns_and_leaves_it_alone(tmp_path, projects_root, capsys):
+    db = tmp_path / "s.db"
+    _open(db, projects_root).close()
+    conn = sqlite3.connect(db)
+    conn.execute(f"PRAGMA user_version = {schema.LATEST + 1}")
+    conn.commit()
+    conn.close()
+
+    idx = _open(db, projects_root)
+    try:
+        assert _user_version(idx.conn) == schema.LATEST + 1
+    finally:
+        idx.close()
+    assert "newer" in capsys.readouterr().err

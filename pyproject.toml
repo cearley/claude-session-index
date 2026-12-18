@@ -44,6 +44,9 @@ version = {attr = "session_index.__version__"}
 [tool.setuptools.packages.find]
 include = ["session_index*"]
 
+[tool.setuptools.package-data]
+session_index = ["sql/*.sql", "sql/migrations/*.sql"]
+
 # Code-quality tool config for session_index/. Run with `just lint [files]` (default: files added or
 # modified since lint_baseline in the justfile) and `just fix [files]`; pinned tool versions live there.
 # The local Stop-hook gate (.claude/scripts/test-gate.sh) runs the same tools, at the same versions,

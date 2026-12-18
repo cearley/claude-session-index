@@ -252,11 +252,6 @@ class SessionSearch:
     def connect(self):
         self.conn = sqlite3.connect(str(self.db_path))
         self.conn.row_factory = sqlite3.Row
-        # Apply source_env migration if needed (safe on existing DBs)
-        existing_cols = [r[1] for r in self.conn.execute("PRAGMA table_info(sessions)")]
-        if "source_env" not in existing_cols:
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN source_env TEXT")
-            self.conn.commit()
 
     def close(self):
         if self.conn:
