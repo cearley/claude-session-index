@@ -1,6 +1,6 @@
 # Tool comparison and Phase 4 roadmap (December 2026)
 
-Status: **proposed — awaiting the user's approval per item**
+Status: **proposed — awaiting the user's approval per item.** A0 approved 2026-12-18.
 Follows: [`2026-12-usage-review-and-roadmap.md`](2026-12-usage-review-and-roadmap.md) (Phases 1–3, F0–S4).
 That roadmap's prerequisite is met: its open items (S3 docs pass, Final check) are done and
 `feat/session-roadmap-dec2026` was merged and released as v1.0.0.
@@ -110,7 +110,7 @@ re-index; run `verify-config-resolution` on any change to projects-dir resolutio
 
 ### Items
 
-**A0. Move SQL out of the Python modules (code health; do before A1–A4).**
+**A0. Move SQL out of the Python modules (code health; do before A1–A4).** *Approved 2026-12-18.*
 Today about 100 `execute` calls carry SQL inline, in three kinds: the schema plus about 20
 guarded `ALTER TABLE` migrations (`indexer.py`), fixed queries (mostly `indexer.py`), and
 dynamic queries built with f-strings from optional filters and `--by` dimensions (`search.py`,
@@ -145,6 +145,29 @@ Work:
 - **Tests.** One test loads every named query and runs `EXPLAIN` on it against a fresh schema
   (slots filled with each whitelisted fragment), catching SQL typos and missing columns. One test
   runs the bootstrap against a pre-A0 DB fixture and checks the resulting schema matches a fresh one.
+
+Design decisions (2026-12-18, after the spec-gap fixes in PRs #4–#13):
+- **Migrations can be `.sql` or Python steps.** One ordered list. Each step is either
+  `sql/migrations/NNNN_<name>.sql` or a registered Python function, for data rewrites that need
+  the filesystem or config. `user_version` advances only after a step commits, so a step that
+  defers (for example, because another writer holds the lock past the busy timeout) runs again on
+  the next connect. D2's short-id project migration (`_migrate_short_project_ids`, which today
+  runs a "are short ids left?" check on every `connect()`) becomes a Python step, and its ad-hoc
+  check goes away. `PARSER_VERSION` re-parses stay separate: they're about transcript parsing,
+  not schema.
+- **Variable-length lists use `json_each`.** Write `col IN (SELECT value FROM json_each(?))`
+  with one JSON-array parameter, so the SQL text never changes and the `EXPLAIN` test covers it
+  as written. This replaces `env_condition`'s generated `IN (?, ?, …)`. SQLite 3.49 (the
+  current runtime) has JSON built in.
+- **PRAGMAs: connection setup is exempt; schema checks move.** `journal_mode`, `synchronous` and
+  `busy_timeout` stay in Python in one shared connect helper, and the acceptance rule exempts
+  them. The `PRAGMA table_info` checks that guard `ALTER TABLE` move into the migration
+  bootstrap, where `user_version` replaces them. This also removes `SessionSearch.connect()`'s
+  `source_env` `ALTER TABLE`: read paths must not change the schema.
+- **Fragments to whitelist** include the constants added since A0 was drafted: `LAST_ACTIVE`,
+  `PROJECT_KEY`, `PROJECT_LABEL`, `PROJECT_JOIN` and `PROJECT_MATCH` (`search.py`). They all
+  feed the shared `Filters` helper. `analyzer._analytics_filters` is already close to that
+  helper's shape, so start from it.
 
 Do it in steps, one commit each (Conventional Commits: `refactor:`): schema and migrations, then
 fixed queries file by file, then dynamic queries with `Filters`. Existing CLI output must not change
