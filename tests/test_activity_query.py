@@ -89,3 +89,45 @@ def test_cli_activity_dash_project_filters_by_cwds_project(indexer, project_dir,
     assert "(1 sessions)" in out
     assert "plugin" not in out
     assert "demo project" in out  # projects.name, not the raw folder
+
+
+def _two_days_inserted_late_first(conn):
+    """One project, two sessions on two days, inserted later day first, so
+    rowid order and local_date order disagree."""
+    for sid, day in (("late", "2026-12-10"), ("early", "2026-12-01")):
+        conn.execute(
+            "INSERT INTO sessions (session_id, file_path, file_hash, indexed_at, project_name, start_time)"
+            " VALUES (?, ?, '', '', 'p', ?)",
+            (sid, f"/x/{sid}.jsonl", f"{day}T10:00:00Z"),
+        )
+        conn.execute(
+            "INSERT INTO session_activity (session_id, local_date, active_minutes) VALUES (?, ?, 5)", (sid, day)
+        )
+
+
+def test_activity_date_range_uses_the_date_index(indexer):
+    """A start/end bound is a range search on idx_activity_date, not a scan
+    of every activity row (and so keeps the order the lists come out in)."""
+    _two_days_inserted_late_first(indexer.conn)
+    searcher = SessionSearch(db_path=indexer.db_path)
+    plans = []
+
+    class Spy:
+        def execute(self, sql, params=()):
+            if "session_activity" in sql:
+                plans.extend(r[3] for r in indexer.conn.execute(f"EXPLAIN QUERY PLAN {sql}", params))
+            return indexer.conn.execute(sql, params)
+
+    searcher.conn = Spy()  # pyright: ignore[reportAttributeAccessIssue] -- records each plan
+    for start, end in (("2026-11-01", ""), ("", "2026-12-31"), ("2026-11-01", "2026-12-31")):  # "" is unset
+        plans.clear()
+        searcher.activity(by="project", start=start, end=end, include_automated=True)
+        assert any(p.startswith("SEARCH sa USING INDEX idx_activity_date") for p in plans), (start, end, plans)
+
+
+def test_activity_with_a_range_lists_sessions_in_date_order(indexer):
+    _two_days_inserted_late_first(indexer.conn)
+    searcher = SessionSearch(db_path=indexer.db_path)
+    searcher.conn = indexer.conn
+    rows = searcher.activity(by="project", start="2026-11-01", end="2026-12-31", include_automated=True)
+    assert rows[0]["session_ids"] == "early,late"

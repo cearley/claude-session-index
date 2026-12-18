@@ -17,18 +17,24 @@ import glob
 import hashlib
 import json
 import socket
-import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
 
 try:
-    from . import config, parsing
+    from . import config, parsing, schema
+    from .schema import delete_orphan_projects
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
+    from .sql import IndexerSQL
+    from .sql import connect as sql_connect
 except ImportError:
     import config
     import parsing
+    import schema
+    from schema import delete_orphan_projects
     from search import FULL_SESSION_ID_LEN, AmbiguousSessionId
+    from sql import IndexerSQL
+    from sql import connect as sql_connect
 
 # Re-exported from parsing.py, the module that now owns it -- bumped whenever
 # scan_transcript's output changes in a way existing rows should pick up.
@@ -87,21 +93,6 @@ def _hinted_root(path: Path, known_id: str | None) -> Path:
     return path
 
 
-def _try_migrate_short_project_ids(conn: sqlite3.Connection, resolve, timeout: float) -> None:
-    """Run the one-time short-id migration unless another writer holds the
-    lock past `timeout` seconds; it is atomic, so it rolls back and runs on a
-    later connect."""
-    conn.execute(f"PRAGMA busy_timeout={int(timeout * 1000)}")
-    try:
-        _migrate_short_project_ids(conn, resolve)
-    except sqlite3.OperationalError as e:
-        if "locked" not in str(e):
-            raise
-        conn.rollback()
-    finally:
-        conn.execute("PRAGMA busy_timeout=5000")
-
-
 # Scratch/plugin-test roots, not an insecure-tempfile use (nothing is created
 # or opened -- a session's recorded cwd is compared against them).
 SCRATCH_DIRS = ("/tmp", "/private/tmp")  # noqa: S108
@@ -114,48 +105,16 @@ def _is_under_scratch_dir(cwd: str) -> bool:
 
 def _prune_projects(conn) -> None:
     """Delete `projects` rows no session references any more, e.g. the
-    short-id rows a migration or re-parse moved its sessions off."""
-    conn.execute(
-        "DELETE FROM projects WHERE project_id NOT IN (SELECT project_id FROM sessions WHERE project_id IS NOT NULL)"
-    )
+    rows a re-parse moved its sessions off."""
+    delete_orphan_projects(conn)
     conn.commit()
 
 
 def _stored_project_id(conn, session_id: str) -> str | None:
     """The project_id already stored for a session, the hint for
     resolve_project_identity when its cwd is gone."""
-    row = conn.execute("SELECT project_id FROM sessions WHERE session_id=?", (session_id,)).fetchone()
+    row = conn.execute(IndexerSQL.stored_project_id, (session_id,)).fetchone()
     return row[0] if row else None
-
-
-_SHORT_ID_ROWS = "FROM sessions WHERE project_id IS NOT NULL AND project_id NOT LIKE '/%' AND cwd IS NOT NULL"
-
-
-def _migrate_short_project_ids(conn, resolve) -> None:
-    """One-time, transcript-free move of rows still on a pre-full-path short
-    project_id (including frozen rows whose transcript is gone): recompute the
-    id from the stored cwd with the short id as hint, upsert the projects rows
-    (first_seen = their sessions' earliest start), then prune. `resolve` is
-    SessionIndexer._resolve_project_display. A no-op after the first run."""
-    if not conn.execute(f"SELECT 1 {_SHORT_ID_ROWS} LIMIT 1").fetchone():  # noqa: S608 -- constant SQL
-        return
-    rows = conn.execute(f"SELECT session_id, cwd, project, project_id {_SHORT_ID_ROWS}").fetchall()  # noqa: S608
-    now = datetime.now().isoformat()
-    for r in rows:
-        project_id, name = resolve(r["cwd"], r["project"], r["project_id"])
-        conn.execute("UPDATE sessions SET project_id=? WHERE session_id=?", (project_id, r["session_id"]))
-        conn.execute(
-            """INSERT INTO projects (project_id, name, first_seen, last_seen) VALUES (?, ?, ?, ?)
-               ON CONFLICT(project_id) DO UPDATE SET name=excluded.name""",
-            (project_id, name, now, now),
-        )
-        conn.execute(
-            """UPDATE projects SET first_seen =
-                   (SELECT MIN(start_time) FROM sessions WHERE sessions.project_id = projects.project_id)
-               WHERE project_id = ?""",
-            (project_id,),
-        )
-    _prune_projects(conn)
 
 
 def _project_name_map(names: dict) -> dict:
@@ -185,221 +144,14 @@ class SessionIndexer:
     migration_timeout = 5.0
 
     def connect(self):
-        """Open DB connection and ensure schema exists."""
-        self.conn = sqlite3.connect(str(self.db_path))
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA journal_mode=WAL")
-        self.conn.execute("PRAGMA synchronous=NORMAL")
-        self._create_schema()
-        _try_migrate_short_project_ids(self.conn, self._resolve_project_display, self.migration_timeout)
+        """Open the DB connection and bring its schema to the latest version."""
+        self.conn = sql_connect(self.db_path, wal=True)
+        schema.migrate(self.conn, schema.MigrationContext(self._resolve_project_display, self.migration_timeout))
 
     def close(self):
         if self.conn:
             self.conn.close()
             self.conn = None
-
-    def _create_schema(self):
-        """Create tables if they don't exist."""
-        self.conn.executescript("""
-            CREATE TABLE IF NOT EXISTS sessions (
-                session_id TEXT PRIMARY KEY,
-                project TEXT,
-                project_name TEXT,
-                title TEXT,
-                title_display TEXT,
-                tags TEXT,
-                client TEXT,
-                machine TEXT,
-                file_path TEXT NOT NULL,
-                file_size INTEGER,
-                exchange_count INTEGER DEFAULT 0,
-                message_count INTEGER DEFAULT 0,
-                start_time TEXT,
-                end_time TEXT,
-                duration_minutes INTEGER,
-                model TEXT,
-                has_compaction INTEGER DEFAULT 0,
-                compaction_count INTEGER DEFAULT 0,
-                active_minutes INTEGER,
-                active_days INTEGER,
-                project_id TEXT,
-                cwd TEXT,
-                git_branch TEXT,
-                cc_version TEXT,
-                entrypoint TEXT,
-                is_automated INTEGER DEFAULT 0,
-                interrupts INTEGER,
-                tool_errors INTEGER,
-                ask_user_questions INTEGER,
-                corrections INTEGER,
-                parser_version INTEGER,
-                indexed_at TEXT NOT NULL,
-                last_modified TEXT,
-                file_hash TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS projects (
-                project_id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                first_seen TEXT,
-                last_seen TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS session_topics (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                session_id TEXT NOT NULL,
-                topic TEXT NOT NULL,
-                captured_at TEXT NOT NULL,
-                exchange_number INTEGER,
-                source TEXT NOT NULL,
-                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS session_tools (
-                session_id TEXT NOT NULL,
-                tool_name TEXT NOT NULL,
-                use_count INTEGER DEFAULT 0,
-                PRIMARY KEY (session_id, tool_name),
-                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS session_agents (
-                session_id TEXT NOT NULL,
-                agent_name TEXT NOT NULL,
-                invocation_count INTEGER DEFAULT 0,
-                PRIMARY KEY (session_id, agent_name),
-                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS session_skills (
-                session_id TEXT NOT NULL,
-                skill_name TEXT NOT NULL,
-                source TEXT NOT NULL,
-                use_count INTEGER DEFAULT 0,
-                PRIMARY KEY (session_id, skill_name, source),
-                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS session_models (
-                session_id TEXT NOT NULL,
-                model TEXT NOT NULL,
-                messages INTEGER DEFAULT 0,
-                input_tokens INTEGER DEFAULT 0,
-                output_tokens INTEGER DEFAULT 0,
-                cache_creation_input_tokens INTEGER DEFAULT 0,
-                cache_read_input_tokens INTEGER DEFAULT 0,
-                PRIMARY KEY (session_id, model),
-                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS session_files (
-                session_id TEXT NOT NULL,
-                path TEXT NOT NULL,
-                rel_path TEXT,
-                op TEXT NOT NULL,
-                count INTEGER DEFAULT 0,
-                first_ts TEXT,
-                last_ts TEXT,
-                PRIMARY KEY (session_id, path, op),
-                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS session_activity (
-                session_id TEXT NOT NULL,
-                local_date TEXT NOT NULL,
-                active_minutes INTEGER DEFAULT 0,
-                PRIMARY KEY (session_id, local_date),
-                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS session_events (
-                session_id TEXT NOT NULL,
-                seq INTEGER NOT NULL,
-                ts TEXT,
-                kind TEXT NOT NULL,
-                name TEXT,
-                detail TEXT,
-                PRIMARY KEY (session_id, seq),
-                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_activity_date ON session_activity(local_date);
-            CREATE INDEX IF NOT EXISTS idx_events_kind_name ON session_events(kind, name);
-            CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project);
-            CREATE INDEX IF NOT EXISTS idx_sessions_client ON sessions(client);
-            CREATE INDEX IF NOT EXISTS idx_sessions_start ON sessions(start_time);
-            CREATE INDEX IF NOT EXISTS idx_topics_session ON session_topics(session_id);
-            CREATE INDEX IF NOT EXISTS idx_topics_source ON session_topics(source);
-            CREATE INDEX IF NOT EXISTS idx_files_path ON session_files(path);
-            CREATE INDEX IF NOT EXISTS idx_files_rel_path ON session_files(rel_path);
-        """)
-
-        self._ensure_session_content_table()
-
-        self.conn.commit()
-
-        # Add source_env column if not present (safe migration for existing DBs)
-        existing_cols = [r[1] for r in self.conn.execute("PRAGMA table_info(sessions)")]
-        if "source_env" not in existing_cols:
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN source_env TEXT")
-            self.conn.commit()
-        if "parser_version" not in existing_cols:
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN parser_version INTEGER")
-            self.conn.commit()
-        if "compaction_count" not in existing_cols:
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN compaction_count INTEGER DEFAULT 0")
-            self.conn.commit()
-        if "active_minutes" not in existing_cols:
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN active_minutes INTEGER")
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN active_days INTEGER")
-            self.conn.commit()
-        if "project_id" not in existing_cols:
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN project_id TEXT")
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN cwd TEXT")
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN git_branch TEXT")
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN cc_version TEXT")
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN entrypoint TEXT")
-            self.conn.commit()
-        if "message_count" not in existing_cols:
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN message_count INTEGER DEFAULT 0")
-            self.conn.commit()
-        if "is_automated" not in existing_cols:
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN is_automated INTEGER DEFAULT 0")
-            self.conn.commit()
-        if "machine" not in existing_cols:
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN machine TEXT")
-            self.conn.commit()
-        # N8 friction counts: NULL (not 0) until the row is re-parsed, so
-        # `sessions friction` can leave unmeasured sessions out.
-        if "interrupts" not in existing_cols:
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN interrupts INTEGER")
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN tool_errors INTEGER")
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN ask_user_questions INTEGER")
-            self.conn.execute("ALTER TABLE sessions ADD COLUMN corrections INTEGER")
-            self.conn.commit()
-
-    def _ensure_session_content_table(self) -> None:
-        """Create the search FTS5 table, or rebuild it if it's still the pre-N1
-        shape (no `role` column, so only user prompts were ever searchable --
-        fixes G1). FTS5 virtual tables can't ALTER TABLE ADD COLUMN, and this
-        table is a pure snapshot rebuilt by every parse anyway, so the fix is to
-        drop and recreate it; content reappears as sessions get re-parsed
-        (the parser_version bump ensures that happens)."""
-        row = self.conn.execute(
-            "SELECT sql FROM sqlite_master WHERE type='table' AND name='session_content'"
-        ).fetchone()
-        if row and "role" not in row[0]:
-            self.conn.execute("DROP TABLE session_content")
-            row = None
-        if not row:
-            self.conn.execute("""
-                CREATE VIRTUAL TABLE session_content USING fts5(
-                    session_id UNINDEXED,
-                    role UNINDEXED,
-                    content,
-                    tokenize='porter unicode61'
-                )
-            """)
 
     def _file_hash(self, path: Path) -> str:
         """Quick hash based on size + mtime (not content — too slow for backfill)."""
@@ -660,9 +412,7 @@ class SessionIndexer:
         """
         if not new_source_env:
             return
-        existing = self.conn.execute(
-            "SELECT source_env, file_path FROM sessions WHERE session_id=?", (session_id,)
-        ).fetchone()
+        existing = self.conn.execute(IndexerSQL.session_env_and_path, (session_id,)).fetchone()
         if existing and existing["source_env"] and existing["source_env"] != new_source_env:
             print(
                 f"WARNING: session_id {session_id} was previously indexed from "
@@ -683,15 +433,15 @@ class SessionIndexer:
         backfill or incremental pass."""
         if not project_id:
             return
-        existing = self.conn.execute("SELECT project_id FROM projects WHERE project_id=?", (project_id,)).fetchone()
+        existing = self.conn.execute(IndexerSQL.project_exists, (project_id,)).fetchone()
         if existing:
             self.conn.execute(
-                "UPDATE projects SET name=?, last_seen=? WHERE project_id=?",
+                IndexerSQL.update_project,
                 (name, now, project_id),
             )
         else:
             self.conn.execute(
-                "INSERT INTO projects (project_id, name, first_seen, last_seen) VALUES (?, ?, ?, ?)",
+                IndexerSQL.insert_project,
                 (project_id, name, now, now),
             )
 
@@ -702,41 +452,7 @@ class SessionIndexer:
             now = datetime.now().isoformat()
 
             self.conn.execute(
-                """
-                INSERT INTO sessions (
-                    session_id, project, project_name, title, title_display, tags,
-                    client, machine, file_path, source_env, file_size, exchange_count,
-                    message_count,
-                    start_time, end_time, duration_minutes, model, has_compaction,
-                    compaction_count, active_minutes, active_days,
-                    project_id, cwd, git_branch, cc_version, entrypoint, is_automated,
-                    interrupts, tool_errors, ask_user_questions, corrections,
-                    parser_version, indexed_at, last_modified, file_hash
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                          ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(session_id) DO UPDATE SET
-                    project=excluded.project, project_name=excluded.project_name,
-                    file_path=excluded.file_path, start_time=excluded.start_time,
-                    title=excluded.title, title_display=excluded.title_display,
-                    tags=excluded.tags, client=excluded.client,
-                    machine=excluded.machine,
-                    source_env=excluded.source_env,
-                    file_size=excluded.file_size, exchange_count=excluded.exchange_count,
-                    message_count=excluded.message_count,
-                    end_time=excluded.end_time, duration_minutes=excluded.duration_minutes,
-                    model=excluded.model, has_compaction=excluded.has_compaction,
-                    compaction_count=excluded.compaction_count,
-                    active_minutes=excluded.active_minutes, active_days=excluded.active_days,
-                    project_id=excluded.project_id, cwd=excluded.cwd,
-                    git_branch=excluded.git_branch, cc_version=excluded.cc_version,
-                    entrypoint=excluded.entrypoint,
-                    is_automated=excluded.is_automated,
-                    interrupts=excluded.interrupts, tool_errors=excluded.tool_errors,
-                    ask_user_questions=excluded.ask_user_questions, corrections=excluded.corrections,
-                    parser_version=excluded.parser_version,
-                    indexed_at=excluded.indexed_at, last_modified=excluded.last_modified,
-                    file_hash=excluded.file_hash
-            """,
+                IndexerSQL.upsert_session,
                 (
                     data["session_id"],
                     data["project"],
@@ -779,37 +495,34 @@ class SessionIndexer:
             self._upsert_project(data.get("project_id"), data.get("project_display"), now)
 
             # Upsert tools
-            self.conn.execute("DELETE FROM session_tools WHERE session_id=?", (data["session_id"],))
+            self.conn.execute(IndexerSQL.delete_tools, (data["session_id"],))
             for tool, count in data["tools"].items():
                 self.conn.execute(
-                    "INSERT INTO session_tools (session_id, tool_name, use_count) VALUES (?, ?, ?)",
+                    IndexerSQL.insert_tool,
                     (data["session_id"], tool, count),
                 )
 
             # Upsert agents
-            self.conn.execute("DELETE FROM session_agents WHERE session_id=?", (data["session_id"],))
+            self.conn.execute(IndexerSQL.delete_agents, (data["session_id"],))
             for agent, count in data["agents"].items():
                 self.conn.execute(
-                    "INSERT INTO session_agents (session_id, agent_name, invocation_count) VALUES (?, ?, ?)",
+                    IndexerSQL.insert_agent,
                     (data["session_id"], agent, count),
                 )
 
             # Upsert skills (snapshot, like tools/agents -- F2)
-            self.conn.execute("DELETE FROM session_skills WHERE session_id=?", (data["session_id"],))
+            self.conn.execute(IndexerSQL.delete_skills, (data["session_id"],))
             for (skill_name, source), count in data["skills"].items():
                 self.conn.execute(
-                    "INSERT INTO session_skills (session_id, skill_name, source, use_count) VALUES (?, ?, ?, ?)",
+                    IndexerSQL.insert_skill,
                     (data["session_id"], skill_name, source, count),
                 )
 
             # Upsert models (snapshot, like tools/agents/skills -- F6)
-            self.conn.execute("DELETE FROM session_models WHERE session_id=?", (data["session_id"],))
+            self.conn.execute(IndexerSQL.delete_models, (data["session_id"],))
             for m in data["models"]:
                 self.conn.execute(
-                    """INSERT INTO session_models (
-                        session_id, model, messages, input_tokens, output_tokens,
-                        cache_creation_input_tokens, cache_read_input_tokens
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    IndexerSQL.insert_model,
                     (
                         data["session_id"],
                         m["model"],
@@ -830,12 +543,12 @@ class SessionIndexer:
             for topic in data["topics"]:
                 # Check if this exact topic already exists
                 existing = self.conn.execute(
-                    "SELECT id FROM session_topics WHERE session_id=? AND topic=? AND source=?",
+                    IndexerSQL.find_topic,
                     (data["session_id"], topic["topic"], topic["source"]),
                 ).fetchone()
                 if not existing:
                     self.conn.execute(
-                        "INSERT INTO session_topics (session_id, topic, captured_at, exchange_number, source) VALUES (?, ?, ?, ?, ?)",
+                        IndexerSQL.insert_topic,
                         (
                             data["session_id"],
                             topic["topic"],
@@ -856,7 +569,7 @@ class SessionIndexer:
     def _upsert_session_content(self, data: dict) -> None:
         """Upsert the FTS search rows -- one per role present (N1, fixes G1).
         Snapshot lifecycle, same as tools/agents/skills/models."""
-        self.conn.execute("DELETE FROM session_content WHERE session_id=?", (data["session_id"],))
+        self.conn.execute(IndexerSQL.delete_content, (data["session_id"],))
         for role, content in (
             ("user", data["fts_content"]),
             ("assistant", data["fts_assistant_content"]),
@@ -864,29 +577,27 @@ class SessionIndexer:
         ):
             if content:
                 self.conn.execute(
-                    "INSERT INTO session_content (session_id, role, content) VALUES (?, ?, ?)",
+                    IndexerSQL.insert_content,
                     (data["session_id"], role, content),
                 )
 
     def _upsert_session_files(self, data: dict) -> None:
         """Upsert the files-touched rows (N2, fixes G2). Snapshot lifecycle,
         same as tools/agents/skills/models/content."""
-        self.conn.execute("DELETE FROM session_files WHERE session_id=?", (data["session_id"],))
+        self.conn.execute(IndexerSQL.delete_files, (data["session_id"],))
         for f in data["files"]:
             self.conn.execute(
-                """INSERT INTO session_files (
-                    session_id, path, rel_path, op, count, first_ts, last_ts
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                IndexerSQL.insert_file,
                 (data["session_id"], f["path"], f["rel_path"], f["op"], f["count"], f["first_ts"], f["last_ts"]),
             )
 
     def _upsert_session_activity(self, data: dict) -> None:
         """Upsert the per-local-day active-minutes rows (N5, serves UC3).
         Snapshot lifecycle, same as the other derived per-session tables."""
-        self.conn.execute("DELETE FROM session_activity WHERE session_id=?", (data["session_id"],))
+        self.conn.execute(IndexerSQL.delete_activity, (data["session_id"],))
         for local_date, minutes in data["activity_by_day"].items():
             self.conn.execute(
-                "INSERT INTO session_activity (session_id, local_date, active_minutes) VALUES (?, ?, ?)",
+                IndexerSQL.insert_activity,
                 (data["session_id"], local_date, minutes),
             )
 
@@ -894,9 +605,9 @@ class SessionIndexer:
         """Upsert the ordered event log (N7). Snapshot lifecycle, same as
         the other derived per-session tables -- every row is rederivable
         from the transcript, unlike hook_* topics."""
-        self.conn.execute("DELETE FROM session_events WHERE session_id=?", (data["session_id"],))
+        self.conn.execute(IndexerSQL.delete_events, (data["session_id"],))
         self.conn.executemany(
-            "INSERT INTO session_events (session_id, seq, ts, kind, name, detail) VALUES (?, ?, ?, ?, ?, ?)",
+            IndexerSQL.insert_event,
             [(data["session_id"], e["seq"], e["ts"], e["kind"], e["name"], e["detail"]) for e in data["events"]],
         )
 
@@ -947,13 +658,13 @@ class SessionIndexer:
             session_id = session_path.stem
             current_hash = self._file_hash(session_path)
             existing = self.conn.execute(
-                "SELECT file_hash, file_path, source_env, parser_version FROM sessions WHERE session_id=?",
+                IndexerSQL.backfill_existing,
                 (session_id,),
             ).fetchone()
             if not self._needs_reparse(existing, current_hash, force, session_path):
                 # Backfill source_env for sessions that were indexed before this column existed
                 if existing["source_env"] is None:
-                    self.conn.execute("UPDATE sessions SET source_env=? WHERE session_id=?", (source_env, session_id))
+                    self.conn.execute(IndexerSQL.set_source_env, (source_env, session_id))
                     self.conn.commit()
                 stats["skipped"] += 1
                 continue
@@ -991,7 +702,7 @@ class SessionIndexer:
                     current_hash = self._file_hash(session_path)
 
                     existing = self.conn.execute(
-                        "SELECT file_hash, file_path, parser_version FROM sessions WHERE session_id=?",
+                        IndexerSQL.incremental_existing,
                         (session_id,),
                     ).fetchone()
 
@@ -1015,38 +726,28 @@ class SessionIndexer:
     def get_stats(self) -> dict:
         """Get database statistics."""
         stats = {}
-        stats["total_sessions"] = self.conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
-        stats["total_topics"] = self.conn.execute("SELECT COUNT(*) FROM session_topics").fetchone()[0]
-        stats["total_tools"] = self.conn.execute("SELECT COUNT(DISTINCT tool_name) FROM session_tools").fetchone()[0]
-        stats["total_agents"] = self.conn.execute("SELECT COUNT(DISTINCT agent_name) FROM session_agents").fetchone()[0]
+        stats["total_sessions"] = self.conn.execute(IndexerSQL.count_sessions).fetchone()[0]
+        stats["total_topics"] = self.conn.execute(IndexerSQL.count_topics).fetchone()[0]
+        stats["total_tools"] = self.conn.execute(IndexerSQL.count_tools).fetchone()[0]
+        stats["total_agents"] = self.conn.execute(IndexerSQL.count_agents).fetchone()[0]
 
         # Sessions by project
-        rows = self.conn.execute(
-            "SELECT project_name, COUNT(*) as cnt FROM sessions GROUP BY project_name ORDER BY cnt DESC"
-        ).fetchall()
+        rows = self.conn.execute(IndexerSQL.sessions_by_project).fetchall()
         stats["by_project"] = {r["project_name"]: r["cnt"] for r in rows}
 
         # Sessions by client
-        rows = self.conn.execute(
-            "SELECT client, COUNT(*) as cnt FROM sessions WHERE client IS NOT NULL GROUP BY client ORDER BY cnt DESC"
-        ).fetchall()
+        rows = self.conn.execute(IndexerSQL.sessions_by_client).fetchall()
         stats["by_client"] = {r["client"]: r["cnt"] for r in rows}
 
         # Top tools
-        rows = self.conn.execute(
-            "SELECT tool_name, SUM(use_count) as total FROM session_tools GROUP BY tool_name ORDER BY total DESC LIMIT 10"
-        ).fetchall()
+        rows = self.conn.execute(IndexerSQL.top_tools).fetchall()
         stats["top_tools"] = {r["tool_name"]: r["total"] for r in rows}
 
         # Sessions with topics
-        stats["sessions_with_topics"] = self.conn.execute(
-            "SELECT COUNT(DISTINCT session_id) FROM session_topics"
-        ).fetchone()[0]
+        stats["sessions_with_topics"] = self.conn.execute(IndexerSQL.sessions_with_topics).fetchone()[0]
 
         # Date range
-        row = self.conn.execute(
-            "SELECT MIN(start_time) as earliest, MAX(start_time) as latest FROM sessions WHERE start_time IS NOT NULL"
-        ).fetchone()
+        row = self.conn.execute(IndexerSQL.date_range).fetchone()
         stats["date_range"] = {
             "earliest": row["earliest"][:10] if row["earliest"] else None,
             "latest": row["latest"][:10] if row["latest"] else None,
@@ -1057,7 +758,7 @@ class SessionIndexer:
     def add_topic(self, session_id: str, topic: str, source: str, exchange_number: int = None):
         """Add a topic entry for a session."""
         self.conn.execute(
-            "INSERT INTO session_topics (session_id, topic, captured_at, exchange_number, source) VALUES (?, ?, ?, ?, ?)",
+            IndexerSQL.insert_topic,
             (session_id, topic, datetime.now().isoformat(), exchange_number, source),
         )
         self.conn.commit()

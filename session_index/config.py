@@ -11,6 +11,13 @@ import json
 import os
 from pathlib import Path
 
+try:
+    from .sql import IndexerSQL
+    from .sql import connect as sql_connect
+except ImportError:  # script mode: session_index/ itself on sys.path
+    from sql import IndexerSQL
+    from sql import connect as sql_connect
+
 DEFAULTS = {
     "projects_dir": str(Path.home() / ".claude" / "projects"),
     "db_path": str(Path.home() / ".session-index" / "sessions.db"),
@@ -241,8 +248,6 @@ def ensure_indexed(db_path: Path = None, projects_dirs: list[Path] | None = None
     (e.g. from --projects-dir); None means the configured/discovered ones.
     Returns True if backfill was triggered.
     """
-    import sqlite3
-
     if db_path is None:
         db_path = get_db_path()
 
@@ -251,10 +256,10 @@ def ensure_indexed(db_path: Path = None, projects_dirs: list[Path] | None = None
         needs_backfill = True
     else:
         try:
-            conn = sqlite3.connect(str(db_path))
-            has_table = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone()
+            conn = sql_connect(db_path)
+            has_table = conn.execute(IndexerSQL.has_sessions_table).fetchone()
             if has_table:
-                count = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
+                count = conn.execute(IndexerSQL.count_sessions).fetchone()[0]
                 needs_backfill = count == 0
             else:
                 needs_backfill = True

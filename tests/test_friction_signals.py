@@ -141,6 +141,7 @@ def test_friction_columns_are_added_to_an_existing_db(indexer, projects_root):
     conn = sqlite3.connect(db_path)
     for col in ("interrupts", "tool_errors", "ask_user_questions", "corrections"):
         conn.execute(f"ALTER TABLE sessions DROP COLUMN {col}")
+    conn.execute("PRAGMA user_version = 0")  # pre-A0 DBs carry no schema version
     conn.commit()
     conn.close()
 

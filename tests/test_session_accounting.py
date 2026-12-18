@@ -521,6 +521,8 @@ def _frozen_short_id_row(
         "INSERT INTO projects (project_id, name, first_seen, last_seen) VALUES (?, ?, '2026-12-01', '2026-12-01')",
         (short, short),
     )
+    # Short ids only exist in a DB from before migration step 14 ran.
+    indexer.conn.execute("PRAGMA user_version = 13")
     indexer.conn.commit()
     return start
 
