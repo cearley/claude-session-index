@@ -29,9 +29,13 @@ from pathlib import Path
 try:
     from . import config
     from . import text as text_rules
+    from .sql import IndexerSQL
+    from .sql import connect as sql_connect
 except ImportError:
     import config
     import text as text_rules
+    from sql import IndexerSQL
+    from sql import connect as sql_connect
 
 # Config
 TOPIC_INTERVAL = 10  # Capture topic every N real user turns
@@ -296,12 +300,9 @@ def write_topic_file(session_id: str, topic: str):
 def write_topic_db(session_id: str, topic: str, source: str, exchange_number: int = None):
     """Write topic to the sessions database."""
     try:
-        import sqlite3
-
-        db_path = config.get_db_path()
-        conn = sqlite3.connect(str(db_path))
+        conn = sql_connect(config.get_db_path())
         conn.execute(
-            "INSERT INTO session_topics (session_id, topic, captured_at, exchange_number, source) VALUES (?, ?, ?, ?, ?)",
+            IndexerSQL.insert_topic,
             (session_id, topic, datetime.now().isoformat(), exchange_number, source),
         )
         conn.commit()

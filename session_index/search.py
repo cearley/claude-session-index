@@ -14,8 +14,12 @@ from pathlib import Path
 
 try:
     from . import config
+    from .sql import SearchSQL
+    from .sql import connect as sql_connect
 except ImportError:
     import config
+    from sql import SearchSQL
+    from sql import connect as sql_connect
 
 
 # A session's last activity: the column every period filter (--week, --month,
@@ -75,7 +79,7 @@ def env_matches(source_env: str, env: str) -> bool:
 
 def env_dirs(conn) -> list[str]:
     """Sorted `source_env` values (projects dirs) that have indexed sessions."""
-    rows = conn.execute("SELECT DISTINCT source_env FROM sessions WHERE source_env IS NOT NULL").fetchall()
+    rows = conn.execute(SearchSQL.env_dirs).fetchall()
     return sorted(r[0] for r in rows)
 
 
@@ -137,7 +141,7 @@ def resolve_session_id(conn: sqlite3.Connection, sid: str) -> str | None:
     if len(sid) >= FULL_SESSION_ID_LEN:
         return sid
     rows = conn.execute(
-        "SELECT session_id FROM sessions WHERE session_id LIKE ? ESCAPE '\\' ORDER BY session_id",
+        SearchSQL.session_ids_with_prefix,
         (_like_literal(sid) + "%",),
     ).fetchall()
     matches = [r[0] for r in rows]
@@ -250,8 +254,7 @@ class SessionSearch:
         self.conn = None
 
     def connect(self):
-        self.conn = sqlite3.connect(str(self.db_path))
-        self.conn.row_factory = sqlite3.Row
+        self.conn = sql_connect(self.db_path)
 
     def close(self):
         if self.conn:
@@ -304,12 +307,7 @@ class SessionSearch:
         results = []
         for match in matches:
             srow = self.conn.execute(
-                """
-                SELECT session_id, project_name, title, title_display,
-                       client, tags, exchange_count, start_time,
-                       duration_minutes, has_compaction, source_env
-                FROM sessions WHERE session_id = ?
-                """,
+                SearchSQL.search_result_session,
                 (match["session_id"],),
             ).fetchone()
             if not srow:
@@ -442,20 +440,13 @@ class SessionSearch:
     def session_header(self, session_id: str) -> dict | None:
         """title_display/start_time/project_name for one session's header
         banner (e.g. `sessions topics`'s box-drawing header)."""
-        row = self.conn.execute(
-            "SELECT title_display, start_time, project_name FROM sessions WHERE session_id=?", (session_id,)
-        ).fetchone()
+        row = self.conn.execute(SearchSQL.session_header, (session_id,)).fetchone()
         return dict(row) if row else None
 
     def topics(self, session_id: str) -> list[dict]:
         """Get topic timeline for a session."""
         rows = self.conn.execute(
-            """
-            SELECT topic, captured_at, exchange_number, source
-            FROM session_topics
-            WHERE session_id = ?
-            ORDER BY captured_at
-        """,
+            SearchSQL.topic_timeline,
             (session_id,),
         ).fetchall()
         return [dict(r) for r in rows]
@@ -484,27 +475,12 @@ class SessionSearch:
         """Find sessions using a specific tool, or show top tools."""
         if tool_name:
             rows = self.conn.execute(
-                """
-                SELECT s.session_id, s.title, s.title_display, s.start_time,
-                       st.tool_name, st.use_count
-                FROM session_tools st
-                JOIN sessions s ON s.session_id = st.session_id
-                WHERE st.tool_name LIKE ?
-                ORDER BY st.use_count DESC
-                LIMIT ?
-            """,
+                SearchSQL.sessions_using_tool,
                 (f"%{tool_name}%", limit),
             ).fetchall()
         else:
             rows = self.conn.execute(
-                """
-                SELECT tool_name, SUM(use_count) as total,
-                       COUNT(DISTINCT session_id) as session_count
-                FROM session_tools
-                GROUP BY tool_name
-                ORDER BY total DESC
-                LIMIT ?
-            """,
+                SearchSQL.top_tools,
                 (limit,),
             ).fetchall()
         return [dict(r) for r in rows]
@@ -513,27 +489,12 @@ class SessionSearch:
         """Find sessions using a specific skill/slash command, or show top skills."""
         if skill_name:
             rows = self.conn.execute(
-                """
-                SELECT s.session_id, s.title, s.title_display, s.start_time,
-                       sk.skill_name, sk.source, sk.use_count
-                FROM session_skills sk
-                JOIN sessions s ON s.session_id = sk.session_id
-                WHERE sk.skill_name LIKE ?
-                ORDER BY sk.use_count DESC
-                LIMIT ?
-            """,
+                SearchSQL.sessions_using_skill,
                 (f"%{skill_name}%", limit),
             ).fetchall()
         else:
             rows = self.conn.execute(
-                """
-                SELECT skill_name, source, SUM(use_count) as total,
-                       COUNT(DISTINCT session_id) as session_count
-                FROM session_skills
-                GROUP BY skill_name, source
-                ORDER BY total DESC
-                LIMIT ?
-            """,
+                SearchSQL.top_skills,
                 (limit,),
             ).fetchall()
         return [dict(r) for r in rows]
@@ -547,28 +508,14 @@ class SessionSearch:
         session lists its files whatever its flag."""
         if session_id:
             rows = self.conn.execute(
-                """
-                SELECT session_id, path, rel_path, op, count, first_ts, last_ts
-                FROM session_files
-                WHERE session_id = ?
-                ORDER BY last_ts DESC
-                """,
+                SearchSQL.files_in_session,
                 (session_id,),
             ).fetchall()
             return [dict(r) for r in rows]
 
         like = _like_contains(path_substring) if path_substring else "%"
         rows = self.conn.execute(
-            """
-            SELECT s.session_id, s.title, s.title_display, s.start_time,
-                   sf.path, sf.rel_path, sf.op, sf.count, sf.last_ts
-            FROM session_files sf
-            JOIN sessions s ON s.session_id = sf.session_id
-            WHERE (sf.path LIKE ? ESCAPE '\\' OR sf.rel_path LIKE ? ESCAPE '\\')
-              AND (? OR COALESCE(s.is_automated, 0) = 0)
-            ORDER BY s.start_time DESC
-            LIMIT ?
-        """,
+            SearchSQL.sessions_touching_path,
             (like, like, 1 if include_automated else 0, limit),
         ).fetchall()
         return [dict(r) for r in rows]
@@ -884,12 +831,7 @@ class SessionSearch:
         share captured_at; they're inserted in transcript order, so the
         highest id among them is the last one."""
         row = self.conn.execute(
-            """
-            SELECT topic FROM session_topics
-            WHERE session_id = ? AND source = 'compaction_summary'
-            ORDER BY captured_at DESC, id DESC
-            LIMIT 1
-            """,
+            SearchSQL.latest_compaction_summary,
             (session_id,),
         ).fetchone()
         return row["topic"] if row else None
@@ -897,13 +839,7 @@ class SessionSearch:
     def _get_topics(self, session_id: str) -> list[dict]:
         """Get topics for a session (compact)."""
         rows = self.conn.execute(
-            """
-            SELECT topic, source
-            FROM session_topics
-            WHERE session_id = ?
-            ORDER BY captured_at
-            LIMIT 10
-        """,
+            SearchSQL.topics_compact,
             (session_id,),
         ).fetchall()
         return [dict(r) for r in rows]

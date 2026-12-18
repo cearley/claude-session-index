@@ -40,12 +40,12 @@ tests at the start of the change), `just lint` on the touched files, and a ruff/
 
 ## 2. Fixed queries (commit 2)
 
-- [ ] 2.1 Write the loader test (a missing or extra `-- name:` raises; every query `EXPLAIN`s against a fresh schema)
+- [x] 2.1 Write the loader test (a missing or extra `-- name:` raises; every query `EXPLAIN`s against a fresh schema)
   and watch it fail.
-- [ ] 2.2 Add `session_index/sql/__init__.py` (the loader) and the shared connect helper (`journal_mode`,
+- [x] 2.2 Add `session_index/sql/__init__.py` (the loader) and the shared connect helper (`journal_mode`,
   `synchronous`, `busy_timeout`), used by every module that connects. Verify that the loader test passes.
-- [ ] 2.3 Move the fixed queries file by file (`indexer.sql`, `search.sql`, `analyzer.sql`, `topic_capture.sql`,
-  `config.sql`), including the queries of `schema.py`'s short-id step. Verify after each file that the full suite
+- [x] 2.3 Move the fixed queries file by file (`indexer.sql`, `search.sql`, `analyzer.sql`, and `migrations.sql` for `schema.py`'s short-id step;
+  `config.py` and `topic_capture.py` reuse `IndexerSQL`). Verify after each file that the full suite
   and the characterization tests pass.
 
 ## 3. Dynamic queries and Filters (commit 3)

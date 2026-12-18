@@ -19,7 +19,11 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from importlib import resources
+
+try:
+    from .sql import BUSY_TIMEOUT_MS, MigrationSQL, read_sql
+except ImportError:  # script mode: session_index/ itself on sys.path
+    from sql import BUSY_TIMEOUT_MS, MigrationSQL, read_sql
 
 ProjectResolver = Callable[[str | None, str, str | None], tuple[str | None, str | None]]
 
@@ -52,13 +56,6 @@ class Step:
     defers_on_lock: bool = False
 
 
-DEFAULT_BUSY_TIMEOUT_MS = 5000
-
-
-def _read_sql(name: str) -> str:
-    return (resources.files("session_index") / "sql" / name).read_text(encoding="utf-8")
-
-
 def _execute_statements(conn: sqlite3.Connection, sql: str) -> None:
     """Run a SQL script statement by statement inside the caller's
     transaction (executescript would commit it first)."""
@@ -81,7 +78,7 @@ def sql_step_text(sql: str) -> StepRunner:
 
 def sql_step(file_name: str) -> StepRunner:
     def run(conn: sqlite3.Connection, ctx: MigrationContext) -> None:
-        sql_step_text(_read_sql(f"migrations/{file_name}"))(conn, ctx)
+        sql_step_text(read_sql(f"migrations/{file_name}"))(conn, ctx)
 
     return run
 
@@ -104,9 +101,7 @@ def _has_table(table: str) -> Callable[[sqlite3.Connection], bool]:
 
 def delete_orphan_projects(conn: sqlite3.Connection) -> None:
     """Delete `projects` rows no session references any more (no commit)."""
-    conn.execute(
-        "DELETE FROM projects WHERE project_id NOT IN (SELECT project_id FROM sessions WHERE project_id IS NOT NULL)"
-    )
+    conn.execute(MigrationSQL.delete_orphan_projects)
 
 
 def _full_path_project_ids(conn: sqlite3.Connection, ctx: MigrationContext) -> None:
@@ -114,23 +109,17 @@ def _full_path_project_ids(conn: sqlite3.Connection, ctx: MigrationContext) -> N
     rows whose transcript is gone): recompute the id from the stored cwd with
     the short id as hint, upsert the projects rows (first_seen = their
     sessions' earliest start), then prune."""
-    rows = conn.execute(
-        "SELECT session_id, cwd, project, project_id FROM sessions "
-        "WHERE project_id IS NOT NULL AND project_id NOT LIKE '/%' AND cwd IS NOT NULL"
-    ).fetchall()
+    rows = conn.execute(MigrationSQL.short_project_id_rows).fetchall()
     now = datetime.now().isoformat()
     for session_id, cwd, project, short_id in rows:
         project_id, name = ctx.resolve_project(cwd, project, short_id)
-        conn.execute("UPDATE sessions SET project_id=? WHERE session_id=?", (project_id, session_id))
+        conn.execute(MigrationSQL.set_session_project_id, (project_id, session_id))
         conn.execute(
-            """INSERT INTO projects (project_id, name, first_seen, last_seen) VALUES (?, ?, ?, ?)
-               ON CONFLICT(project_id) DO UPDATE SET name=excluded.name""",
+            MigrationSQL.upsert_project_name,
             (project_id, name, now, now),
         )
         conn.execute(
-            """UPDATE projects SET first_seen =
-                   (SELECT MIN(start_time) FROM sessions WHERE sessions.project_id = projects.project_id)
-               WHERE project_id = ?""",
+            MigrationSQL.refresh_project_first_seen,
             (project_id,),
         )
     delete_orphan_projects(conn)
@@ -234,7 +223,7 @@ def _run_pass(conn: sqlite3.Connection, ctx: MigrationContext) -> bool:
             )
         return False
     if version == 0 and not _columns(conn, "sessions"):
-        _execute_statements(conn, _read_sql("schema.sql"))
+        _execute_statements(conn, read_sql("schema.sql"))
         _set_user_version(conn, _latest())
         return True
     if version == 0:
@@ -267,7 +256,7 @@ def _locked_pass(conn: sqlite3.Connection, ctx: MigrationContext) -> bool:
         return progressed
     finally:
         if defers:
-            conn.execute(f"PRAGMA busy_timeout={DEFAULT_BUSY_TIMEOUT_MS}")
+            conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
 
 
 def migrate(conn: sqlite3.Connection, ctx: MigrationContext) -> None:

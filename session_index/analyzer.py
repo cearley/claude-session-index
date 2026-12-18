@@ -17,7 +17,6 @@ see pyproject.toml).
 
 import json
 import re
-import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -37,6 +36,8 @@ try:
         project_match_params,
         resolve_session_id,
     )
+    from .sql import AnalyzerSQL
+    from .sql import connect as sql_connect
 except ImportError:
     import config
     import text as text_rules
@@ -52,6 +53,8 @@ except ImportError:
         project_match_params,
         resolve_session_id,
     )
+    from sql import AnalyzerSQL
+    from sql import connect as sql_connect
 
 # ---------------------------------------------------------------------------
 # A. Context retrieval — JSONL parsing
@@ -277,17 +280,14 @@ def get_context(session_id: str, query: str = None, limit: int = 10, db_path: Pa
     if db_path is None:
         db_path = config.get_db_path()
 
-    conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
+    conn = sql_connect(db_path)
 
     try:
         resolved = resolve_session_id(conn, session_id)
         row = None
         if resolved is not None:
             row = conn.execute(
-                "SELECT session_id, file_path, title_display, project_name, client, "
-                "start_time, exchange_count, duration_minutes "
-                "FROM sessions WHERE session_id = ?",
+                AnalyzerSQL.context_session,
                 (resolved,),
             ).fetchone()
     finally:
@@ -395,8 +395,7 @@ def analytics(
     if db_path is None:
         db_path = config.get_db_path()
 
-    conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
+    conn = sql_connect(db_path)
     results = {}
 
     # Period filter

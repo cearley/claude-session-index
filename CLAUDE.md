@@ -39,7 +39,7 @@ sessions index --session a5b111c6
 
 Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics` — see `README.md` § The CLI.
 
-The test suite lives in `tests/` (36 test modules, 479 tests as of Dec 2026). Run `uv run pytest` before committing.
+The test suite lives in `tests/` (37 test modules, 549 tests as of Dec 2026). Run `uv run pytest` before committing.
 
 ## Architecture
 
@@ -48,6 +48,8 @@ The package (`session_index/`) has nine modules with clear separation of concern
 **`indexer.py`** — `SessionIndexer` class. Walks `~/.claude/projects/**/*.jsonl` (Claude Code session files), hands each JSONL to `parsing.py`, and writes the result to SQLite. Schema has ten tables: `sessions`, `projects`, `session_topics`, `session_tools`, `session_agents`, `session_skills`, `session_models`, `session_files`, `session_activity`, `session_events` (see `docs/DOMAIN.md`). `connect()` brings the schema up to date through `schema.migrate`. Uses file hashes plus a `PARSER_VERSION` stamp for incremental updates and FTS5 virtual table for full-text search over session content.
 
 **`schema.py`**: schema creation and migrations. A new DB gets `sql/schema.sql`. Existing DBs run the ordered `STEPS` (`sql/migrations/NNNN_<name>.sql` files and Python functions), tracked by `PRAGMA user_version`. Pre-A0 DBs (version 0) are placed by `infer_version` from their tables and columns. A schema change means a new step plus an edit to `schema.sql`; never edit an existing step. Only writers migrate; read paths never change the schema.
+
+**`sql/__init__.py`**: the SQL layer. `Queries` subclasses (`IndexerSQL`, `SearchSQL`, `AnalyzerSQL`, `MigrationSQL`) load `sql/<module>.sql` files of `-- name: <query>` sections, one `str` attribute per query, and fail at import on a missing or extra name. Call sites read `conn.execute(IndexerSQL.insert_event, params)`. `connect()` is the one connection setup (Row rows, busy timeout, and WAL for writers). New SQL goes in a `.sql` file, not a Python string; `tests/test_sql_loader.py` runs `EXPLAIN` on every query against a fresh schema.
 
 **`parsing.py`** — Pure transcript parsing, extracted from `indexer.py`: JSONL entries in, a `TranscriptFacts` value out (titles, tools/agents/skills, files, model usage, active time per day, the ordered event log). No DB or filesystem writes — the parsing boundary (DOMAIN.md invariant 4, alongside `topic_capture.py`'s tail-reader).
 
