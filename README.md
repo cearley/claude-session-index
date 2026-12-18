@@ -145,7 +145,9 @@ sessions index --session <id>             # re-index one session
 
 Period flags (`--week`, `--month`, `--days N`) on `find`, `analytics`, `cost`, `friction` and `report memory` keep sessions *active* in the last 7, 30 or N days: a session counts if its last activity falls after a cutoff computed in UTC, even if it started earlier. `--days` must be at least 1, and `--week` can't be combined with `--month` or `--days`. `activity` is different: its `--week`/`--last-week`/`--from`/`--to` are local calendar days.
 
-`recent`, `find`, `analytics`, `activity`, `cost`, `friction`, `audit` and `report` hide automated sessions (scratch dirs, SDK runs, near-empty sessions) by default; add `--include-automated` to see them.
+`recent`, `find`, search, `files`, `resume`, `analytics`, `activity`, `cost`, `friction`, `audit` and `report` hide automated sessions (scratch dirs, SDK runs, near-empty sessions) by default; add `--include-automated` to see them. (`files --session <id>` names one session, so it always lists that session's files.)
+
+`analytics` reports active time (idle gaps over `idle_gap_minutes` left out, as in `activity`) first, with wall-clock time in parentheses. `analytics`, `activity --by project`, `cost --by project` and `friction --by project` group by project identity (`project_id`), labelled with the project's name, so folders that resolve to the same project are one row. A project's identity is the full path of its git root (or of the working folder when there's no repo), so two different repos that are both called `api` stay two rows, both labelled `api`. To tell them apart, add a `project_names` entry keyed by the full path, for example `"/Users/me/clientA/api": "Client A API"`. Old databases move to these ids automatically the next time the index is written (`sessions index`, the LaunchAgent or the SessionEnd hook).
 
 Plain text defaults to search — `sessions "webhook debugging"` just works, no subcommand needed.
 
@@ -336,7 +338,7 @@ sessions analytics --month --env work
 Single-path `"projects_dir"` still works for backward compatibility.
 
 - **`clients`** — Optional. If provided, sessions are auto-tagged with matching client names. If empty, client detection is skipped.
-- **`project_names`** — Optional. Maps Claude's directory-based project names to friendly labels. If empty, auto-generates from directory names.
+- **`project_names`** — Optional. Maps Claude's directory-based project names to friendly labels. If empty, auto-generates from directory names. A key can also be a project's full path (its `project_id`, any case) or, for older configs, its lowercased short name.
 
 ---
 

@@ -37,29 +37,69 @@ except ImportError:
 PARSER_VERSION = parsing.PARSER_VERSION
 
 
-def resolve_project_identity(cwd_path: str | None) -> tuple[str | None, str | None]:
+def resolve_project_identity(cwd_path: str | None, known_id: str | None = None) -> tuple[str | None, str | None]:
     """Derive a stable project identity from a session's working directory (F5,
-    fixes B6/G6). Walks up from cwd looking for a git root (only possible when cwd
-    still exists on the indexing machine); falls back to the last path segment
-    otherwise. Returns (project_id, display_name) -- project_id is a lowercase
-    merge key so e.g. 'Time-Tracking' and 'time-tracking' collapse to one project;
-    display_name keeps spaces instead of hyphens/underscores for readability.
+    fixes B6/G6). Returns (project_id, display_name) -- project_id is the
+    project root's full path, lowercased, so e.g. '/w/Time-Tracking' and
+    '/w/time-tracking' collapse to one project while '/a/api' and '/b/api' stay
+    two; display_name is the root's last segment with spaces instead of
+    hyphens/underscores.
+
+    When cwd exists the root is its enclosing git root, else cwd itself. When
+    cwd is gone (repo moved or deleted, DB from another machine) the walk
+    can't run, so `known_id` -- the id stored on the session before -- picks
+    the root among cwd's ancestors: the one whose path it is, or, for a
+    pre-full-path short id, the one whose display name it is. No match leaves
+    the root at cwd.
     """
     if not cwd_path:
         return None, None
     path = Path(cwd_path)
-    root = path
-    if path.exists():
-        current = path
-        while True:
-            if (current / ".git").exists():
-                root = current
-                break
-            if current.parent == current:
-                break
-            current = current.parent
-    display = root.name.replace("-", " ").replace("_", " ").strip() or root.name
-    return display.lower(), display
+    root = _git_root(path) if path.exists() else _hinted_root(path, known_id)
+    return str(root).lower(), _display_name(root)
+
+
+def _display_name(root: Path) -> str:
+    """A project root's display name; also, lowercased, the short project_id
+    used before full paths."""
+    return root.name.replace("-", " ").replace("_", " ").strip() or root.name or str(root)
+
+
+def _git_root(path: Path) -> Path:
+    """The nearest ancestor of `path` (itself included) holding `.git`, else `path`."""
+    for current in (path, *path.parents):
+        if (current / ".git").exists():
+            return current
+    return path
+
+
+def _hinted_root(path: Path, known_id: str | None) -> Path:
+    """The ancestor of `path` (itself included) that `known_id` names: by full
+    path when it is one, else by display name. `path` when none does. Checked
+    outermost first: an old short id came from the git root, which sits above
+    any nested folder of the same name (/w/app/packages/app -> /w/app)."""
+    if not known_id:
+        return path
+    for current in (*reversed(path.parents), path):
+        key = str(current) if known_id.startswith("/") else _display_name(current)
+        if key.lower() == known_id:
+            return current
+    return path
+
+
+def _try_migrate_short_project_ids(conn: sqlite3.Connection, resolve, timeout: float) -> None:
+    """Run the one-time short-id migration unless another writer holds the
+    lock past `timeout` seconds; it is atomic, so it rolls back and runs on a
+    later connect."""
+    conn.execute(f"PRAGMA busy_timeout={int(timeout * 1000)}")
+    try:
+        _migrate_short_project_ids(conn, resolve)
+    except sqlite3.OperationalError as e:
+        if "locked" not in str(e):
+            raise
+        conn.rollback()
+    finally:
+        conn.execute("PRAGMA busy_timeout=5000")
 
 
 # Scratch/plugin-test roots, not an insecure-tempfile use (nothing is created
@@ -72,6 +112,58 @@ def _is_under_scratch_dir(cwd: str) -> bool:
     return any(cwd == root or cwd.startswith(root + "/") for root in SCRATCH_DIRS)
 
 
+def _prune_projects(conn) -> None:
+    """Delete `projects` rows no session references any more, e.g. the
+    short-id rows a migration or re-parse moved its sessions off."""
+    conn.execute(
+        "DELETE FROM projects WHERE project_id NOT IN (SELECT project_id FROM sessions WHERE project_id IS NOT NULL)"
+    )
+    conn.commit()
+
+
+def _stored_project_id(conn, session_id: str) -> str | None:
+    """The project_id already stored for a session, the hint for
+    resolve_project_identity when its cwd is gone."""
+    row = conn.execute("SELECT project_id FROM sessions WHERE session_id=?", (session_id,)).fetchone()
+    return row[0] if row else None
+
+
+_SHORT_ID_ROWS = "FROM sessions WHERE project_id IS NOT NULL AND project_id NOT LIKE '/%' AND cwd IS NOT NULL"
+
+
+def _migrate_short_project_ids(conn, resolve) -> None:
+    """One-time, transcript-free move of rows still on a pre-full-path short
+    project_id (including frozen rows whose transcript is gone): recompute the
+    id from the stored cwd with the short id as hint, upsert the projects rows
+    (first_seen = their sessions' earliest start), then prune. `resolve` is
+    SessionIndexer._resolve_project_display. A no-op after the first run."""
+    if not conn.execute(f"SELECT 1 {_SHORT_ID_ROWS} LIMIT 1").fetchone():  # noqa: S608 -- constant SQL
+        return
+    rows = conn.execute(f"SELECT session_id, cwd, project, project_id {_SHORT_ID_ROWS}").fetchall()  # noqa: S608
+    now = datetime.now().isoformat()
+    for r in rows:
+        project_id, name = resolve(r["cwd"], r["project"], r["project_id"])
+        conn.execute("UPDATE sessions SET project_id=? WHERE session_id=?", (project_id, r["session_id"]))
+        conn.execute(
+            """INSERT INTO projects (project_id, name, first_seen, last_seen) VALUES (?, ?, ?, ?)
+               ON CONFLICT(project_id) DO UPDATE SET name=excluded.name""",
+            (project_id, name, now, now),
+        )
+        conn.execute(
+            """UPDATE projects SET first_seen =
+                   (SELECT MIN(start_time) FROM sessions WHERE sessions.project_id = projects.project_id)
+               WHERE project_id = ?""",
+            (project_id,),
+        )
+    _prune_projects(conn)
+
+
+def _project_name_map(names: dict) -> dict:
+    """config.project_names with path-like keys (project ids) lowercased, so
+    an override can be written in the path's natural case."""
+    return {k.lower() if k.startswith("/") else k: v for k, v in names.items()}
+
+
 class SessionIndexer:
     def __init__(self, db_path: Path = None, projects_dirs: list[Path] = None, projects_dir: Path = None):
         self.db_path = db_path or config.get_db_path()
@@ -82,12 +174,15 @@ class SessionIndexer:
             self.projects_dirs = [projects_dir]
         else:
             self.projects_dirs = config.get_projects_dirs()
-        self.project_name_map = config.get_project_names()
+        self.project_name_map = _project_name_map(config.get_project_names())
         self.clients = config.get_clients()
         self.default_client = config.get_default_client()
         self.exclude_projects = config.get_exclude_projects()
         self.correction_patterns = config.get_correction_patterns()
         self.conn = None
+
+    # Seconds to wait for another writer before deferring the short-id migration.
+    migration_timeout = 5.0
 
     def connect(self):
         """Open DB connection and ensure schema exists."""
@@ -96,6 +191,7 @@ class SessionIndexer:
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA synchronous=NORMAL")
         self._create_schema()
+        _try_migrate_short_project_ids(self.conn, self._resolve_project_display, self.migration_timeout)
 
     def close(self):
         if self.conn:
@@ -336,16 +432,25 @@ class SessionIndexer:
         haystack = f"{context.get('project_dir', '')} {context.get('project_name') or ''}".lower()
         return any(excluded.lower() in haystack for excluded in exclude_projects)
 
-    def _resolve_project_display(self, cwd: str | None, project_dir: str) -> tuple[str | None, str | None]:
+    def _resolve_project_display(
+        self, cwd: str | None, project_dir: str, known_id: str | None = None
+    ) -> tuple[str | None, str | None]:
         """Resolve a session's project identity from its (already-resolved)
         cwd (F5, fixes B6/G6). A config.project_names override -- keyed by
-        the raw dir name (back-compat) or by the new project_id -- wins over
-        the cwd-derived display name. Needs config, so it stays indexer-side;
-        parsing.py only resolves the cwd itself (a pure per-entry tally)."""
-        project_id, project_display = resolve_project_identity(cwd)
+        the raw dir name (back-compat), the full-path project_id, or the
+        short lowercased display name that was the project_id before full
+        paths (back-compat) -- wins over the cwd-derived display name. Needs
+        config, so it stays indexer-side; parsing.py only resolves the cwd
+        itself (a pure per-entry tally). `known_id` is the hint
+        resolve_project_identity uses when cwd no longer exists."""
+        project_id, project_display = resolve_project_identity(cwd, known_id)
         if project_id:
+            names = self.project_name_map
             project_display = (
-                self.project_name_map.get(project_dir) or self.project_name_map.get(project_id) or project_display
+                names.get(project_dir)
+                or names.get(project_id)
+                or names.get(str(project_display).lower())
+                or project_display
             )
         return project_id, project_display
 
@@ -394,7 +499,9 @@ class SessionIndexer:
             if not client:
                 client = self.default_client
 
-        project_id, project_display = self._resolve_project_display(facts.cwd, project_dir)
+        project_id, project_display = self._resolve_project_display(
+            facts.cwd, project_dir, _stored_project_id(self.conn, session_id)
+        )
         project_name = self.project_name_map.get(project_dir, project_dir)
         is_automated = self._is_automated_session(
             {
@@ -570,8 +677,10 @@ class SessionIndexer:
         """Insert-or-update the `projects` dimension row for a session's resolved
         project identity (F5, fixes B6/G6). Unlike a session child table, this
         isn't replaced per re-index -- it's a shared row across every session that
-        maps to the same project_id, so it's only ever created once and then has
-        its name/last_seen kept current; it is never deleted by a re-index."""
+        maps to the same project_id, so it's created once and then has its
+        name/last_seen kept current (last write wins). A re-index never
+        deletes it; `_prune_projects` drops rows no session points at after a
+        backfill or incremental pass."""
         if not project_id:
             return
         existing = self.conn.execute("SELECT project_id FROM projects WHERE project_id=?", (project_id,)).fetchone()
@@ -859,6 +968,7 @@ class SessionIndexer:
             else:
                 stats["errors"] += 1
 
+        _prune_projects(self.conn)
         print(
             f"\nBackfill complete: {stats['indexed']} indexed, {stats['skipped']} unchanged, {stats['errors']} errors"
         )
@@ -899,6 +1009,7 @@ class SessionIndexer:
                     else:
                         stats["errors"] += 1
 
+        _prune_projects(self.conn)
         return stats
 
     def get_stats(self) -> dict:

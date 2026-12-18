@@ -39,7 +39,7 @@ def _facts(name, patterns=PATTERNS):
 
 
 def test_parser_version_bumped_for_friction_signals():
-    assert parsing.PARSER_VERSION == 14
+    assert parsing.PARSER_VERSION >= 14  # 14 added friction counts; later bumps keep them
 
 
 # --- detection (parsing.scan_transcript) ---
@@ -170,7 +170,7 @@ def _friction(indexer, **kwargs):
 def test_friction_by_project_counts_sessions_with_each_signal(indexer, project_dir):
     _index_all(indexer, project_dir)
     [row] = _friction(indexer, by="project")
-    assert row["project"] == "-Users-testuser-work-demo-project"
+    assert row["project"] == "demo project"  # projects.name, not the raw folder
     assert row["session_count"] == 4
     assert row["interrupted"] == 2
     assert row["tool_errored"] == 1
@@ -234,7 +234,7 @@ def test_cli_friction_by_project(indexer, project_dir, monkeypatch, capsys):
     assert "tool_error" in out
     assert "ask_user" in out
     assert "correction" in out
-    line = next(ln for ln in out.splitlines() if "demo-project" in ln)
+    line = next(ln for ln in out.splitlines() if "demo project" in ln)
     assert line.split()[-5:] == ["4", "2", "1", "1", "1"]
 
 

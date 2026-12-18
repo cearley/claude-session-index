@@ -474,7 +474,9 @@ def _cmd_search(args) -> None:
     searcher = SessionSearch(db_path=args.db_path)
     searcher.connect()
     try:
-        results = searcher.search(args.query, args.limit, mine=args.mine, claude=args.claude)
+        results = searcher.search(
+            args.query, args.limit, mine=args.mine, claude=args.claude, include_automated=args.include_automated
+        )
         if not results:
             print(f"No results for: {args.query}")
             return
@@ -617,6 +619,7 @@ def _cmd_resume(args) -> None:
             project=args.project,
             project_id=getattr(args, "project_id", None),
             branch=args.branch,
+            include_automated=args.include_automated,
             limit=args.limit,
         )
         if not results:
@@ -684,7 +687,9 @@ def _cmd_files(args) -> None:
             results = searcher.files_usage(session_id=session_id, limit=args.limit) if session_id else []
         else:
             session_id = None
-            results = searcher.files_usage(path_substring=args.path, limit=args.limit)
+            results = searcher.files_usage(
+                path_substring=args.path, limit=args.limit, include_automated=args.include_automated
+            )
     finally:
         searcher.close()
     if not results:
@@ -874,6 +879,7 @@ def main():
     sp.add_argument("--context", action="store_true", help="Show conversation exchanges inline")
     sp.add_argument("--mine", action="store_true", help="Search only your own messages")
     sp.add_argument("--claude", action="store_true", help="Search only Claude's replies")
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.set_defaults(func=_cmd_search)
 
     # context
@@ -941,6 +947,7 @@ def main():
     sp = subparsers.add_parser("files", help="Files touched")
     sp.add_argument("path", nargs="?", help="File path substring")
     sp.add_argument("--session", metavar="ID", help="List files touched in one session")
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.add_argument("-n", "--limit", type=int, default=20)
     sp.set_defaults(func=_cmd_files)
 
@@ -984,6 +991,7 @@ def main():
     sp = subparsers.add_parser("resume", help="Where did we leave off, per project/branch")
     sp.add_argument("--project", help='Filter by project, or "." for the current folder')
     sp.add_argument("--branch", help="Filter by git branch")
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.add_argument("-n", "--limit", type=int, default=3)
     sp.set_defaults(func=_cmd_resume)
 
