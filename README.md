@@ -319,7 +319,7 @@ sessions find --week --env work
 sessions analytics --month --env work
 ```
 
-`--env current` resolves to `CLAUDE_CONFIG_DIR` at runtime — useful in shell aliases.
+`--env` takes the name from the label exactly (`claude` is the default `~/.claude`), a config directory path, or `current`. `--env current` resolves to `CLAUDE_CONFIG_DIR` at runtime — useful in shell aliases. An unknown name exits with the list of known ones.
 
 ### Optional config file
 

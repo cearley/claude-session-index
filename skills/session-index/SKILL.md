@@ -152,17 +152,18 @@ Sessions come from every Claude Code config directory on this machine. Each is l
 | `env:personal` | `~/.claude-personal` |
 | `env:work` | `~/.claude-work` |
 
-`--env` on `recent`, `find` and `analytics` is a **substring match on the directory path**, so:
+`--env` on `recent`, `find` and `analytics` takes the **name from the `env:<name>` label exactly**, a config directory path, or `current`:
 
 ```bash
 sessions recent --env personal
 sessions find --week --env bedrock
 sessions analytics --week --env work
+sessions recent --env claude             # the default environment (~/.claude) only
 sessions recent --env current            # the environment in CLAUDE_CONFIG_DIR
-sessions recent --env /.claude/          # the default environment only
+sessions recent --env ~/.claude-work     # a directory, matched exactly
 ```
 
-Don't use `--env claude` for the default environment: every path contains `.claude`, so it matches all of them. `sessions cost --by env` breaks token usage down per environment.
+An unknown name exits 1 and lists the known ones. `sessions cost --by env` breaks token usage down per environment.
 
 An environment is only indexed if it's in the configured projects directories (see Installation). If `projects_dirs` in config leaves one out, its older rows stay in the database but aren't updated.
 

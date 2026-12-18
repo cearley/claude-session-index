@@ -55,7 +55,7 @@ try:
         get_context,
         last_messages,
     )
-    from .search import AmbiguousSessionId, SessionSearch, period_cutoff
+    from .search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
 except ImportError:
     import config
     from analyzer import (
@@ -65,7 +65,7 @@ except ImportError:
         get_context,
         last_messages,
     )
-    from search import AmbiguousSessionId, SessionSearch, period_cutoff
+    from search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
 
 
 SUBCOMMANDS = {
@@ -97,15 +97,7 @@ def _env_label(source_env: str) -> str:
     /Users/craig/.claude/projects          → env:claude
     Custom paths (e.g. /custom/sessions)  → env:sessions (last segment, no stripping)
     """
-    p = source_env.rstrip("/")
-    if p.endswith("/projects"):
-        p = p[: -len("/projects")]
-    name = p.split("/")[-1]
-    if name.startswith(".claude-"):
-        name = name[len(".claude-") :]
-    elif name == ".claude":
-        name = "claude"
-    return f"env:{name}"
+    return f"env:{env_name(source_env)}"
 
 
 def _format_snippet_line(r: dict) -> str | None:
@@ -436,15 +428,38 @@ def _resolve_dot_project(args) -> None:
     args.project_id = project_id
 
 
-def _resolve_env(env_arg: str) -> str:
-    """Resolve --env current → CLAUDE_CONFIG_DIR; any other value passes through."""
+def _resolve_env(env_arg: str, db_path) -> str:
+    """Resolve --env: `current` -> CLAUDE_CONFIG_DIR and any path -> an absolute
+    path (a path matching no indexed environment warns, listing the known ones);
+    a name must be one of the indexed environments' names (exit 1 otherwise)."""
     if env_arg == "current":
         claude_config = os.environ.get("CLAUDE_CONFIG_DIR")
         if not claude_config:
             print("Error: --env current requires CLAUDE_CONFIG_DIR to be set", file=sys.stderr)
             sys.exit(1)
-        return str(Path(claude_config).expanduser())
+        return os.path.abspath(os.path.expanduser(claude_config))
+    known = _indexed_env_dirs(db_path)
+    if "/" in env_arg:
+        path = os.path.abspath(os.path.expanduser(env_arg))
+        if not any(env_matches(d, path) for d in known):
+            print(
+                f"Warning: No indexed sessions come from {path}. Known: {', '.join(known) or 'none'}", file=sys.stderr
+            )
+        return path
+    names = sorted({env_name(d) for d in known})
+    if env_arg not in names:
+        print(f"Error: No environment named {env_arg!r}. Known: {', '.join(names) or 'none'}", file=sys.stderr)
+        sys.exit(1)
     return env_arg
+
+
+def _indexed_env_dirs(db_path) -> list[str]:
+    searcher = SessionSearch(db_path=db_path)
+    searcher.connect()
+    try:
+        return env_dirs(searcher.conn)
+    finally:
+        searcher.close()
 
 
 def _print_search_context(session_id: str, query: str, db_path) -> None:
@@ -496,7 +511,7 @@ def _cmd_context(args) -> None:
 
 
 def _cmd_analytics(args) -> None:
-    env = _resolve_env(args.env) if getattr(args, "env", None) else None
+    env = _resolve_env(args.env, args.db_path) if getattr(args, "env", None) else None
     result = analytics(
         client=args.client,
         project=args.project,
@@ -515,7 +530,7 @@ def _cmd_recent(args) -> None:
     searcher = SessionSearch(db_path=args.db_path)
     searcher.connect()
     try:
-        env = _resolve_env(args.env) if getattr(args, "env", None) else None
+        env = _resolve_env(args.env, args.db_path) if getattr(args, "env", None) else None
         results = searcher.recent(args.n, env=env, include_automated=args.include_automated)
         print(f"\n📋 Last {len(results)} sessions\n")
         for r in results:
@@ -529,7 +544,7 @@ def _cmd_find(args) -> None:
     searcher = SessionSearch(db_path=args.db_path)
     searcher.connect()
     try:
-        env = _resolve_env(args.env) if getattr(args, "env", None) else None
+        env = _resolve_env(args.env, args.db_path) if getattr(args, "env", None) else None
         results = searcher.find(
             client=args.client,
             tag=args.tag,
@@ -897,7 +912,7 @@ def main():
     period.add_argument("--week", action="store_true", help="Sessions active in the last 7 days")
     period.add_argument("--month", action="store_true", help="Sessions active in the last 30 days")
     sp.add_argument(
-        "--env", metavar="ENV", help='Filter to a specific Claude environment (substring match, or "current")'
+        "--env", metavar="ENV", help='Environment name as shown in env:<name>, a config dir path, or "current"'
     )
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.set_defaults(func=_cmd_analytics)
@@ -906,7 +921,7 @@ def main():
     sp = subparsers.add_parser("recent", help="Recent sessions")
     sp.add_argument("n", nargs="?", type=int, default=10)
     sp.add_argument(
-        "--env", metavar="ENV", help='Filter to a specific Claude environment (substring match, or "current")'
+        "--env", metavar="ENV", help='Environment name as shown in env:<name>, a config dir path, or "current"'
     )
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.set_defaults(func=_cmd_recent)
@@ -927,7 +942,7 @@ def main():
     sp.add_argument("--exclude-project", help="Exclude a project from results")
     sp.add_argument("--compacted", action="store_true", help="Only compacted sessions")
     sp.add_argument(
-        "--env", metavar="ENV", help='Filter to a specific Claude environment (substring match, or "current")'
+        "--env", metavar="ENV", help='Environment name as shown in env:<name>, a config dir path, or "current"'
     )
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.add_argument("-n", "--limit", type=int, default=20)

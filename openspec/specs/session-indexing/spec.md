@@ -148,9 +148,9 @@ Re-indexing SHALL never delete or rewrite topics captured live by the hooks (`ho
 - Source: `tests/test_hook_topics_survive_reindex.py::test_forced_reindex_replaces_session_events_but_keeps_hook_topics`
 
 #### Scenario: Compaction topics not duplicated
-- **WHEN** an unchanged session with compaction summaries is indexed twice
+- **WHEN** an unchanged session with compaction summaries is indexed twice and then force re-parsed
 - **THEN** no compaction-summary topic SHALL be recorded twice
-- Source: (untested) `session_index/indexer.py:688-704`. The cited `tests/test_hook_topics_survive_reindex.py::test_compaction_summary_topics_are_added_not_duplicated_on_reindex` asserts only that row ids are unique, which is always true
+- Source: `tests/test_hook_topics_survive_reindex.py::test_compaction_summary_topics_are_added_not_duplicated_on_reindex`
 
 ### Requirement: Session id collision warning
 The system SHALL print a warning to stderr, then carry on with the write, when a session id is written from a different environment than the one it was previously indexed from. It SHALL NOT warn when the same environment re-indexes the session. The write SHALL replace the whole row, so afterwards the row's `file_path`, `project` and environment are the newer file's.

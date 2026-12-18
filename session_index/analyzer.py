@@ -32,6 +32,7 @@ try:
         PROJECT_LABEL,
         PROJECT_MATCH,
         SessionSearch,
+        env_condition,
         period_cutoff,
         project_match_params,
         resolve_session_id,
@@ -46,6 +47,7 @@ except ImportError:
         PROJECT_LABEL,
         PROJECT_MATCH,
         SessionSearch,
+        env_condition,
         period_cutoff,
         project_match_params,
         resolve_session_id,
@@ -409,7 +411,9 @@ def analytics(
     results["period"] = period_label
 
     # Every section takes the filters; all but the two trends also take the period.
-    filter_where, filter_params = _analytics_filters(client, project, project_id, env, include_automated)
+    filter_where, filter_params = _analytics_filters(
+        client, project, project_id, env_condition(conn, env) if env else None, include_automated
+    )
     base_where = f"{filter_where} {period_clause}"
     base_params = filter_params + period_params
 
@@ -499,7 +503,7 @@ def analytics(
     return results
 
 
-def _analytics_filters(client, project, project_id, env, include_automated) -> tuple[str, list]:
+def _analytics_filters(client, project, project_id, env_filter, include_automated) -> tuple[str, list]:
     """analytics()'s non-period filters as a `WHERE` clause and its params.
     Automated sessions (N6, fixes G5) are excluded by default -- scratch/plugin
     runs and SDK/headless invocations would otherwise skew these numbers."""
@@ -514,9 +518,9 @@ def _analytics_filters(client, project, project_id, env, include_automated) -> t
     elif project_id:
         clauses.append("s.project_id = ?")
         params.append(project_id)
-    if env:
-        clauses.append("s.source_env LIKE ?")
-        params.append(f"%{env}%")
+    if env_filter:  # (sql, params) from search.env_condition
+        clauses.append(env_filter[0])
+        params += env_filter[1]
     if not include_automated:
         clauses.append("COALESCE(s.is_automated, 0) = 0")
     return "WHERE 1=1" + "".join(f" AND {c}" for c in clauses), params

@@ -706,7 +706,7 @@ def two_envs(tmp_path):
 
 
 @pytest.mark.parametrize("command", [["recent"], ["find"], ["find", "--week"]])
-def test_env_substring_filters_session_lists(two_envs, monkeypatch, capsys, command):
+def test_env_name_filters_session_lists(two_envs, monkeypatch, capsys, command):
     idx, _ = two_envs
     run(monkeypatch, idx.db_path, [*command, "--env", "personal"])
     out = capsys.readouterr().out
@@ -714,7 +714,7 @@ def test_env_substring_filters_session_lists(two_envs, monkeypatch, capsys, comm
     assert "work-ses" not in out and "env:work" not in out
 
 
-def test_env_substring_filters_analytics(two_envs, monkeypatch, capsys):
+def test_env_name_filters_analytics(two_envs, monkeypatch, capsys):
     idx, _ = two_envs
     run(monkeypatch, idx.db_path, ["analytics", "--env", "work"])
     out = capsys.readouterr().out
@@ -739,24 +739,6 @@ def test_env_current_without_claude_config_dir_is_an_error(two_envs, monkeypatch
         run(monkeypatch, idx.db_path, [*command, "--env", "current"])
     assert exc.value.code == 1
     assert "--env current requires CLAUDE_CONFIG_DIR to be set" in capsys.readouterr().err
-
-
-def test_env_current_for_the_default_dir_also_matches_sibling_envs(tmp_path, monkeypatch, capsys):
-    """Documents current behavior: --env is a substring match, so `current`
-    with CLAUDE_CONFIG_DIR=~/.claude also matches ~/.claude-work."""
-    roots = [tmp_path / ".claude" / "projects", tmp_path / ".claude-work" / "projects"]
-    idx = SessionIndexer(db_path=tmp_path / "sessions.db", projects_dirs=roots)
-    idx.connect()
-    start = (NOW - timedelta(days=2)).replace(microsecond=0)
-    for root, sid in zip(roots, ("default-sess", "work-sess")):
-        d = root / "-Users-testuser-work-demo-project"
-        d.mkdir(parents=True)
-        idx.index_session(file_path=str(write_session(d, sid, start)))
-    idx.close()
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / ".claude"))
-    run(monkeypatch, tmp_path / "sessions.db", ["recent", "--env", "current"])
-    out = capsys.readouterr().out
-    assert "env:claude" in out and "env:work" in out
 
 
 @pytest.mark.parametrize(
