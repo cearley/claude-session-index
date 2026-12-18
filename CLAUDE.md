@@ -39,7 +39,7 @@ sessions index --session a5b111c6
 
 Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics` — see `README.md` § The CLI.
 
-The test suite lives in `tests/` (29 test modules, 273 tests as of Dec 2026). Run `uv run pytest` before committing.
+The test suite lives in `tests/` (34 test modules, 426 tests as of Dec 2026). Run `uv run pytest` before committing.
 
 ## Architecture
 
@@ -96,6 +96,6 @@ Commit messages must follow Conventional Commits (`feat:`, `fix:`, `chore:`, `fe
 
 **Skill** (`skills/session-index/SKILL.md`): Install to `.claude/skills/session-index.md`. Provides the conversational interface — Claude translates natural-language questions into CLI commands and presents results in prose.
 
-**Hooks** (`hooks/settings-snippet.json`): Add to `~/.claude/settings.json` to enable live topic tracking. Hooks call `session-topic-capture` on `UserPromptSubmit`, `PreCompact`, and `SessionEnd`.
+**Hooks** (`hooks/settings-snippet.json`): Add to `~/.claude/settings.json` to enable live topic tracking. Hooks call `session-topic-capture` on `UserPromptSubmit`, `PreCompact`, `PostCompact`, and `SessionEnd`.
 
 **LaunchAgent** (`launchagent/com.session-indexer.plist`): macOS LaunchAgent for background incremental indexing.
