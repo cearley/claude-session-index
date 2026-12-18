@@ -25,11 +25,11 @@ from pathlib import Path
 try:
     from . import config
     from . import text as text_rules
-    from .search import SessionSearch
+    from .search import SessionSearch, resolve_session_id
 except ImportError:
     import config
     import text as text_rules
-    from search import SessionSearch
+    from search import SessionSearch, resolve_session_id
 
 # ---------------------------------------------------------------------------
 # A. Context retrieval — JSONL parsing
@@ -258,23 +258,18 @@ def get_context(session_id: str, query: str = None, limit: int = 10, db_path: Pa
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
 
-    # Resolve partial session ID
-    if len(session_id) < 36:
-        row = conn.execute(
-            "SELECT session_id, file_path, title_display, project_name, client, "
-            "start_time, exchange_count, duration_minutes "
-            "FROM sessions WHERE session_id LIKE ?",
-            (f"{session_id}%",),
-        ).fetchone()
-    else:
-        row = conn.execute(
-            "SELECT session_id, file_path, title_display, project_name, client, "
-            "start_time, exchange_count, duration_minutes "
-            "FROM sessions WHERE session_id = ?",
-            (session_id,),
-        ).fetchone()
-
-    conn.close()
+    try:
+        resolved = resolve_session_id(conn, session_id)
+        row = None
+        if resolved is not None:
+            row = conn.execute(
+                "SELECT session_id, file_path, title_display, project_name, client, "
+                "start_time, exchange_count, duration_minutes "
+                "FROM sessions WHERE session_id = ?",
+                (resolved,),
+            ).fetchone()
+    finally:
+        conn.close()
 
     if not row:
         return {"error": f"Session not found: {session_id}"}

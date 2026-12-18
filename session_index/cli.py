@@ -53,7 +53,7 @@ try:
         get_context,
         last_messages,
     )
-    from .search import SessionSearch
+    from .search import AmbiguousSessionId, SessionSearch
 except ImportError:
     import config
     from analyzer import (
@@ -63,7 +63,7 @@ except ImportError:
         get_context,
         last_messages,
     )
-    from search import SessionSearch
+    from search import AmbiguousSessionId, SessionSearch
 
 
 SUBCOMMANDS = {
@@ -445,6 +445,9 @@ def _print_search_context(session_id: str, query: str, db_path) -> None:
 
 
 def _cmd_search(args) -> None:
+    if not args.query.strip():
+        print("Search query is empty.", file=sys.stderr)
+        sys.exit(2)
     searcher = SessionSearch(db_path=args.db_path)
     searcher.connect()
     try:
@@ -646,27 +649,43 @@ def _cmd_skills(args) -> None:
 
 
 def _cmd_files(args) -> None:
+    session_arg = getattr(args, "session", None)
+    if not args.path and not session_arg:
+        print("Give a path substring or --session <ID>.", file=sys.stderr)
+        sys.exit(2)
     searcher = SessionSearch(db_path=args.db_path)
     searcher.connect()
     try:
-        session_arg = getattr(args, "session", None)
-        results = searcher.files_usage(path_substring=args.path, session_id=session_arg, limit=args.limit)
-        if not results:
-            print("No matching files.")
-        elif session_arg:
-            print(f"\n📄 Files touched in {session_arg[:8]}\n")
-            for r in results:
-                print(f"  {r['op']:12s}  ×{r['count']:<3d}  {r['path']}")
+        if session_arg:
+            session_id = searcher.resolve_session_prefix(session_arg)
+            results = searcher.files_usage(session_id=session_id, limit=args.limit) if session_id else []
         else:
-            print(f"\n📄 {len(results)} matches for '{args.path}'\n")
-            for r in results:
-                sid = r["session_id"][:8]
-                title = r.get("title_display") or r.get("title") or "(unnamed)"
-                date = r["start_time"][:10] if r.get("start_time") else ""
-                print(f"  ◆ {sid} · {date} · {r['op']} ×{r['count']}  {r['path']}")
-                print(f"    {title}")
+            session_id = None
+            results = searcher.files_usage(path_substring=args.path, limit=args.limit)
     finally:
         searcher.close()
+    if not results:
+        print("No matching files.")
+    elif session_id:
+        _print_session_files(session_id, results)
+    else:
+        _print_file_matches(args.path, results)
+
+
+def _print_session_files(session_id: str, results: list[dict]) -> None:
+    print(f"\n📄 Files touched in {session_id[:8]}\n")
+    for r in results:
+        print(f"  {r['op']:12s}  ×{r['count']:<3d}  {r['path']}")
+
+
+def _print_file_matches(path: str, results: list[dict]) -> None:
+    print(f"\n📄 {len(results)} matches for '{path}'\n")
+    for r in results:
+        sid = r["session_id"][:8]
+        title = r.get("title_display") or r.get("title") or "(unnamed)"
+        date = r["start_time"][:10] if r.get("start_time") else ""
+        print(f"  ◆ {sid} · {date} · {r['op']} ×{r['count']}  {r['path']}")
+        print(f"    {title}")
 
 
 def _cmd_audit_first_tool(args) -> None:
@@ -1018,7 +1037,11 @@ def main():
     args.projects_dirs = config.get_projects_dirs(overrides=getattr(args, "projects_dirs", None))
     config.ensure_indexed(args.db_path)
 
-    args.func(args)
+    try:
+        args.func(args)
+    except AmbiguousSessionId as err:
+        print(err, file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

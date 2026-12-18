@@ -13,6 +13,7 @@ Usage:
     python3 indexer.py --projects-dir ~/.claude/projects  # Override projects dir
 """
 
+import glob
 import hashlib
 import json
 import socket
@@ -23,9 +24,11 @@ from pathlib import Path
 
 try:
     from . import config, parsing
+    from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
 except ImportError:
     import config
     import parsing
+    from search import FULL_SESSION_ID_LEN, AmbiguousSessionId
 
 # Re-exported from parsing.py, the module that now owns it -- bumped whenever
 # scan_transcript's output changes in a way existing rows should pick up.
@@ -499,17 +502,36 @@ class SessionIndexer:
         return self._upsert_session(data)
 
     def _find_session_file(self, session_id: str) -> Path | None:
-        """Find session file by ID across all configured projects directories."""
-        for projects_dir in self.projects_dirs:
-            if not projects_dir.exists():
-                continue
-            for project_dir in projects_dir.iterdir():
-                if not project_dir.is_dir():
-                    continue
-                candidate = project_dir / f"{session_id}.jsonl"
-                if candidate.exists():
-                    return candidate
-        return None
+        """Find a session file by ID across all configured projects directories.
+
+        An exact `<session_id>.jsonl` wins. Otherwise an ID shorter than 36
+        characters is treated as a prefix of the filename stem (a full ID is
+        used as given, as in search.resolve_session_id); a prefix matching
+        several distinct session IDs raises AmbiguousSessionId."""
+        project_dirs = self._project_dirs()
+        for project_dir in project_dirs:
+            candidate = project_dir / f"{session_id}.jsonl"
+            if candidate.exists():
+                return candidate
+        if len(session_id) >= FULL_SESSION_ID_LEN:
+            return None
+        prefix_matches: dict[str, Path] = {}
+        for project_dir in project_dirs:
+            for path in project_dir.glob(f"{glob.escape(session_id)}*.jsonl"):
+                prefix_matches.setdefault(path.stem, path)
+        if len(prefix_matches) > 1:
+            raise AmbiguousSessionId(session_id, sorted(prefix_matches))
+        return next(iter(prefix_matches.values()), None)
+
+    def _project_dirs(self) -> list[Path]:
+        """Every project folder under the configured projects directories."""
+        return [
+            project_dir
+            for projects_dir in self.projects_dirs
+            if projects_dir.exists()
+            for project_dir in projects_dir.iterdir()
+            if project_dir.is_dir()
+        ]
 
     def _warn_if_env_collision(self, session_id: str, new_source_env: str | None) -> None:
         """Warn (don't block) if session_id already belongs to a different environment.
@@ -939,7 +961,12 @@ def main():
                 f"Incremental: {stats['indexed']} new/updated, {stats['unchanged']} unchanged, {stats['errors']} errors"
             )
         elif args.index:
-            if indexer.index_session(session_id=args.index):
+            try:
+                indexed = indexer.index_session(session_id=args.index)
+            except AmbiguousSessionId as err:
+                print(err, file=sys.stderr)
+                sys.exit(1)
+            if indexed:
                 print(f"Indexed: {args.index}")
             else:
                 print(f"Failed to index: {args.index}", file=sys.stderr)

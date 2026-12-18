@@ -17,6 +17,49 @@ except ImportError:
     import config
 
 
+class AmbiguousSessionId(LookupError):
+    """A session-ID prefix matched more than one session."""
+
+    def __init__(self, prefix: str, matches: list[str]):
+        self.prefix = prefix
+        self.matches = matches
+        shown = ", ".join(matches[:5]) + (", ..." if len(matches) > 5 else "")
+        super().__init__(f"Ambiguous session ID '{prefix}' matches {len(matches)} sessions: {shown}")
+
+
+def _like_contains(text: str) -> str:
+    """A LIKE pattern matching `text` as a literal substring: `%`, `_` and the
+    escape character itself are escaped. Pair it with `ESCAPE '\\'`."""
+    return "%" + _like_literal(text) + "%"
+
+
+def _like_literal(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+FULL_SESSION_ID_LEN = 36  # a UUID; shorter IDs are treated as prefixes
+
+
+def resolve_session_id(conn: sqlite3.Connection, sid: str) -> str | None:
+    """Resolve a possibly-partial session_id (shorter than a UUID's 36 chars)
+    to the one indexed session whose ID starts with it, `%`/`_` literal. An
+    exact match wins over longer IDs it prefixes. A full-length id is returned
+    unchanged, with no existence check. Raises AmbiguousSessionId when the
+    prefix matches more than one session."""
+    if len(sid) >= FULL_SESSION_ID_LEN:
+        return sid
+    rows = conn.execute(
+        "SELECT session_id FROM sessions WHERE session_id LIKE ? ESCAPE '\\' ORDER BY session_id",
+        (_like_literal(sid) + "%",),
+    ).fetchall()
+    matches = [r[0] for r in rows]
+    if sid in matches:
+        return sid
+    if len(matches) > 1:
+        raise AmbiguousSessionId(sid, matches)
+    return matches[0] if matches else None
+
+
 def _escape_fts_query(query: str) -> str:
     """Escape a user query for FTS5 MATCH safety.
 
@@ -140,7 +183,10 @@ class SessionSearch:
             FROM session_content
             WHERE session_content MATCH ?
         """
-        params = [_escape_fts_query(query)]
+        fts_query = _escape_fts_query(query)
+        if not fts_query:
+            return []
+        params = [fts_query]
         if role_filter:
             sql += " AND role = ?"
             params.append(role_filter)
@@ -228,9 +274,10 @@ class SessionSearch:
 
         if file:
             conditions.append(
-                "s.session_id IN (SELECT session_id FROM session_files WHERE path LIKE ? OR rel_path LIKE ?)"
+                "s.session_id IN (SELECT session_id FROM session_files"
+                " WHERE path LIKE ? ESCAPE '\\' OR rel_path LIKE ? ESCAPE '\\')"
             )
-            params.extend([f"%{file}%", f"%{file}%"])
+            params.extend([_like_contains(file), _like_contains(file)])
 
         if project:
             conditions.append("(s.project_name LIKE ? OR s.project LIKE ?)")
@@ -296,14 +343,9 @@ class SessionSearch:
         return results
 
     def resolve_session_prefix(self, sid: str) -> str | None:
-        """Resolve a possibly-partial session_id (shorter than a UUID's 36
-        chars) to its full form via a LIKE prefix match. A full-length id is
-        returned unchanged, with no existence check -- matches the lookup
-        `sessions topics`/`sessions context` have always done."""
-        if len(sid) >= 36:
-            return sid
-        row = self.conn.execute("SELECT session_id FROM sessions WHERE session_id LIKE ?", (f"{sid}%",)).fetchone()
-        return row["session_id"] if row else None
+        """See `resolve_session_id`: prefix lookup used by every command that
+        takes a session ID. Raises AmbiguousSessionId on several matches."""
+        return resolve_session_id(self.conn, sid)
 
     def session_header(self, session_id: str) -> dict | None:
         """title_display/start_time/project_name for one session's header
@@ -419,14 +461,14 @@ class SessionSearch:
             ).fetchall()
             return [dict(r) for r in rows]
 
-        like = f"%{path_substring}%" if path_substring else "%"
+        like = _like_contains(path_substring) if path_substring else "%"
         rows = self.conn.execute(
             """
             SELECT s.session_id, s.title, s.title_display, s.start_time,
                    sf.path, sf.rel_path, sf.op, sf.count, sf.last_ts
             FROM session_files sf
             JOIN sessions s ON s.session_id = sf.session_id
-            WHERE sf.path LIKE ? OR sf.rel_path LIKE ?
+            WHERE sf.path LIKE ? ESCAPE '\\' OR sf.rel_path LIKE ? ESCAPE '\\'
             ORDER BY s.start_time DESC
             LIMIT ?
         """,
@@ -641,7 +683,7 @@ class SessionSearch:
         edited something. Sessions with no tool events at all (including
         rows not yet re-parsed since N7) are never listed."""
         conditions = ["s.session_id IN (SELECT session_id FROM tool_rows)"]
-        params: list = [within, f"%{match}%", 1 if before_edit else 0]
+        params: list = [within, _like_contains(match), 1 if before_edit else 0]
         if before_edit:
             conditions.append("s.session_id IN (SELECT session_id FROM first_edit)")
         if project:
@@ -675,7 +717,7 @@ class SessionSearch:
                 LEFT JOIN first_edit fe ON fe.session_id = t.session_id
                 WHERE t.session_id = s.session_id
                   AND t.rn <= ?
-                  AND t.name LIKE ?
+                  AND t.name LIKE ? ESCAPE '\\'
                   AND (? = 0 OR t.seq < fe.edit_seq)
             )
               AND {where}
@@ -700,7 +742,7 @@ class SessionSearch:
         first. `since` filters on the session's last activity (end_time,
         else start_time)."""
         conditions = []
-        params: list = [f"%{match}%", f"%{match}%", within]
+        params: list = [_like_contains(match), _like_contains(match), within]
         if since:
             conditions.append("COALESCE(s.end_time, s.start_time) >= ?")
             params.append(since)
@@ -718,8 +760,8 @@ class SessionSearch:
             )
             SELECT s.session_id, s.title, s.title_display, s.start_time, s.project_name,
                    COUNT(*) AS tool_calls,
-                   SUM(t.name LIKE ?) AS memory_calls,
-                   SUM(t.name LIKE ? AND t.rn <= ?) AS memory_first_k
+                   SUM(t.name LIKE ? ESCAPE '\\') AS memory_calls,
+                   SUM(t.name LIKE ? ESCAPE '\\' AND t.rn <= ?) AS memory_first_k
             FROM tool_rows t
             JOIN sessions s ON s.session_id = t.session_id
             WHERE {where}

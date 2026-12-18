@@ -54,6 +54,8 @@ sessions context <id-prefix> "payload"          # exchanges matching a term
 sessions context <id-prefix>                    # all exchanges (-n to cap, default 10)
 ```
 
+The 8-character prefix shown on a hit is almost always unique. If a prefix matches more than one session, the command exits 1 with `Ambiguous session ID '<prefix>' matches N sessions: ...`; retry with a longer prefix from that list.
+
 ### UC2: find where something lives, or when it was last touched
 
 `sessions files` lists sessions that read or edited a path (substring match on the absolute or project-relative path), newest first:
@@ -62,7 +64,7 @@ sessions context <id-prefix>                    # all exchanges (-n to cap, defa
 sessions files setup-memory-workflow          # sessions that touched it, with op counts
 sessions files freshbooks -n 50
 sessions find --file time-worksheet           # same filter, session-list format
-sessions files --session <full-session-id>    # everything one session touched (full ID, not a prefix)
+sessions files --session <id-prefix>          # everything one session touched
 ```
 
 If the thing was discussed but never opened with Read/Edit/Write (e.g. "which repo did I build X in?"), fall back to search (UC1). For skills specifically: `sessions skills <name>` and `sessions find --skill <name>`.
