@@ -86,6 +86,31 @@ informational mention only). `_env_label`, `_format_snippet_line`,
 as plain functions. `indexer.py::main()` is untouched, per the plan's
 explicit scope note below. This is the last step of Phase P0.
 
+## Complexity plan: who refactors what (A0b, 2026-12-18)
+
+Every function over complexipy's threshold (15) is recorded in `lint-baseline.json`, and `just lint` fails if
+its score rises. Under the roadmap's "refactor before you extend" ground rule (§4.0), the item that next
+changes one of these functions refactors it first, in its own `refactor:` commit with CLI output
+unchanged. Scores are from `complexipy@9.0.0` at A0b.
+
+A ratchet quirk (D1): size-rule messages carry their counts, such as `Too many branches (15 > 8)`. So a
+refactor that only shrinks one, to `(14 > 8)`, shows up as a new key, and `just lint` fails until the
+baseline is regenerated with `just lint-baseline --allow-growth`. The diff shows the old key going and the
+smaller one arriving. A lower complexipy score needs no flag, because complexipy is compared by score.
+
+| Function | Score | Refactored by | Why then |
+|---|---|---|---|
+| `parsing.py::scan_transcript` | 78 | A2 | Subagent transcripts add per-entry extraction here. |
+| `analyzer.py::extract_exchanges` | 37 | A1/A2 | The archive fallback reads go through it. Split `analyzer.py` into its two responsibilities (see Deferred below). |
+| `analyzer.py::format_analytics` | 37 | A1/A2 | Same `analyzer.py` split. |
+| `indexer.py::SessionIndexer._parse_session` | 27 | whichever item next changes it | |
+| `analyzer.py::format_context` | 25 | A1/A2 | Same `analyzer.py` split. |
+| `indexer.py::SessionIndexer.backfill_all` | 24 | A1, first | The archive sweep runs on every index pass. |
+| `indexer.py::SessionIndexer.index_incremental` | 24 | A1, first | Same as `backfill_all`. |
+| `config.py::get_project_names` | 18 | whichever item next changes it | |
+| `topic_capture.py::prune_stale` | 18 | whichever item next changes it | |
+| `cli.py::format_result` | 16 | whichever item next changes it | |
+
 ## Key decisions from this phase
 
 - Legacy standalone CLIs (`session-search`, `session-analyze`) collapse into
@@ -112,7 +137,8 @@ explicit scope note below. This is the last step of Phase P0.
 | `config.py::get_project_names` | Not named in any P0 step. |
 | `analyzer.extract_exchanges`/`last_messages` as a *third* raw-JSONL reader | DOMAIN.md invariant 4 currently names two parsing-boundary readers (`SessionIndexer._parse_session` / `parsing.scan_transcript` post-P0, and `topic_capture.py`'s tail-reader); these `analyzer.py` functions are a third, narrower one (read for display of an already-identified session, never to establish identity or index). DOMAIN.md invariant 4 should be updated to name all three. |
 | `indexer.py::main()` (the `session-index` entry point) | Explicitly out of scope per the plan: not in complexipy's failure list, and serves direct indexer control (`--backfill`, `--incremental`, single-session re-index, `--stats`) that `sessions index` doesn't fully overlap with. |
-| Complexipy threshold check in CI/lint-delta | Optional follow-up noted in the plan's Verification section, not blocking: would stop N4-N9 from silently re-bloating `main()`/`_parse_session` the way this review caught. |
+| Complexipy threshold check in CI/lint-delta | Done locally in A0b: `just lint` ratchets complexipy scores against `lint-baseline.json`. CI doesn't run it yet. |
+| `topic_capture.load_state` | A state file holding valid JSON that isn't an object (for example `[]`) comes back as-is, despite `-> dict`, and `STATE_FILE.exists()` sits outside the `try`. Found in A0b's review. Whichever item next changes `topic_capture.py` fixes it; an input for A0c's proposal. |
 
 ## Open items to revisit
 

@@ -36,9 +36,9 @@ pass, and make one commit.
 
 ## 4. Policies (commit 4, `docs:`)
 
-- [ ] 4.1 Add the "refactor before you extend" ground rule to the roadmap's §4.0. Add the per-function plan to
+- [x] 4.1 Add the "refactor before you extend" ground rule to the roadmap's §4.0. Add the per-function plan to
   `docs/TECH-DEBT.md` (function, score, the item that refactors it).
-- [ ] 4.2 Write `docs/TYPES.md` (D9), with one worked example: an existing dataclass (`schema.Step` or
+- [x] 4.2 Write `docs/TYPES.md` (D9), with one worked example: an existing dataclass (`schema.Step` or
   `parsing.TranscriptFacts`) and its Rust equivalent. Link it from CLAUDE.md. Mark A0b done.
 
 ## Workflow follow-up

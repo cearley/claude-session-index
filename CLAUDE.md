@@ -44,6 +44,8 @@ Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `c
 
 The test suite lives in `tests/` (42 test modules, 675 tests as of Dec 2026). Run `uv run pytest` before committing.
 
+**Types:** new code must be fully typed (pyright strict, ruff `ANN`, both ratcheted by `just lint`). `docs/TYPES.md` has the conventions: stdlib only, frozen dataclasses for records, `str, Enum` for closed sets, `X | None` rather than sentinels, and no `Any`. These map one to one onto Rust structs, enums and `Option`. A function already over complexipy's threshold gets refactored before it's extended (roadmap §4.0; see `docs/TECH-DEBT.md` for who does which).
+
 ## Architecture
 
 The package (`session_index/`) has nine modules with clear separation of concerns, plus SQL files under `session_index/sql/`:
