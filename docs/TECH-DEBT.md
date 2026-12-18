@@ -140,6 +140,10 @@ Keep each entry until it ships or is explicitly dropped.
 
 ## After this phase
 
-Resume at Phase P1 of `.omc/plans/session-roadmap-remaining.md` (N4 /
-N7-start / S4 as parallel-capable tracks). N4 can start as soon as Step 1
-lands, without waiting for Step 2 or 3.
+P0 is done, and so is the roadmap it unblocked: Phases 1–3 shipped as v1.0.0
+(`.omc/plans/session-roadmap-p5-p6-finish.md`), and the 2026-12-18 spec-gap
+triage shipped as PRs #4–#11. What's left:
+
+- the items under **Open items to revisit** above;
+- Phase 4 (A1–A7) in `docs/2026-12-tool-comparison-and-phase-4-roadmap.md`,
+  still proposed and awaiting approval per item.
