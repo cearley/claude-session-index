@@ -19,12 +19,12 @@ pass, and make one commit.
 
 ## 2. Strict typing checks (commit 2, `refactor:`)
 
-- [ ] 2.1 Test the `db` accessor: using a searcher or indexer before `connect()` raises `RuntimeError` naming
+- [x] 2.1 Test the `db` accessor: using a searcher or indexer before `connect()` raises `RuntimeError` naming
   `connect()`. Watch it fail.
-- [ ] 2.2 Add the accessor, switch call sites to `self.db`, and add `| None` to implicit-Optional defaults.
+- [x] 2.2 Add the accessor, switch call sites to `self.db`, and add `| None` to implicit-Optional defaults.
   Verify that the suite is green and the CLI comparison matches (same commands as A0 step 3, on a /tmp copy of the
   DB).
-- [ ] 2.3 Switch pyright to `strict` and select ruff `ANN`. Regenerate the baseline with `--allow-growth` (the one
+- [x] 2.3 Switch pyright to `strict` and select ruff `ANN`. Regenerate the baseline with `--allow-growth` (the one
   intended growth; the PR shows it). Verify that an injected unannotated function and an injected `Any` both fail
   `just lint`.
 

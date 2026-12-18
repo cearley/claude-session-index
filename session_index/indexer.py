@@ -17,6 +17,7 @@ import glob
 import hashlib
 import json
 import socket
+import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -124,7 +125,9 @@ def _project_name_map(names: dict) -> dict:
 
 
 class SessionIndexer:
-    def __init__(self, db_path: Path = None, projects_dirs: list[Path] = None, projects_dir: Path = None):
+    def __init__(
+        self, db_path: Path | None = None, projects_dirs: list[Path] | None = None, projects_dir: Path | None = None
+    ):
         self.db_path = db_path or config.get_db_path()
         # Accept either projects_dirs (list) or legacy projects_dir (single Path)
         if projects_dirs is not None:
@@ -138,15 +141,22 @@ class SessionIndexer:
         self.default_client = config.get_default_client()
         self.exclude_projects = config.get_exclude_projects()
         self.correction_patterns = config.get_correction_patterns()
-        self.conn = None
+        self.conn: sqlite3.Connection | None = None
 
     # Seconds to wait for another writer before deferring the short-id migration.
     migration_timeout = 5.0
 
+    @property
+    def db(self) -> sqlite3.Connection:
+        """The open connection; raises if connect() hasn't been called (or close() has)."""
+        if self.conn is None:
+            raise RuntimeError("SessionIndexer is not connected; call connect() first")
+        return self.conn
+
     def connect(self):
         """Open the DB connection and bring its schema to the latest version."""
         self.conn = sql_connect(self.db_path, wal=True)
-        schema.migrate(self.conn, schema.MigrationContext(self._resolve_project_display, self.migration_timeout))
+        schema.migrate(self.db, schema.MigrationContext(self._resolve_project_display, self.migration_timeout))
 
     def close(self):
         if self.conn:
@@ -206,7 +216,7 @@ class SessionIndexer:
             )
         return project_id, project_display
 
-    def _parse_session(self, session_path: Path, source_env: str = None) -> dict | None:
+    def _parse_session(self, session_path: Path, source_env: str | None = None) -> dict | None:
         """Parse a session JSONL file into indexable data. Owns one narrow
         `try` around the file I/O itself (a missing/unreadable file is this
         method's problem); a bug in `parsing.scan_transcript`'s single pass
@@ -252,7 +262,7 @@ class SessionIndexer:
                 client = self.default_client
 
         project_id, project_display = self._resolve_project_display(
-            facts.cwd, project_dir, _stored_project_id(self.conn, session_id)
+            facts.cwd, project_dir, _stored_project_id(self.db, session_id)
         )
         project_name = self.project_name_map.get(project_dir, project_dir)
         is_automated = self._is_automated_session(
@@ -343,7 +353,7 @@ class SessionIndexer:
             "topics": topic_entries,
         }
 
-    def index_session(self, session_id: str = None, file_path: str = None) -> bool:
+    def index_session(self, session_id: str | None = None, file_path: str | None = None) -> bool:
         """Index a single session. Provide either session_id or file_path."""
         if file_path:
             path = Path(file_path)
@@ -412,7 +422,7 @@ class SessionIndexer:
         """
         if not new_source_env:
             return
-        existing = self.conn.execute(IndexerSQL.session_env_and_path, (session_id,)).fetchone()
+        existing = self.db.execute(IndexerSQL.session_env_and_path, (session_id,)).fetchone()
         if existing and existing["source_env"] and existing["source_env"] != new_source_env:
             print(
                 f"WARNING: session_id {session_id} was previously indexed from "
@@ -433,14 +443,14 @@ class SessionIndexer:
         backfill or incremental pass."""
         if not project_id:
             return
-        existing = self.conn.execute(IndexerSQL.project_exists, (project_id,)).fetchone()
+        existing = self.db.execute(IndexerSQL.project_exists, (project_id,)).fetchone()
         if existing:
-            self.conn.execute(
+            self.db.execute(
                 IndexerSQL.update_project,
                 (name, now, project_id),
             )
         else:
-            self.conn.execute(
+            self.db.execute(
                 IndexerSQL.insert_project,
                 (project_id, name, now, now),
             )
@@ -451,7 +461,7 @@ class SessionIndexer:
             self._warn_if_env_collision(data["session_id"], data.get("source_env"))
             now = datetime.now().isoformat()
 
-            self.conn.execute(
+            self.db.execute(
                 IndexerSQL.upsert_session,
                 (
                     data["session_id"],
@@ -495,33 +505,33 @@ class SessionIndexer:
             self._upsert_project(data.get("project_id"), data.get("project_display"), now)
 
             # Upsert tools
-            self.conn.execute(IndexerSQL.delete_tools, (data["session_id"],))
+            self.db.execute(IndexerSQL.delete_tools, (data["session_id"],))
             for tool, count in data["tools"].items():
-                self.conn.execute(
+                self.db.execute(
                     IndexerSQL.insert_tool,
                     (data["session_id"], tool, count),
                 )
 
             # Upsert agents
-            self.conn.execute(IndexerSQL.delete_agents, (data["session_id"],))
+            self.db.execute(IndexerSQL.delete_agents, (data["session_id"],))
             for agent, count in data["agents"].items():
-                self.conn.execute(
+                self.db.execute(
                     IndexerSQL.insert_agent,
                     (data["session_id"], agent, count),
                 )
 
             # Upsert skills (snapshot, like tools/agents -- F2)
-            self.conn.execute(IndexerSQL.delete_skills, (data["session_id"],))
+            self.db.execute(IndexerSQL.delete_skills, (data["session_id"],))
             for (skill_name, source), count in data["skills"].items():
-                self.conn.execute(
+                self.db.execute(
                     IndexerSQL.insert_skill,
                     (data["session_id"], skill_name, source, count),
                 )
 
             # Upsert models (snapshot, like tools/agents/skills -- F6)
-            self.conn.execute(IndexerSQL.delete_models, (data["session_id"],))
+            self.db.execute(IndexerSQL.delete_models, (data["session_id"],))
             for m in data["models"]:
-                self.conn.execute(
+                self.db.execute(
                     IndexerSQL.insert_model,
                     (
                         data["session_id"],
@@ -542,12 +552,12 @@ class SessionIndexer:
             # Add topics from compaction summaries (don't delete existing hook-captured topics)
             for topic in data["topics"]:
                 # Check if this exact topic already exists
-                existing = self.conn.execute(
+                existing = self.db.execute(
                     IndexerSQL.find_topic,
                     (data["session_id"], topic["topic"], topic["source"]),
                 ).fetchone()
                 if not existing:
-                    self.conn.execute(
+                    self.db.execute(
                         IndexerSQL.insert_topic,
                         (
                             data["session_id"],
@@ -558,25 +568,25 @@ class SessionIndexer:
                         ),
                     )
 
-            self.conn.commit()
+            self.db.commit()
             return True
 
         except Exception as e:
             print(f"Error upserting {data['session_id']}: {e}", file=sys.stderr)
-            self.conn.rollback()
+            self.db.rollback()
             return False
 
     def _upsert_session_content(self, data: dict) -> None:
         """Upsert the FTS search rows -- one per role present (N1, fixes G1).
         Snapshot lifecycle, same as tools/agents/skills/models."""
-        self.conn.execute(IndexerSQL.delete_content, (data["session_id"],))
+        self.db.execute(IndexerSQL.delete_content, (data["session_id"],))
         for role, content in (
             ("user", data["fts_content"]),
             ("assistant", data["fts_assistant_content"]),
             ("summary", data["fts_summary_content"]),
         ):
             if content:
-                self.conn.execute(
+                self.db.execute(
                     IndexerSQL.insert_content,
                     (data["session_id"], role, content),
                 )
@@ -584,9 +594,9 @@ class SessionIndexer:
     def _upsert_session_files(self, data: dict) -> None:
         """Upsert the files-touched rows (N2, fixes G2). Snapshot lifecycle,
         same as tools/agents/skills/models/content."""
-        self.conn.execute(IndexerSQL.delete_files, (data["session_id"],))
+        self.db.execute(IndexerSQL.delete_files, (data["session_id"],))
         for f in data["files"]:
-            self.conn.execute(
+            self.db.execute(
                 IndexerSQL.insert_file,
                 (data["session_id"], f["path"], f["rel_path"], f["op"], f["count"], f["first_ts"], f["last_ts"]),
             )
@@ -594,9 +604,9 @@ class SessionIndexer:
     def _upsert_session_activity(self, data: dict) -> None:
         """Upsert the per-local-day active-minutes rows (N5, serves UC3).
         Snapshot lifecycle, same as the other derived per-session tables."""
-        self.conn.execute(IndexerSQL.delete_activity, (data["session_id"],))
+        self.db.execute(IndexerSQL.delete_activity, (data["session_id"],))
         for local_date, minutes in data["activity_by_day"].items():
-            self.conn.execute(
+            self.db.execute(
                 IndexerSQL.insert_activity,
                 (data["session_id"], local_date, minutes),
             )
@@ -605,8 +615,8 @@ class SessionIndexer:
         """Upsert the ordered event log (N7). Snapshot lifecycle, same as
         the other derived per-session tables -- every row is rederivable
         from the transcript, unlike hook_* topics."""
-        self.conn.execute(IndexerSQL.delete_events, (data["session_id"],))
-        self.conn.executemany(
+        self.db.execute(IndexerSQL.delete_events, (data["session_id"],))
+        self.db.executemany(
             IndexerSQL.insert_event,
             [(data["session_id"], e["seq"], e["ts"], e["kind"], e["name"], e["detail"]) for e in data["events"]],
         )
@@ -657,15 +667,15 @@ class SessionIndexer:
 
             session_id = session_path.stem
             current_hash = self._file_hash(session_path)
-            existing = self.conn.execute(
+            existing = self.db.execute(
                 IndexerSQL.backfill_existing,
                 (session_id,),
             ).fetchone()
             if not self._needs_reparse(existing, current_hash, force, session_path):
                 # Backfill source_env for sessions that were indexed before this column existed
                 if existing["source_env"] is None:
-                    self.conn.execute(IndexerSQL.set_source_env, (source_env, session_id))
-                    self.conn.commit()
+                    self.db.execute(IndexerSQL.set_source_env, (source_env, session_id))
+                    self.db.commit()
                 stats["skipped"] += 1
                 continue
 
@@ -679,7 +689,7 @@ class SessionIndexer:
             else:
                 stats["errors"] += 1
 
-        _prune_projects(self.conn)
+        _prune_projects(self.db)
         print(
             f"\nBackfill complete: {stats['indexed']} indexed, {stats['skipped']} unchanged, {stats['errors']} errors"
         )
@@ -701,7 +711,7 @@ class SessionIndexer:
                     session_id = session_path.stem
                     current_hash = self._file_hash(session_path)
 
-                    existing = self.conn.execute(
+                    existing = self.db.execute(
                         IndexerSQL.incremental_existing,
                         (session_id,),
                     ).fetchone()
@@ -720,34 +730,34 @@ class SessionIndexer:
                     else:
                         stats["errors"] += 1
 
-        _prune_projects(self.conn)
+        _prune_projects(self.db)
         return stats
 
     def get_stats(self) -> dict:
         """Get database statistics."""
         stats = {}
-        stats["total_sessions"] = self.conn.execute(IndexerSQL.count_sessions).fetchone()[0]
-        stats["total_topics"] = self.conn.execute(IndexerSQL.count_topics).fetchone()[0]
-        stats["total_tools"] = self.conn.execute(IndexerSQL.count_tools).fetchone()[0]
-        stats["total_agents"] = self.conn.execute(IndexerSQL.count_agents).fetchone()[0]
+        stats["total_sessions"] = self.db.execute(IndexerSQL.count_sessions).fetchone()[0]
+        stats["total_topics"] = self.db.execute(IndexerSQL.count_topics).fetchone()[0]
+        stats["total_tools"] = self.db.execute(IndexerSQL.count_tools).fetchone()[0]
+        stats["total_agents"] = self.db.execute(IndexerSQL.count_agents).fetchone()[0]
 
         # Sessions by project
-        rows = self.conn.execute(IndexerSQL.sessions_by_project).fetchall()
+        rows = self.db.execute(IndexerSQL.sessions_by_project).fetchall()
         stats["by_project"] = {r["project_name"]: r["cnt"] for r in rows}
 
         # Sessions by client
-        rows = self.conn.execute(IndexerSQL.sessions_by_client).fetchall()
+        rows = self.db.execute(IndexerSQL.sessions_by_client).fetchall()
         stats["by_client"] = {r["client"]: r["cnt"] for r in rows}
 
         # Top tools
-        rows = self.conn.execute(IndexerSQL.top_tools).fetchall()
+        rows = self.db.execute(IndexerSQL.top_tools).fetchall()
         stats["top_tools"] = {r["tool_name"]: r["total"] for r in rows}
 
         # Sessions with topics
-        stats["sessions_with_topics"] = self.conn.execute(IndexerSQL.sessions_with_topics).fetchone()[0]
+        stats["sessions_with_topics"] = self.db.execute(IndexerSQL.sessions_with_topics).fetchone()[0]
 
         # Date range
-        row = self.conn.execute(IndexerSQL.date_range).fetchone()
+        row = self.db.execute(IndexerSQL.date_range).fetchone()
         stats["date_range"] = {
             "earliest": row["earliest"][:10] if row["earliest"] else None,
             "latest": row["latest"][:10] if row["latest"] else None,
@@ -755,13 +765,13 @@ class SessionIndexer:
 
         return stats
 
-    def add_topic(self, session_id: str, topic: str, source: str, exchange_number: int = None):
+    def add_topic(self, session_id: str, topic: str, source: str, exchange_number: int | None = None):
         """Add a topic entry for a session."""
-        self.conn.execute(
+        self.db.execute(
             IndexerSQL.insert_topic,
             (session_id, topic, datetime.now().isoformat(), exchange_number, source),
         )
-        self.conn.commit()
+        self.db.commit()
 
 
 def main():

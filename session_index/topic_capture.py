@@ -297,7 +297,7 @@ def write_topic_file(session_id: str, topic: str):
     topic_file.write_text(topic)
 
 
-def write_topic_db(session_id: str, topic: str, source: str, exchange_number: int = None):
+def write_topic_db(session_id: str, topic: str, source: str, exchange_number: int | None = None):
     """Write topic to the sessions database."""
     try:
         conn = sql_connect(config.get_db_path())
