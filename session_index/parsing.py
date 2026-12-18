@@ -18,6 +18,7 @@ all stay in `indexer.py`, which consumes `scan_transcript`'s output.
 import json
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 try:
@@ -262,7 +263,7 @@ def _compute_activity_by_day(timestamps: list[str], idle_gap_minutes: int) -> di
             continue
     parsed.sort()
     seconds_by_day: dict = {}
-    for prev, curr in zip(parsed, parsed[1:]):
+    for prev, curr in pairwise(parsed):
         gap = (curr - prev).total_seconds()
         if gap > idle_gap_seconds:
             continue

@@ -30,7 +30,7 @@ pass, and make one commit.
 
 ## 3. Ruff rule decisions (commit 3, `chore:`)
 
-- [ ] 3.1 Turn off PLR2004. Add `usedforsecurity=False` to the md5 call, `itertools.pairwise` in place of `parsing.py`'s `zip(parsed, parsed[1:])`, and narrow
+- [x] 3.1 Turn off PLR2004. Add `usedforsecurity=False` to the md5 call, `itertools.pairwise` in place of `parsing.py`'s `zip(parsed, parsed[1:])`, and narrow
   `topic_capture.py`'s two bare `except` to `except Exception` with a one-line reason. Verify that the
   topic-capture tests pass and the hook still exits 0 on a malformed payload. Regenerate the baseline.
 

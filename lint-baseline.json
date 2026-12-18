@@ -100,12 +100,6 @@
       },
       {
         "file": "session_index/analyzer.py",
-        "rule": "PLR2004",
-        "message": "Magic value used in comparison, consider replacing `2` with a constant variable",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
         "rule": "SIM108",
         "message": "Use ternary operator `text = _extract_user_text(content) if etype == \"user\" else _extract_assistant_text(content)` instead of `if`-`else`-block",
         "count": 1
@@ -138,12 +132,6 @@
         "file": "session_index/cli.py",
         "rule": "PLR0915",
         "message": "Too many statements (144 > 35)",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "PLR2004",
-        "message": "Magic value used in comparison, consider replacing `70` with a constant variable",
         "count": 1
       },
       {
@@ -255,27 +243,9 @@
         "count": 4
       },
       {
-        "file": "session_index/indexer.py",
-        "rule": "PLR2004",
-        "message": "Magic value used in comparison, consider replacing `100000` with a constant variable",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "S324",
-        "message": "Probable use of insecure hash functions in `hashlib`: `md5`",
-        "count": 1
-      },
-      {
         "file": "session_index/parsing.py",
         "rule": "ANN001",
         "message": "Missing type annotation for function argument `detail`",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "B905",
-        "message": "`zip()` without an explicit `strict=` parameter",
         "count": 1
       },
       {
@@ -300,18 +270,6 @@
         "file": "session_index/parsing.py",
         "rule": "PLR1702",
         "message": "Too many nested blocks (5 > 3)",
-        "count": 2
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "PLR2004",
-        "message": "Magic value used in comparison, consider replacing `10` with a constant variable",
-        "count": 3
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "PLR2004",
-        "message": "Magic value used in comparison, consider replacing `80` with a constant variable",
         "count": 2
       },
       {
@@ -405,12 +363,6 @@
         "count": 1
       },
       {
-        "file": "session_index/search.py",
-        "rule": "PLR2004",
-        "message": "Magic value used in comparison, consider replacing `5` with a constant variable",
-        "count": 1
-      },
-      {
         "file": "session_index/sql/__init__.py",
         "rule": "ANN003",
         "message": "Missing type annotation for `**kwargs`",
@@ -490,44 +442,8 @@
       },
       {
         "file": "session_index/topic_capture.py",
-        "rule": "E722",
-        "message": "Do not use bare `except`",
-        "count": 2
-      },
-      {
-        "file": "session_index/topic_capture.py",
         "rule": "PLR1702",
         "message": "Too many nested blocks (4 > 3)",
-        "count": 2
-      },
-      {
-        "file": "session_index/topic_capture.py",
-        "rule": "PLR2004",
-        "message": "Magic value used in comparison, consider replacing `10` with a constant variable",
-        "count": 1
-      },
-      {
-        "file": "session_index/topic_capture.py",
-        "rule": "PLR2004",
-        "message": "Magic value used in comparison, consider replacing `15` with a constant variable",
-        "count": 1
-      },
-      {
-        "file": "session_index/topic_capture.py",
-        "rule": "PLR2004",
-        "message": "Magic value used in comparison, consider replacing `2` with a constant variable",
-        "count": 1
-      },
-      {
-        "file": "session_index/topic_capture.py",
-        "rule": "PLR2004",
-        "message": "Magic value used in comparison, consider replacing `60` with a constant variable",
-        "count": 2
-      },
-      {
-        "file": "session_index/topic_capture.py",
-        "rule": "S110",
-        "message": "`try`-`except`-`pass` detected, consider logging the exception",
         "count": 2
       }
     ],
@@ -3169,13 +3085,7 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iter1\" in function \"__new__\" Argument type is \"list[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iter2\" in function \"__new__\" Argument type is \"list[Unknown]\"",
+        "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"__new__\" Argument type is \"list[Unknown]\"",
         "count": 1
       },
       {
@@ -4668,12 +4578,6 @@
       },
       {
         "file": "session_index/topic_capture.py",
-        "rule": "reportConstantRedefinition",
-        "message": "\"_STDIN_DATA\" is constant (because it is uppercase) and cannot be redefined",
-        "count": 1
-      },
-      {
-        "file": "session_index/topic_capture.py",
         "rule": "reportMissingParameterType",
         "message": "Type annotation is missing for parameter \"value\"",
         "count": 1
@@ -4700,12 +4604,6 @@
         "file": "session_index/topic_capture.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"classify_user_entry\" is partially unknown Type of \"classify_user_entry\" is \"(entry: dict[Unknown, Unknown]) -> CleanedEntry\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/topic_capture.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Any | Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
         "count": 2
       },
       {
@@ -4759,12 +4657,6 @@
       {
         "file": "session_index/topic_capture.py",
         "rule": "reportUnknownVariableType",
-        "message": "Return type, \"Unknown | Any\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/topic_capture.py",
-        "rule": "reportUnknownVariableType",
         "message": "Return type, \"dict[Unknown, Unknown] | None\", is partially unknown",
         "count": 1
       },
@@ -4807,12 +4699,6 @@
       {
         "file": "session_index/topic_capture.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"sid\" is partially unknown Type of \"sid\" is \"Unknown | Any\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/topic_capture.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"sid\" is unknown",
         "count": 1
       },
@@ -4821,12 +4707,6 @@
         "rule": "reportUnknownVariableType",
         "message": "Type of \"state\" is partially unknown Type of \"state\" is \"dict[Unknown, Unknown]\"",
         "count": 3
-      },
-      {
-        "file": "session_index/topic_capture.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"summary\" is partially unknown Type of \"summary\" is \"Unknown | Any | None\"",
-        "count": 1
       }
     ],
     "pylint": [
@@ -4851,7 +4731,7 @@
       {
         "file": "session_index/parsing.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (589/500)",
+        "message": "Too many lines in module (590/500)",
         "count": 1
       },
       {

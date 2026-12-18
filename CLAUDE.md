@@ -42,7 +42,7 @@ sessions index --session a5b111c6
 
 Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics` — see `README.md` § The CLI.
 
-The test suite lives in `tests/` (41 test modules, 635 tests as of Dec 2026). Run `uv run pytest` before committing.
+The test suite lives in `tests/` (42 test modules, 675 tests as of Dec 2026). Run `uv run pytest` before committing.
 
 ## Architecture
 

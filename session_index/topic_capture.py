@@ -25,6 +25,7 @@ import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 try:
     from . import config
@@ -59,19 +60,27 @@ SKIP_RE = [re.compile(p, re.IGNORECASE) for p in SKIP_PATTERNS]
 _SUMMARY_WRAPPER_RE = re.compile(r"<analysis>.*?</analysis>|</?summary>", re.DOTALL)
 _PRIMARY_REQUEST_RE = re.compile(r"Primary Request and Intent:\s*(.+?)(?=\n\s*\d+\.\s|\Z)", re.DOTALL)
 
-# Read stdin once at module level (hooks receive JSON on stdin)
-_STDIN_DATA = {}
-try:
-    if not sys.stdin.isatty():
-        _STDIN_DATA = json.loads(sys.stdin.read())
-except:
-    pass
+
+def _read_payload() -> dict[str, object]:
+    """The hook's JSON object from stdin, or {} when there is none or it isn't a JSON object."""
+    try:
+        if sys.stdin.isatty():
+            return {}
+        payload: object = json.loads(sys.stdin.read())
+    # A malformed or unreadable payload means no payload: the hook must not fail the user's turn.
+    except Exception:
+        return {}
+    return cast("dict[str, object]", payload) if isinstance(payload, dict) else {}
+
+
+# Read stdin once at module level (hooks receive a JSON object on stdin)
+_STDIN_DATA = _read_payload()
 
 
 def get_session_id() -> str:
     """Get session ID from stdin JSON (reliable) or env var (fallback)."""
-    sid = _STDIN_DATA.get("session_id", "")
-    if sid:
+    sid = _STDIN_DATA.get("session_id")
+    if isinstance(sid, str) and sid:
         return sid
     return os.environ.get("CLAUDE_SESSION_ID", "unknown")
 
@@ -123,7 +132,8 @@ def load_state() -> dict:
     if STATE_FILE.exists():
         try:
             return json.loads(STATE_FILE.read_text())
-        except:
+        # A corrupt or unreadable state file starts fresh: the hook must not fail the user's turn.
+        except Exception:  # noqa: S110
             pass
     return {}
 

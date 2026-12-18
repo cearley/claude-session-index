@@ -166,7 +166,7 @@ class SessionIndexer:
     def _file_hash(self, path: Path) -> str:
         """Quick hash based on size + mtime (not content — too slow for backfill)."""
         stat = path.stat()
-        return hashlib.md5(f"{stat.st_size}:{stat.st_mtime}".encode()).hexdigest()
+        return hashlib.md5(f"{stat.st_size}:{stat.st_mtime}".encode(), usedforsecurity=False).hexdigest()
 
     @staticmethod
     def _is_automated_session(
