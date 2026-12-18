@@ -774,12 +774,14 @@ class SessionSearch:
 
     def latest_compaction_summary(self, session_id: str) -> str | None:
         """The most recent compaction-summary topic for a session, if any
-        (N3, serves UC5's "where did we leave off")."""
+        (N3, serves UC5's "where did we leave off"). Summaries from one parse
+        share captured_at; they're inserted in transcript order, so the
+        highest id among them is the last one."""
         row = self.conn.execute(
             """
             SELECT topic FROM session_topics
             WHERE session_id = ? AND source = 'compaction_summary'
-            ORDER BY captured_at DESC
+            ORDER BY captured_at DESC, id DESC
             LIMIT 1
             """,
             (session_id,),

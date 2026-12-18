@@ -1035,7 +1035,7 @@ def main():
     # Resolve paths; ensure_indexed auto-backfills on first use.
     args.db_path = Path(args.db_path) if args.db_path else config.get_db_path()
     args.projects_dirs = config.get_projects_dirs(overrides=getattr(args, "projects_dirs", None))
-    config.ensure_indexed(args.db_path)
+    config.ensure_indexed(args.db_path, projects_dirs=args.projects_dirs)
 
     try:
         args.func(args)

@@ -72,7 +72,7 @@ The aggregate root. One row per JSONL file.
 | `cwd`, `git_branch`, `cc_version`, `entrypoint` | F5: `cwd` and `cc_version` are the most-common value seen across the file's entries (they almost never change mid-session); `git_branch` is the *last-seen* value (this one does change, e.g. on `git checkout`); `entrypoint` is most-common too. All four come from per-entry JSONL fields (`cwd`, `gitBranch`, `version`, `entrypoint`), not session-level fields. |
 | `title` / `title_display` | Auto- or user-derived label. `title_display` is latest-custom-title-wins; falls back to a compaction summary, then a heuristically-picked first user prompt. |
 | `file_path`, `file_size`, `file_hash` | Identity/change-detection for the source file. `file_hash` = `md5(size:mtime)` — shallow by design (fast backfill). |
-| `parser_version` | Stamped with the indexer's `PARSER_VERSION` constant on every (re)parse. `backfill_all`/`index_incremental` re-parse a row when its hash changed **or** `parser_version < PARSER_VERSION` (NULL counts as stale) — this is what lets a parser-logic fix reach existing rows without requiring `file_hash` to change (closes the gap in old roadmap item B9; carries out invariant 2 below). `sessions index --force` bypasses both checks and re-parses everything. |
+| `parser_version` | Stamped with the indexer's `PARSER_VERSION` constant on every (re)parse. `backfill_all`/`index_incremental` re-parse a row when its hash changed, when the transcript was moved (the recorded `file_path` no longer exists and the file now sits elsewhere: a rename keeps size+mtime, so the hash misses it), **or** when `parser_version < PARSER_VERSION` (NULL counts as stale) — this is what lets a parser-logic fix reach existing rows without requiring `file_hash` to change (closes the gap in old roadmap item B9; carries out invariant 2 below). `sessions index --force` bypasses both checks and re-parses everything. |
 | `source_env` | Which configured `projects_dir` this file was found under — see **Environment**. |
 | `start_time`, `end_time`, `duration_minutes` | Wall-clock span of the transcript. |
 | `active_minutes`, `active_days` | F4, fixes B5: `active_minutes` sums gaps between consecutive timestamped entries, excluding any gap over `idle_gap_minutes` (config, default 15) entirely -- not capping it, dropping it. N5: `active_minutes` is now the sum of the per-local-day breakdown below (**Activity by day**), so the session-level total and the per-day rows never drift apart from independent rounding. `active_days` counts distinct **local** calendar dates with activity (timestamps are UTC in the JSONL; converted via `datetime.astimezone()`, which uses the indexing machine's local timezone). `duration_minutes` is kept as the wall-clock span but is no longer the "time spent" figure.|
@@ -415,10 +415,13 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
    it is. **Decision (F0):** warn, don't enforce. `_upsert_session` checks, before
    every write, whether the session_id already belongs to a *different* `source_env`
    than the one being written; if so it prints a warning to stderr and proceeds with
-   the overwrite. A hard failure risked breaking routine re-indexing over a config
+   the overwrite, which replaces the whole row, `file_path` and `project` included. A hard failure risked breaking routine re-indexing over a config
    change; this is cheap defense-in-depth against a collision that's expected to be
    astronomically rare given UUID session ids, not a real constraint.
-2. **Re-parse is hash- and version-triggered.** `_file_hash` only looks at size+mtime,
+2. **Re-parse is hash-, move- and version-triggered.** Every re-parse rewrites every
+   `sessions` column, including `project`, `project_name`, `file_path` and
+   `start_time`. A move (the recorded `file_path` is gone and the file was found at a
+   new path) also triggers one, because a rename keeps the hash. `_file_hash` only looks at size+mtime,
    so a parser bug fix alone never changes it — `parser_version` (above) is what makes
    "unchanged file" and "already correctly parsed" two separate, separately-checked
    facts. A real consequence, confirmed during the Phase 1 live backfill: when a
