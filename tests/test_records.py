@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from session_index import analyzer, records, sql
+from session_index import analyzer, records, resume, sql
 from session_index.indexer import SessionIndexer
 from session_index.parsing import scan_transcript
 from session_index.records import TextEnum, check_columns, row_as, rows_as
@@ -365,7 +365,7 @@ def test_extract_exchanges_returns_exchange_records(project_dir: Path) -> None:
 
 
 def test_last_messages_is_a_record(project_dir: Path) -> None:
-    result = analyzer.last_messages(copy_fixture("compaction-session", project_dir), n_user=1)
+    result = resume.last_messages(copy_fixture("compaction-session", project_dir), n_user=1)
     assert result == records.LastMessages(
         user_prompts=("Great, now also add rate limiting.",),
         last_assistant="Added rate limiting to the login endpoint.",

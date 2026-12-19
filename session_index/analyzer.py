@@ -26,7 +26,6 @@ from typing import TypeVar
 
 try:
     from . import config, records
-    from . import text as text_rules
     from .search import (
         LAST_ACTIVE,
         PROJECT_JOIN,
@@ -43,7 +42,6 @@ try:
 except ImportError:
     import config
     import records
-    import text as text_rules
     from search import (
         LAST_ACTIVE,
         PROJECT_JOIN,
@@ -244,42 +242,6 @@ def extract_exchanges(
         records.Exchange(user=ex["user"], assistant=ex["assistant"], timestamp=ex["timestamp"])
         for ex in exchanges[:limit]
     )
-
-
-def last_messages(session_path: str | Path, n_user: int = 3) -> records.LastMessages:
-    """The most recent cleaned user prompts and Claude's last substantial reply
-    from a session's raw JSONL (N3, serves UC5's "where did we leave off").
-
-    Reads the transcript directly rather than session_content (N1), which
-    holds one concatenated blob per role and so can't recover individual
-    messages or their order. Uses text.py's F1 cleaning rules, so "cleaned
-    user prompt" means the same thing here as it does to the indexer.
-    """
-    path = Path(session_path)
-    if not path.exists():
-        return records.LastMessages(user_prompts=(), last_assistant=None)
-
-    user_prompts: list[str] = []
-    last_assistant = None
-    with open(path, encoding="utf-8", errors="ignore") as f:
-        for line in f:
-            try:
-                entry = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-
-            entry_type = entry.get("type")
-            if entry_type == "user":
-                cleaned = text_rules.clean_user_text(entry)
-                if cleaned:
-                    user_prompts.append(cleaned)
-            elif entry_type == "assistant":
-                msg = entry.get("message", {}) or {}
-                reply = text_rules.extract_text_from_content(msg.get("content", "")).strip()
-                if reply:
-                    last_assistant = reply
-
-    return records.LastMessages(user_prompts=tuple(user_prompts[-n_user:]), last_assistant=last_assistant)
 
 
 def get_context(
@@ -610,9 +572,11 @@ def _format_breakdowns(data: records.Analytics) -> list[str]:
     Cost follows `sessions cost` (N4): shown only when analytics() was given
     a price table, never as zero, with `*` marking unpriced models."""
     try:
-        from .cli import _env_label, _format_cost
+        from .cli import _format_cost
+        from .resume import env_label
     except ImportError:
-        from cli import _env_label, _format_cost
+        from cli import _format_cost
+        from resume import env_label
 
     def cost_cell(r: records.Priced[records.EnvTime] | records.Priced[records.ModelTokens] | records.Analytics) -> str:
         return _format_cost(r.estimated_cost, r.unpriced_models)
@@ -623,7 +587,7 @@ def _format_breakdowns(data: records.Analytics) -> list[str]:
         "🌐 By environment",
         data.by_env,
         lambda r: (
-            f"  {_env_label(r.row.env or '(none)'):25s}  {r.row.sessions:>4d} sessions  "
+            f"  {env_label(r.row.env or '(none)'):25s}  {r.row.sessions:>4d} sessions  "
             f"{_active_wall(r.row, r.row.total_minutes, 6)}"
         ),
         cost_cell if show_cost else None,

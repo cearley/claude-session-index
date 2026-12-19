@@ -2,7 +2,7 @@
 automated-session rule on search, files and resume; analytics reports active
 time alongside wall-clock; the analytics trend sections honor filters; cost,
 friction, activity and analytics group projects by identity; --env and
-_env_label coverage."""
+env_label coverage."""
 
 import json
 import sys
@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from session_index import cli, records
+from session_index import cli, records, resume
 from session_index.analyzer import analytics, format_analytics
 from session_index.indexer import SessionIndexer, resolve_project_identity
 from session_index.records import ActivityDim
@@ -710,7 +710,7 @@ def test_dot_project_from_a_subfolder_of_a_real_repo(indexer, projects_root, tmp
     assert "in-other" not in out
 
 
-# -- E. --env and _env_label ---------------------------------------------------
+# -- E. --env and env_label ----------------------------------------------------
 
 
 @pytest.fixture
@@ -776,4 +776,4 @@ def test_env_current_without_claude_config_dir_is_an_error(two_envs, monkeypatch
     ],
 )
 def test_env_label(source_env, label):
-    assert cli._env_label(source_env) == label
+    assert resume.env_label(source_env) == label

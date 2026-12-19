@@ -41,7 +41,6 @@ and synthesizes in-session via a subagent. See skills/session-index/SKILL.md.
 import argparse
 import csv
 import os
-import shlex
 import sys
 from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
@@ -54,10 +53,10 @@ try:
         format_analytics,
         format_context,
         get_context,
-        last_messages,
     )
     from .cli_args import build_parser
-    from .records import FileMatch, FindSession, FoundSession, MemoryUse, SearchHit, SessionFile
+    from .records import FileMatch, FoundSession, MemoryUse, SearchHit, SessionFile
+    from .resume import env_label, format_resume_entry
     from .search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
 except ImportError:
     import config
@@ -67,10 +66,10 @@ except ImportError:
         format_analytics,
         format_context,
         get_context,
-        last_messages,
     )
     from cli_args import build_parser
-    from records import FileMatch, FindSession, FoundSession, MemoryUse, SearchHit, SessionFile
+    from records import FileMatch, FoundSession, MemoryUse, SearchHit, SessionFile
+    from resume import env_label, format_resume_entry
     from search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
 
 
@@ -93,17 +92,6 @@ SUBCOMMANDS = {
     "friction",
     "report",
 }
-
-
-def _env_label(source_env: str) -> str:
-    """Derive env:<name> label from a source_env path.
-
-    /Users/craig/.claude-personal/projects → env:personal
-    /Users/craig/.claude-work/projects     → env:work
-    /Users/craig/.claude/projects          → env:claude
-    Custom paths (e.g. /custom/sessions)  → env:sessions (last segment, no stripping)
-    """
-    return f"env:{env_name(source_env)}"
 
 
 def _format_snippet_line(r: SearchHit | FoundSession) -> str | None:
@@ -133,7 +121,7 @@ def format_result(r: SearchHit | FoundSession, show_topics: bool = True) -> str:
     if r.session.start_time:
         meta.append(r.session.start_time[:10])
     if r.session.source_env:
-        meta.append(_env_label(r.session.source_env))
+        meta.append(env_label(r.session.source_env))
     if r.session.project_name:
         meta.append(r.session.project_name)
     if r.session.client:
@@ -165,77 +153,6 @@ def format_result(r: SearchHit | FoundSession, show_topics: bool = True) -> str:
     # Resume command — visually distinct as an action
     lines.append(f"    → claude --resume {r.session.session_id}")
 
-    return "\n".join(lines)
-
-
-def _resume_command(r: FindSession) -> str:
-    """The exact command to resume a session (N3, serves UC5): `cd <cwd> &&
-    [CLAUDE_CONFIG_DIR=<env dir>] claude --resume <id>`. CLAUDE_CONFIG_DIR is
-    left out for the default ~/.claude environment -- recognized by name, not
-    by comparing against this machine's actual home directory, since the
-    session being resumed may not be this machine's. Paths are shell-quoted,
-    and the `cd` part is dropped when no cwd was recorded."""
-    cwd = r.cwd
-    cd = f"cd {shlex.quote(cwd)} && " if cwd else ""
-    prefix = ""
-    source_env = r.source_env
-    if source_env:
-        env_dir = source_env.rstrip("/")
-        if env_dir.endswith("/projects"):
-            env_dir = env_dir[: -len("/projects")]
-        if not env_dir.endswith("/.claude"):
-            prefix = f"CLAUDE_CONFIG_DIR={shlex.quote(env_dir)} "
-    return f"{cd}{prefix}claude --resume {r.session_id}"
-
-
-def _format_resume_meta(r: FindSession) -> str:
-    meta: list[str] = []
-    if r.start_time:
-        meta.append(r.start_time[:16])
-    if r.source_env:
-        meta.append(_env_label(r.source_env))
-    if r.active_minutes is not None:
-        meta.append(f"{r.active_minutes}min active")
-    return " · ".join(meta)
-
-
-def _format_resume_messages(file_path: str | None) -> list[str]:
-    ctx = last_messages(file_path) if file_path else records.LastMessages(user_prompts=(), last_assistant=None)
-    lines: list[str] = []
-    if ctx.user_prompts:
-        lines.append("│")
-        lines.extend(f"│  🧑 {p[:200].replace(chr(10), ' ')}" for p in ctx.user_prompts)
-    if ctx.last_assistant:
-        lines.append("│")
-        lines.append(f"│  🤖 {ctx.last_assistant[:400].replace(chr(10), ' ')}")
-    return lines
-
-
-def _format_resume_files(files: list[SessionFile]) -> list[str]:
-    if not files:
-        return []
-    lines = ["│", "│  Files touched:"]
-    lines.extend(f"│    {fr.op:12s}  {fr.path}" for fr in files[:8])
-    return lines
-
-
-def _format_resume_entry(found: FoundSession, searcher: SessionSearch) -> str:
-    """One session's "where did we leave off" card for `sessions resume` (N3,
-    serves UC5)."""
-    r = found.session
-    title = r.title_display or r.title or "(unnamed)"
-    lines = [f"\n╭─── {title} {'─' * max(1, 44 - len(title))}", f"│ {_format_resume_meta(r)}"]
-    lines.extend(_format_resume_messages(r.file_path))
-    lines.extend(_format_resume_files(searcher.files_in_session(r.session_id)))
-
-    summary = searcher.latest_compaction_summary(r.session_id)
-    if summary:
-        lines.append("│")
-        lines.append(f"│  Last compaction summary: {summary.replace(chr(10), ' ')}")
-
-    lines.append("│")
-    lines.append(f"│  → {_resume_command(r)}")
-    lines.append(f"╰{'─' * 48}")
     return "\n".join(lines)
 
 
@@ -345,7 +262,7 @@ def _print_cost_table(rows: list[records.CostLine], group: records.CostGrouping,
     for r in rows:
         label = r.row.label or "(none)"
         if group == records.CostGrouping.ENV:
-            label = _env_label(label)
+            label = env_label(label)
         rate = r.cache_hit_rate
         line = (
             f"  {label[:40]:40s} {r.row.input_tokens:>12,} {r.row.output_tokens:>12,} "
@@ -633,7 +550,7 @@ def _cmd_resume(args: argparse.Namespace) -> None:
             print("No matching sessions.")
         else:
             for r in results:
-                print(_format_resume_entry(r, searcher))
+                print(format_resume_entry(r, searcher))
     finally:
         searcher.close()
 

@@ -28,4 +28,4 @@ The system SHALL print, for each session, a card with its title, start time, env
 #### Scenario: Card header
 - **WHEN** a session card is printed
 - **THEN** its first lines SHALL be `╭─── <title>` and a metadata line of start time (to the minute), `env:<name>` and `<N>min active`
-- Source: `tests/test_cli_characterization.py::test_resume_by_project` (title line); metadata line (untested) `session_index/resume.py` `_format_resume_meta`
+- Source: `tests/test_cli_characterization.py::test_resume_by_project` (title line); metadata line (untested) `session_index/resume.py` `format_resume_meta`

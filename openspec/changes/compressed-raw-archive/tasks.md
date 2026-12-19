@@ -38,7 +38,7 @@ complexity threshold needs changes, the work stops and the question goes back to
 
 ## 1. Resume card moves out of `cli.py` (commit 1, `refactor:`)
 
-- [ ] 1.1 Move into `session_index/resume.py`, bodies unchanged and names made public (D7), with the script-mode
+- [x] 1.1 Move into `session_index/resume.py`, bodies unchanged and names made public (D7), with the script-mode
   import pattern:
   - `_resume_command` and the `_format_resume_*` helpers from `cli.py`;
   - `last_messages` from `analyzer.py`, used only by the card.

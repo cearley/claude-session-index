@@ -3,11 +3,10 @@ existing per-session data -- no new table. `find(branch=...)` narrows the
 candidate list; `last_messages()` re-reads the raw JSONL (parsing boundary,
 reuses text.py's F1 cleaning) for the last few prompts and Claude's last
 reply; `latest_compaction_summary()` reads the existing session_topics rows;
-`_resume_command()` builds the exact `claude --resume` invocation."""
+`resume_command()` builds the exact `claude --resume` invocation."""
 
-from session_index.analyzer import last_messages
 from session_index.records import LastMessages
-from session_index.cli import _resume_command
+from session_index.resume import last_messages, resume_command
 from session_index.search import SessionSearch
 from tests.conftest import copy_fixture, find_session
 
@@ -100,13 +99,13 @@ def test_latest_compaction_summary_is_none_without_compaction(indexer, project_d
 
 def test_resume_command_omits_claude_config_dir_for_the_default_environment():
     row = find_session("abc123", cwd="/Users/testuser/work/demo-project", source_env="/Users/testuser/.claude/projects")
-    assert _resume_command(row) == "cd /Users/testuser/work/demo-project && claude --resume abc123"
+    assert resume_command(row) == "cd /Users/testuser/work/demo-project && claude --resume abc123"
 
 
 def test_resume_command_includes_claude_config_dir_for_a_named_environment():
     row = find_session(
         "abc123", cwd="/Users/testuser/work/demo-project", source_env="/Users/testuser/.claude-work/projects"
     )
-    assert _resume_command(row) == (
+    assert resume_command(row) == (
         "cd /Users/testuser/work/demo-project && CLAUDE_CONFIG_DIR=/Users/testuser/.claude-work claude --resume abc123"
     )

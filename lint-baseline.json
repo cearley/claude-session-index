@@ -72,7 +72,7 @@
         "file": "session_index/analyzer.py",
         "rule": "PLR1702",
         "message": "Too many nested blocks (4 > 3)",
-        "count": 5
+        "count": 3
       },
       {
         "file": "session_index/analyzer.py",
@@ -222,6 +222,12 @@
         "file": "session_index/parsing.py",
         "rule": "PLR1702",
         "message": "Too many nested blocks (5 > 3)",
+        "count": 2
+      },
+      {
+        "file": "session_index/resume.py",
+        "rule": "PLR1702",
+        "message": "Too many nested blocks (4 > 3)",
         "count": 2
       },
       {
@@ -409,12 +415,6 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "reportPrivateUsage",
-        "message": "\"_env_label\" is private and used outside of the module in which it is declared",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportPrivateUsage",
         "message": "\"_format_cost\" is private and used outside of the module in which it is declared",
         "count": 2
       },
@@ -451,25 +451,7 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"clean_user_text\" is partially unknown Type of \"clean_user_text\" is \"(entry: dict[Unknown, Unknown]) -> (str | None)\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"env\" is partially unknown Type of \"env\" is \"(conn: Unknown, env: str | None) -> Filters\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"extract_text_from_content\" is partially unknown Type of \"extract_text_from_content\" is \"(content: Unknown) -> str\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Any | Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
         "count": 1
       },
       {
@@ -548,12 +530,6 @@
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownVariableType",
         "message": "Type of \"item\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"msg\" is partially unknown Type of \"msg\" is \"Any | dict[Unknown, Unknown]\"",
         "count": 1
       },
       {
@@ -1823,6 +1799,30 @@
         "count": 1
       },
       {
+        "file": "session_index/resume.py",
+        "rule": "reportUnknownMemberType",
+        "message": "Type of \"clean_user_text\" is partially unknown Type of \"clean_user_text\" is \"(entry: dict[Unknown, Unknown]) -> (str | None)\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/resume.py",
+        "rule": "reportUnknownMemberType",
+        "message": "Type of \"extract_text_from_content\" is partially unknown Type of \"extract_text_from_content\" is \"(content: Unknown) -> str\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/resume.py",
+        "rule": "reportUnknownMemberType",
+        "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Any | Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
+        "count": 1
+      },
+      {
+        "file": "session_index/resume.py",
+        "rule": "reportUnknownVariableType",
+        "message": "Type of \"msg\" is partially unknown Type of \"msg\" is \"Any | dict[Unknown, Unknown]\"",
+        "count": 1
+      },
+      {
         "file": "session_index/search.py",
         "rule": "reportMissingImports",
         "message": "Import \"session_indexer\" could not be resolved",
@@ -2277,13 +2277,13 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (649/500)",
+        "message": "Too many lines in module (613/500)",
         "count": 1
       },
       {
         "file": "session_index/cli.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (933/500)",
+        "message": "Too many lines in module (850/500)",
         "count": 1
       },
       {
