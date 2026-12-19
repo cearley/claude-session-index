@@ -56,7 +56,7 @@ The system SHALL keep only sessions whose recorded git branch contains the `--br
 - Source: `tests/test_resume_and_topic_capture.py::test_resume_branch_from_the_cli`
 
 ### Requirement: Resume card shows where the session left off
-The system SHALL print, for each session, a card with its title, start time, environment label and active minutes, the session's last three cleaned user prompts in chronological order (each cut to 200 characters), and Claude's last non-empty reply (cut to 400 characters), read from the session's transcript. Which prompts count as "cleaned" is defined by transcript-text-cleaning.
+The system SHALL print, for each session, a card with its title, start time, environment label and active minutes, the session's last three cleaned user prompts in chronological order (each cut to 200 characters), and Claude's last non-empty reply (cut to 400 characters), read from the session's transcript, or from its archive copy when the transcript is gone. Which prompts count as "cleaned" is defined by transcript-text-cleaning.
 
 #### Scenario: Last prompts and reply
 - **WHEN** a session's transcript has the prompts "Let's refactor the auth module." and "Great, now also add rate limiting." and Claude's last reply "Added rate limiting to the login endpoint."
@@ -69,14 +69,19 @@ The system SHALL print, for each session, a card with its title, start time, env
 - Source: `tests/test_resume.py::test_last_messages_limits_to_n_most_recent_prompts`
 
 #### Scenario: Transcript file missing
-- **WHEN** the session's transcript file no longer exists
+- **WHEN** the session's transcript file no longer exists and has no archive copy
 - **THEN** the card SHALL show no prompts and no reply, and still show the rest
 - Source: `tests/test_resume.py::test_last_messages_on_missing_file_returns_empty`
+
+#### Scenario: Transcript file missing but archived
+- **WHEN** the session's transcript file no longer exists but has an archive copy
+- **THEN** the card SHALL show the same prompts and reply as it did from the transcript
+- Source: `tests/test_archive_reads.py::test_resume_card_reads_the_archive_copy` (written in this change)
 
 #### Scenario: Card header
 - **WHEN** a session card is printed
 - **THEN** its first lines SHALL be `╭─── <title>` and a metadata line of start time (to the minute), `env:<name>` and `<N>min active`
-- Source: `tests/test_cli_characterization.py::test_resume_by_project` (title line); metadata line (untested) `session_index/cli.py` `_format_resume_meta`
+- Source: `tests/test_cli_characterization.py::test_resume_by_project` (title line); metadata line (untested) `session_index/resume.py` `format_resume_meta`
 
 ### Requirement: Resume card lists files touched
 The system SHALL list under `Files touched:` up to eight of the session's touched files, most recently touched first, each with its operation and path, and SHALL omit the section when the session touched no files.
