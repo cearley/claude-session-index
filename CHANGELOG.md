@@ -1,5 +1,59 @@
 # Changelog
 
+## [1.0.1](https://github.com/cearley/claude-session-index/compare/v1.0.0...v1.0.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* check config.json into a typed Config instead of crashing on bad input ([aac830f](https://github.com/cearley/claude-session-index/commit/aac830fa752f2b0605af6410d1aef3c6a6ecfbfe))
+* consistent session accounting and full-path project identity ([fda7e28](https://github.com/cearley/claude-session-index/commit/fda7e2858bf1fbfedc96028637049eb56e7ec5ad))
+* consistent session accounting and full-path project identity ([2d87d21](https://github.com/cearley/claude-session-index/commit/2d87d21ce07fb330e1bd047ef919e9aea7f9f43d))
+* harden search queries and session-ID prefix lookup ([74ba434](https://github.com/cearley/claude-session-index/commit/74ba434b6b331f7bb74157026d83990f221e519a))
+* harden search queries and session-ID prefix lookup ([bcbe706](https://github.com/cearley/claude-session-index/commit/bcbe70695e49c088abca55c1fac71ed3b27420be))
+* match --env environments exactly instead of by substring ([6e43443](https://github.com/cearley/claude-session-index/commit/6e4344311e21f5c536b15107e2726f7c8cc00732))
+* match --env environments exactly instead of by substring ([53fd9dc](https://github.com/cearley/claude-session-index/commit/53fd9dc700dd937bdb965ec587d5e88efb1c31a7))
+* read a non-object or uncheckable hook state file as empty ([5122436](https://github.com/cearley/claude-session-index/commit/5122436d3a12dd6006567db9d47e89e440b23174))
+* refresh all session columns on re-index and honor --projects-dir on first run ([2c51a20](https://github.com/cearley/claude-session-index/commit/2c51a20b3319d708ff0d3a70701dc001e9019a6f))
+* refresh all session columns on re-index and honor --projects-dir on first run ([69a7228](https://github.com/cearley/claude-session-index/commit/69a7228be0bef4fce6e7588b14fe0e1bba3ea9d1))
+* shell-quote resume commands and stop topic-capture leaks and miscounts ([ea71233](https://github.com/cearley/claude-session-index/commit/ea71233ef362e594949171e0f78763d33532490a))
+* shell-quote resume commands and stop topic-capture leaks and miscounts ([a03bd65](https://github.com/cearley/claude-session-index/commit/a03bd65c67751f37cb296739bcb0cb6ebb678cfe))
+* unify period-flag windows on last activity with UTC cutoffs ([d5fa382](https://github.com/cearley/claude-session-index/commit/d5fa382df8e68694575586a4eec3d91c74b41391))
+* unify period-flag windows on last activity with UTC cutoffs ([42a69d6](https://github.com/cearley/claude-session-index/commit/42a69d63cf6a1e464bc390692312483a80d8232e))
+
+
+### Documentation
+
+* add A0 (move SQL out of the Python modules) to the Phase 4 roadmap ([b5d01d8](https://github.com/cearley/claude-session-index/commit/b5d01d8ed76ded27fff4ef4b3ca0b8e9c96e65b8))
+* add A0 to the Phase 4 roadmap and mark its prerequisites done ([0f87dbe](https://github.com/cearley/claude-session-index/commit/0f87dbee41992e38cd005772ddfd07b2f7ffb8ce))
+* add OpenSpec baseline specs for v1.0.0 ([eb550c4](https://github.com/cearley/claude-session-index/commit/eb550c4d248e526666917e8222aa8bd496b04beb))
+* archive OpenSpec change fix-doc-drift-and-test-hygiene ([b1f2c0e](https://github.com/cearley/claude-session-index/commit/b1f2c0e75467a39be67ec558b6ecd5ecbd573d3d))
+* archive OpenSpec change fix-env-exact-match ([caf7880](https://github.com/cearley/claude-session-index/commit/caf788064174a242bc4cec086de162ffbee4b3fc))
+* archive OpenSpec change fix-env-exact-match ([042b037](https://github.com/cearley/claude-session-index/commit/042b037740a3731d1096d49be387b29e20661877))
+* archive OpenSpec change fix-resume-and-topic-capture ([9e79262](https://github.com/cearley/claude-session-index/commit/9e7926296290667a5a1c435febe6e7054ccbdb97))
+* archive OpenSpec change fix-session-accounting ([81a6413](https://github.com/cearley/claude-session-index/commit/81a641370b7cbc1025a0c0361acfc9f58c757f5d))
+* archive OpenSpec change unify-time-windows ([83c62fa](https://github.com/cearley/claude-session-index/commit/83c62fa861421c9f0df421725f8853b2500ddf51))
+* archive OpenSpec changes fix-search-and-id-lookup and fix-reindex-metadata ([05a0510](https://github.com/cearley/claude-session-index/commit/05a0510eda4064c2567a5da3ed16a8296c964492))
+* describe A0d's typed CLI arguments and checked config ([ca33218](https://github.com/cearley/claude-session-index/commit/ca332186ba758f849b1ca83007ebabcdf8b31a27))
+* fix DOMAIN.md drift and tighten the compaction-topic test ([49ecc7e](https://github.com/cearley/claude-session-index/commit/49ecc7e143df0e7266a702fcededc6f146b3cea8))
+* fix DOMAIN.md drift and tighten the compaction-topic test ([e37848a](https://github.com/cearley/claude-session-index/commit/e37848a3fc052012449a89c9e32673178e37314b))
+* mark A0c done and describe the records package ([1d6d038](https://github.com/cearley/claude-session-index/commit/1d6d0388ebd4add4b9b3b0ab8b7634ec920460c1))
+* mark the Phase 4 roadmap's prerequisites as done ([17f1671](https://github.com/cearley/claude-session-index/commit/17f16710c5101baa184856465486c2f5c22aab3d))
+* propose A0b (lint ratchet, strict typing) and A0c (typed records) ([2406f3e](https://github.com/cearley/claude-session-index/commit/2406f3ed3b8f7a089a8f56436c3c0b0ef6e0fd15))
+* propose A0b, a lint baseline and ratchet before A1 ([03f2507](https://github.com/cearley/claude-session-index/commit/03f25078989427dc9bbe0d33647088a3cbf6ff3f))
+* propose A0c, typed records for the query API ([eb079ad](https://github.com/cearley/claude-session-index/commit/eb079ad1a724833fb28b8c842b30ef093eecb7e6))
+* propose A0c, typed records for the query API ([e4691ee](https://github.com/cearley/claude-session-index/commit/e4691ee26eaa5a14f1d07a016457227f5cc2635b))
+* propose A0d, typed CLI arguments and config ([37c45bb](https://github.com/cearley/claude-session-index/commit/37c45bb19206c371a6be82baa73b117c7ea10c88))
+* propose A0d, typed CLI arguments and config ([6123eaf](https://github.com/cearley/claude-session-index/commit/6123eaf73395cc60d0ba37a5b2a5eaed281c2df6))
+* propose roadmap item A8, machine tagging for synced sessions ([983856e](https://github.com/cearley/claude-session-index/commit/983856e8cd28f47a1c27de8c39f52076f5aea7c7))
+* record A0 design decisions and approve A0 ([aa85dbe](https://github.com/cearley/claude-session-index/commit/aa85dbee88a60a1d49da40dfe51e4edb4bccc3c6))
+* record A0 design decisions and approve A0 ([475ac0b](https://github.com/cearley/claude-session-index/commit/475ac0b9ac455eff92890aaeaf0e376349fd9f4b))
+* refactor-before-extend rule, complexity plan, type conventions (A0b step 4) ([fd19361](https://github.com/cearley/claude-session-index/commit/fd1936137d96b1e99e3b7370af36cf32a4aa31bc))
+* track split-role search as an open item in TECH-DEBT.md ([d3d5d86](https://github.com/cearley/claude-session-index/commit/d3d5d86280083d2c3e80fadf2c53d7d1a91a4e41))
+* track split-role search as an open item in TECH-DEBT.md ([801c3c3](https://github.com/cearley/claude-session-index/commit/801c3c3e7a7890603d1ff59a5471123b36979feb))
+* update TECH-DEBT.md's next-steps section ([b08678e](https://github.com/cearley/claude-session-index/commit/b08678e429957037f338540bd4409a30a443521d))
+* update TECH-DEBT.md's next-steps section ([bc4287a](https://github.com/cearley/claude-session-index/commit/bc4287a33146aeada482766e0026df306c1ff0b0))
+* widen A0b to strict typing checks and propose A0c typed records ([e4a996f](https://github.com/cearley/claude-session-index/commit/e4a996fa322e0ecc9aea74fa7e628050a774abbe))
+
 ## [1.0.0](https://github.com/cearley/claude-session-index/compare/v0.5.0...v1.0.0) (2026-12-18)
 
 
