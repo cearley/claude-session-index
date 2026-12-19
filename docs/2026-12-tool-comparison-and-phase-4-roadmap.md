@@ -185,7 +185,7 @@ fixed queries file by file, then dynamic queries with `Filters`. Existing CLI ou
 suite pass; the live DB upgrades in place (after a backup) and `sqlite3 .schema` matches a fresh
 install; `find()`'s complexipy score drops.
 
-**A0b. Lint baseline, ratchet and strict typing checks (code health; do before A1).** *Approved 2026-12-18. Done 2026-12-18.*
+**A0b. Lint baseline, ratchet and strict typing checks (code health; do before A1).** *Approved 2026-12-18. Done: #19.*
 `just lint` (and the local Stop-hook gate, which runs it) reports every finding in a touched file. Most of them
 predate the change, so a new finding looks like an old one, and each change ends with a hand count against the
 previous commit. A0 ran into this on every step. Current totals for `session_index/`: about 148 pyright
