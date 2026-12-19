@@ -12,7 +12,7 @@ from tests.conftest import copy_fixture
 
 def _is_automated(indexer, path):
     data = indexer._parse_session(path)
-    return bool(data["is_automated"])
+    return bool(data.is_automated)
 
 
 def test_tmp_cwd_is_flagged_automated(indexer, project_dir):

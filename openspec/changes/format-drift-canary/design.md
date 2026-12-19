@@ -290,11 +290,13 @@ See proposal.md for the motivation. Current shapes:
 - `_parse_session` returns `ParsedSession | None`, a frozen record in `records/transcript.py` with one field per
   key its dict has today. `_upsert_session` and the `_upsert_*` writers read attributes, and their `cast`s go.
   `_reparse`'s `{**data, "file_path": ...}` becomes `dataclasses.replace`.
-- The `topics` value, today a list of fixed-key dicts, becomes a tuple of a frozen `TopicEntry` record (TYPES.md:
-  no fixed-key dicts in APIs).
-- Eight test modules index `_parse_session()`'s result as a dict and switch to attributes:
-  `test_assistant_text_search`, `test_automated_sessions`, `test_client_detection`, `test_error_handling`,
-  `test_files_touched`, `test_machine_and_tags`, `test_parser_version` and `test_project_entity`.
+- The `topics` value, today a list of fixed-key dicts, becomes a tuple of a frozen `SummaryTopic` record (TYPES.md:
+  no fixed-key dicts in APIs). It isn't called `TopicEntry`, because `records.search.TopicEntry` already exists.
+- Eight test modules call `_parse_session()`. Six of them index its result as a dict and switch to attributes:
+  `test_assistant_text_search`, `test_automated_sessions`, `test_client_detection`, `test_files_touched`,
+  `test_machine_and_tags` and `test_project_entity`.
+- The baseline rewrite uses `--allow-growth`, only for the two size-message rewordings this shrink causes
+  (indexer.py's branch count and line count). Every other change is a removal.
 - The record alone roughly breaks even on lines, so group 0 also moves the four snapshot writers
   (`_upsert_session_content`, `_files`, `_activity`, `_events`, indexer.py:604–646, about 43 lines) into
   `session_index/index_writers.py`, as functions of `(conn, parsed)`. `_upsert_session` calls them there.

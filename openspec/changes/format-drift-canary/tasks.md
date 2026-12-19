@@ -21,21 +21,22 @@ threshold other than `_parse_session` needs changes, the work stops and the ques
 
 ## 0. `_parse_session` returns a record; the writers and hook imports move (commit 0, `refactor:`)
 
-- [ ] 0.1 Confirm the existing indexing tests cover every key of `_parse_session`'s dict. Where one isn't checked
+- [x] 0.1 Confirm the existing indexing tests cover every key of `_parse_session`'s dict. Where one isn't checked
   through the DB, add a characterization test, and verify it passes on the unchanged code.
-- [ ] 0.2 Add the frozen `ParsedSession` and `TopicEntry` records (`records/transcript.py`, D9). `_parse_session`
-  returns `ParsedSession`, and `_reparse` uses `dataclasses.replace`. Switch the eight test modules D9 lists from
+- [x] 0.2 Add the frozen `ParsedSession` and `SummaryTopic` records (`records/transcript.py`, D9). `_parse_session`
+  returns `ParsedSession`, and `_reparse` uses `dataclasses.replace`. Switch the six test modules D9 lists from
   dict keys to attributes. Verify:
   - `_parse_session`'s complexity doesn't rise;
-  - the writers' `cast` entries leave `lint-baseline.json` (rewritten without `--allow-growth`);
+  - the writers' `cast` entries leave `lint-baseline.json` (rewritten with `--allow-growth` only for the two
+    size-message rewordings, D9);
   - the comparison reports IDENTICAL.
-- [ ] 0.3 Move the four snapshot writers into `session_index/index_writers.py` as functions of `(conn, parsed)`,
+- [x] 0.3 Move the snapshot writers (tools, agents, skills, models, content, files, activity, events) into `session_index/index_writers.py` as functions of `(conn, parsed)`,
   with the script-mode import pattern. `_upsert_session` calls them. Verify that `indexer.py` is about 40 lines
   shorter, the indexing tests pass unchanged, and the comparison reports IDENTICAL.
-- [ ] 0.4 Replace `topic_capture.py`'s lazy imports in `trigger_full_index` and `start_archive_copy` with one
+- [x] 0.4 Replace `topic_capture.py`'s lazy imports in `trigger_full_index` and `start_archive_copy` with one
   `_sibling(name)` helper (package import, else the script-mode sibling). Verify that the hook tests pass
   unchanged, that a hook run in script mode still re-indexes and starts the copy, and that the file shrinks.
-- [ ] 0.5 Update `docs/TECH-DEBT.md`: `_parse_session`'s row says its dict is now a record (A5 group 0), with the
+- [x] 0.5 Update `docs/TECH-DEBT.md`: `_parse_session`'s row says its dict is now a record (A5 group 0), with the
   new score. Update CLAUDE.md's architecture list with `index_writers.py`.
 
 ## 1. Table printers move out of `cli.py` (commit 1, `refactor:`)

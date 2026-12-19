@@ -12,7 +12,7 @@ def test_file_usage_is_extracted_per_op_with_counts_and_timestamps(indexer, proj
     path = copy_fixture("files-touched-session", project_dir)
     data = indexer._parse_session(path)
 
-    by_op = {(f.path, f.op): f for f in data["files"]}
+    by_op = {(f.path, f.op): f for f in data.files}
 
     skill_read = by_op[("/Users/testuser/work/demo-project/skills/setup-memory-workflow/SKILL.md", "Read")]
     assert skill_read.count == 1
@@ -34,7 +34,7 @@ def test_grep_and_glob_path_arguments_are_not_recorded_as_files_touched(indexer,
     path = copy_fixture("files-touched-session", project_dir)
     data = indexer._parse_session(path)
 
-    paths = {f.path for f in data["files"]}
+    paths = {f.path for f in data.files}
     assert "/Users/testuser/work/demo-project" not in paths
 
 
@@ -42,7 +42,7 @@ def test_rel_path_is_relative_to_the_session_cwd(indexer, project_dir):
     path = copy_fixture("files-touched-session", project_dir)
     data = indexer._parse_session(path)
 
-    by_path = {f.path: f for f in data["files"]}
+    by_path = {f.path: f for f in data.files}
     skill_file = by_path["/Users/testuser/work/demo-project/skills/setup-memory-workflow/SKILL.md"]
     assert skill_file.rel_path == "skills/setup-memory-workflow/SKILL.md"
 

@@ -84,7 +84,7 @@ from .search import (
     TopicEntry,
 )
 from .settings import Config
-from .transcript import Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
+from .transcript import Event, EventKind, FileTouch, ModelUsage, ParsedSession, SummaryTopic, TranscriptFacts
 
 __all__ = [
     "ActivityArgs",
@@ -136,6 +136,7 @@ __all__ = [
     "ModelTokens",
     "ModelUsage",
     "Overview",
+    "ParsedSession",
     "Priced",
     "PruneCandidate",
     "ProjectTime",
@@ -155,6 +156,7 @@ __all__ = [
     "StatsArgs",
     "StatsUnavailable",
     "StatusFile",
+    "SummaryTopic",
     "TextEnum",
     "ToolSession",
     "ToolTotal",

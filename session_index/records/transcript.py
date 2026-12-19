@@ -93,3 +93,64 @@ class TranscriptFacts:
     tool_errors: int
     ask_user_questions: int
     corrections: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SummaryTopic:
+    """A compaction summary's topic, added to the timeline if it isn't there yet (a `session_topics` row)."""
+
+    topic: str
+    source: str
+    captured_at: str
+    exchange_number: int | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ParsedSession:
+    """One parsed transcript, shaped for the writers: the `sessions` row plus its snapshot tables' rows."""
+
+    session_id: str
+    project: str
+    project_name: str
+    title: str | None
+    title_display: str | None
+    tags: str | None
+    client: str | None
+    machine: str
+    file_path: str
+    source_env: str | None
+    file_size: int
+    exchange_count: int
+    message_count: int
+    start_time: str | None
+    end_time: str | None
+    duration_minutes: int | None
+    active_minutes: int
+    active_days: int
+    activity_by_day: dict[str, int]
+    project_id: str | None
+    project_display: str | None
+    cwd: str | None
+    git_branch: str | None
+    cc_version: str | None
+    entrypoint: str | None
+    is_automated: bool
+    interrupts: int
+    tool_errors: int
+    ask_user_questions: int
+    corrections: int
+    model: str | None
+    has_compaction: bool
+    compaction_count: int
+    parser_version: int
+    file_hash: str
+    tools: dict[str, int]
+    agents: dict[str, int]
+    skills: dict[tuple[str, str], int]
+    models: tuple[ModelUsage, ...]
+    fts_content: str
+    fts_assistant_content: str
+    fts_summary_content: str
+    files: tuple[FileTouch, ...]
+    events: tuple[Event, ...]
+    topics: tuple[SummaryTopic, ...]

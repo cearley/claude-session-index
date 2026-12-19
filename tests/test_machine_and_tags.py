@@ -21,7 +21,7 @@ def parse_tags(session_id: str):
 
 def test_machine_is_the_real_hostname(indexer):
     data = indexer._parse_session(fixture_path("basic-session"))
-    assert data["machine"] == socket.gethostname()
+    assert data.machine == socket.gethostname()
 
 
 def test_indexing_writes_machine_column(indexer, project_dir):

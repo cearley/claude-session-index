@@ -21,12 +21,12 @@ def parse(indexer, session_id: str, clients=None, default_client="Personal"):
 
 def test_no_clients_configured_leaves_client_none(indexer):
     data = parse(indexer, "basic-session", clients=[])
-    assert data["client"] is None
+    assert data.client is None
 
 
 def test_unmatched_session_falls_back_to_default_client(indexer):
     data = parse(indexer, "basic-session", clients=["Willdan"])
-    assert data["client"] == "Personal"
+    assert data.client == "Personal"
 
 
 def test_matching_project_name_wins_over_default(indexer):
@@ -36,9 +36,9 @@ def test_matching_project_name_wins_over_default(indexer):
     indexer.clients = ["Willdan"]
     indexer.default_client = "Personal"
     data = indexer._parse_session(fixture_path("basic-session"))
-    assert data["client"] == "Willdan"
+    assert data.client == "Willdan"
 
 
 def test_default_client_is_configurable(indexer):
     data = parse(indexer, "basic-session", clients=["Willdan"], default_client="Internal")
-    assert data["client"] == "Internal"
+    assert data.client == "Internal"

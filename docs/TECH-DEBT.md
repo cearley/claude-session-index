@@ -112,7 +112,7 @@ smaller one arriving. A lower complexipy score needs no flag, because complexipy
 | `parsing.py::scan_transcript` | 78 | A2 | Subagent transcripts add per-entry extraction here. |
 | `analyzer.py::extract_exchanges` | 37 | A2 | Split `analyzer.py` into its two responsibilities (see Deferred below). A1 didn't touch it: `get_context` wraps its call in `transcripts.readable`, which hands it a plain file. |
 | `analyzer.py::format_analytics` | 37 | A2 | Same `analyzer.py` split. |
-| `indexer.py::SessionIndexer._parse_session` | 27 | whichever item next changes it | When it's next changed, type its upsert dict as a record; that removes the `cast`s A0c left in the `_upsert_*` writers. |
+| `indexer.py::SessionIndexer._parse_session` | 27 | A5, first | Done in A5 group 0: its upsert dict is now the frozen `ParsedSession` record (27 → 24), the writers' `cast`s are gone, and the snapshot writers moved to `index_writers.py` (`indexer.py` 814 → 723 lines). Still over the threshold; the next item that changes it splits client detection and FTS assembly out. |
 | `analyzer.py::format_context` | 25 | A2 | Same `analyzer.py` split. |
 | `indexer.py::SessionIndexer.backfill_all` | 24 | A1, first | Done in A1 group 0: 24 → 8. |
 | `indexer.py::SessionIndexer.index_incremental` | 24 | A1, first | Done in A1 group 0: 24 → 1. |
