@@ -23,11 +23,13 @@ from .analyzer import (
     ToolTrend,
     TopicCount,
 )
-from .archive import ArchivedTranscript, ArchiveFile, RebuildCandidate
+from .archive import ArchivedTranscript, ArchiveFile, CopyState, PruneCandidate, RebuildCandidate, StatusFile
 from .args import (
     DISPATCH_KEYS,
     ActivityArgs,
     AnalyticsArgs,
+    ArchiveStatusArgs,
+    ArchiveVerifyArgs,
     AuditFirstToolArgs,
     ContextArgs,
     CostArgs,
@@ -92,6 +94,8 @@ __all__ = [
     "Analytics",
     "AnalyticsArgs",
     "ArchiveFile",
+    "ArchiveStatusArgs",
+    "ArchiveVerifyArgs",
     "ArchivedTranscript",
     "AuditFirstToolArgs",
     "BucketModelUsage",
@@ -102,6 +106,7 @@ __all__ = [
     "ContextArgs",
     "ContextError",
     "ContextSession",
+    "CopyState",
     "CostArgs",
     "CostGrouping",
     "CostLine",
@@ -132,6 +137,7 @@ __all__ = [
     "ModelUsage",
     "Overview",
     "Priced",
+    "PruneCandidate",
     "ProjectTime",
     "RebuildCandidate",
     "RecentArgs",
@@ -148,6 +154,7 @@ __all__ = [
     "SkillsArgs",
     "StatsArgs",
     "StatsUnavailable",
+    "StatusFile",
     "TextEnum",
     "ToolSession",
     "ToolTotal",

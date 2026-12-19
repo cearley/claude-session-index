@@ -47,7 +47,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 try:
-    from . import config, records
+    from . import archive_admin, config, records
     from .analyzer import (
         analytics,
         format_analytics,
@@ -59,6 +59,7 @@ try:
     from .resume import env_label, format_resume_entry
     from .search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
 except ImportError:
+    import archive_admin
     import config
     import records
     from analyzer import (
@@ -91,6 +92,7 @@ SUBCOMMANDS = {
     "audit",
     "friction",
     "report",
+    "archive",
 }
 
 
@@ -779,6 +781,17 @@ def _cmd_index(args: argparse.Namespace) -> None:
         indexer.close()
 
 
+def _cmd_archive_status(args: argparse.Namespace) -> None:
+    a = records.args_as(records.ArchiveStatusArgs, args)
+    archive_admin.status(a.db_path, config.get_archive_dir())
+
+
+def _cmd_archive_verify(args: argparse.Namespace) -> None:
+    a = records.args_as(records.ArchiveVerifyArgs, args)
+    if archive_admin.verify(a.db_path, config.get_archive_dir(), recompress=a.recompress, repair=a.repair):
+        sys.exit(1)
+
+
 HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
     "search": _cmd_search,
     "context": _cmd_context,
@@ -797,6 +810,8 @@ HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
     "topics": _cmd_topics,
     "stats": _cmd_stats,
     "index": _cmd_index,
+    "archive status": _cmd_archive_status,
+    "archive verify": _cmd_archive_verify,
 }
 
 

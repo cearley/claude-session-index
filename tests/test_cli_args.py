@@ -16,5 +16,6 @@ def _top_level_choices(parser: argparse.ArgumentParser) -> set[str]:
 
 
 def test_subcommands_match_parser_choices() -> None:
-    handlers = {key: _noop for key in cli.SUBCOMMANDS | {"search", "audit first-tool", "report memory"}}
+    leaves = {"search", "audit first-tool", "report memory", "archive status", "archive verify"}
+    handlers = {key: _noop for key in cli.SUBCOMMANDS | leaves}
     assert _top_level_choices(cli_args.build_parser(handlers)) == cli.SUBCOMMANDS

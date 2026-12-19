@@ -1,9 +1,11 @@
-"""Records for archive.py and transcripts.py: one `archive_files` row (A1 D2), and the archived transcripts a
-rebuild reads (D6)."""
+"""Records for archive.py, transcripts.py and archive_admin.py: one `archive_files` row (A1 D2), the archived
+transcripts a rebuild reads (D6), and what `archive status`, `verify` and pruning read and find (D7, D8)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from .base import TextEnum
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -42,3 +44,35 @@ class ArchivedTranscript:
     session_id: str
     file_path: str  # the copy's source_path
     source_env: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StatusFile:
+    """One line of `archive status`'s query (D7): an archived file, or an indexed session with no copy at its path."""
+
+    session_id: str
+    source_env: str | None  # None for an indexed row older than the column
+    file_path: str | None  # the source path; None for an indexed row without one
+    is_transcript: int  # 1 for a transcript (every indexed row without a copy), 0 for a sidecar file
+    source_size: int | None  # the bytes copied; None for an indexed session with no copy
+    compressed_size: int | None  # None for an indexed session with no copy
+    indexed: int  # 1 when sessions has a row at this transcript path (D6's join), else 0
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PruneCandidate:
+    """An archived session whose last activity is before the cutoff (D8): a `prune_candidates` row. It is pruned
+    only once every one of its transcripts' sources is gone."""
+
+    source_env: str
+    session_id: str
+
+
+class CopyState(TextEnum):
+    """What `archive verify` found for one copy (D7)."""
+
+    OK = "ok"
+    PENDING = "pending"  # the copy matches its row, and its source changed since
+    MISMATCH = "mismatch"
+    UNREADABLE = "unreadable"
+    MISSING = "missing"

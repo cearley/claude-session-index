@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from session_index import archive, archive_spawn, config, records, topic_capture
+from session_index import archive, archive_admin, archive_spawn, config, records, topic_capture
 from session_index.indexer import SessionIndexer
 from tests.conftest import FIXTURES_DIR, REAL_ARCHIVE, RUN_STARTED, copy_fixture
 
@@ -218,7 +218,13 @@ def test_project_memory_is_not_archived(
 
 
 def test_sources_are_never_changed(
-    idx: SessionIndexer, session: Path, projects_root: Path, hook_env: None, spawned: list[Spawn]
+    idx: SessionIndexer,
+    session: Path,
+    projects_root: Path,
+    archive_dir: Path,
+    hook_env: None,
+    spawned: list[Spawn],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     before = tree(projects_root)
     idx.backfill_all()
@@ -235,6 +241,22 @@ def test_sources_are_never_changed(
     topic_capture.handle_session_end(SID)
     assert len(spawned) == 2
     assert tree(projects_root) == before_hooks
+    grow(session, line("before verify"))
+    gone = copy_fixture("events-session", session.parent)
+    idx.index_incremental()  # the copy gains members to recompress, and the second session is archived
+    gone.unlink()  # its source is gone, so the prune below deletes its copy
+    (archive_dir / row_of(idx, session).archive_path).write_bytes(b"damaged, for --repair to recopy")
+    before_admin = tree(projects_root)
+    assert archive_admin.verify(idx.db_path, archive_dir) == 1
+    assert archive_admin.verify(idx.db_path, archive_dir, recompress=True, repair=True) == 0  # all repaired
+    assert archive_admin.verify(idx.db_path, archive_dir, recompress=True) == 0
+    idx.db.execute("UPDATE sessions SET end_time = '2000-01-01T00:00:00Z'")
+    idx.db.execute("UPDATE archive_files SET source_mtime_ns = 0")  # last activity is the later of the two
+    idx.db.commit()
+    assert archive_admin.prune(idx.db, archive_dir, 1) == []  # both due by age; only the gone one is pruned
+    assert len(rows(idx)) == 3 and all(r.session_id == SID for r in rows(idx).values())
+    assert tree(projects_root) == before_admin
+    capsys.readouterr()
 
 
 def test_unchanged_files_are_not_copied_again(idx: SessionIndexer, session: Path, archive_dir: Path) -> None:

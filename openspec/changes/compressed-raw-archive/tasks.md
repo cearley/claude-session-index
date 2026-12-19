@@ -160,7 +160,7 @@ complexity threshold needs changes, the work stops and the question goes back to
 
 ## 4. `archive status`, `archive verify` and pruning (commit 4, `feat:`)
 
-- [ ] 4.1 Write these tests and watch them fail:
+- [x] 4.1 Write these tests and watch them fail:
   - `test_archive_status_counts`, including the copy-errors count and latest line;
   - `test_status_counts_duplicate_copies` (a projects dir configured twice);
   - `test_status_and_verify_ignore_temp_files` (and `.lock` files and the copy-errors log);
@@ -188,7 +188,7 @@ complexity threshold needs changes, the work stops and the question goes back to
   - `test_no_pruning_without_the_setting`;
   - `test_sources_are_never_changed`, extended to `verify` and a prune;
   - the A0d mapping tests extended to the two new subcommands, `--recompress` and `--repair`.
-- [ ] 4.2 Run the comparison first, then implement the subparser, records and handlers (D7, with
+- [x] 4.2 Run the comparison first, then implement the subparser, records and handlers (D7, with
   `--recompress` and `--repair`) and pruning (D8), and
   add both `archive` commands to `scripts/cli_compare.sh`, so later comparisons include them. Verify:
   - `cli.py` hasn't grown past its size before group 1;

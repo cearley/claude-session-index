@@ -309,7 +309,15 @@ See proposal.md for the motivation. Current shapes:
     member (D3), and reports how many. With `--repair`, it makes a full copy of each flagged file whose source
     exists and is unchanged since its row, and reports how many; the others stay flagged.
 - On a DB without `archive_files`, both report an empty archive (status counts every indexed session as having no
-  copy) and exit 0. Neither migrates.
+  copy) and exit 0. Neither migrates. `status` and a plain `verify` open the DB `mode=ro`; with `--recompress` or
+  `--repair`, `verify` opens it `mode=rw` (never creating it) and, finding no table, has nothing to act on, so it
+  reports the empty archive the same way. The next index pass migrates and fills the archive.
+- "No source left" counts only indexed sessions (D6's join). A session moved within its environment has two
+  transcript copies, the old path's and the new one's, so it counts toward "archived more than once".
+- `verify` compares only the first `source_size` bytes of an unchanged source, and stats it again after the read: a
+  source that moved meanwhile (a live session) is pending, not a mismatch. A source that exists but can't be read is
+  reported as such, under its copy's path.
+- The status and verify tests, and the pruning tests, are in `tests/test_archive_admin.py`.
 - **Keeping `cli.py` and `analyzer.py` from growing.** A refactor commit first moves the resume-card helpers
   (`_resume_command`, `_format_resume_*`, about 70 lines) from `cli.py`, and `last_messages` (used only by the
   card, about 36 lines) from `analyzer.py`, into `session_index/resume.py`, with bodies unchanged.
@@ -326,14 +334,36 @@ See proposal.md for the motivation. Current shapes:
 
 **D8. Pruning.**
 - With `archive_keep_days` set, each index pass, after the walk, deletes the copies and rows of every archived
-  session whose source transcript is gone and whose last activity is older than the cutoff.
+  session whose source transcript is gone and whose last activity is older than the cutoff. Pruning is opt-in, so
+  every doubtful case keeps the copies.
   - Sessions are keyed by `(source_env, session_id)`, so pruning one environment's copy never touches another's.
-  - Last activity is `COALESCE(sessions.end_time, the transcript row's source_mtime_ns)`.
+  - Last activity, per transcript copy, is the later of `sessions.end_time` and the row's `source_mtime_ns`, with
+    `sessions` joined on `file_path = source_path` (D6's join), so one environment's end time never prunes
+    another's copy and a stale end time never hides recent writes. A session with several transcript copies (one
+    moved within its environment) takes the latest, so it is due only when all of them are.
+  - A session is pruned only when every one of its transcripts' sources is gone, and so is the transcript its
+    `sessions` row records inside the same environment (a move no pass has copied yet): `os.stat` raising `ENOENT`
+    or `ENOTDIR`. Any other error (a `PermissionError`) skips that session with a problem line.
+  - A projects dir that can't be reached (renamed, unmounted, a sync gap), or that holds no `*/*.jsonl` at all
+    (present but empty, such as a mount point without its volume), would make all its sessions look gone, so it is
+    skipped whole with a problem line.
+  - A session whose project folder is gone is skipped with a problem line. So deleting a whole project folder means
+    its copies are never pruned. This is deliberate: it looks the same as a folder that is missing by accident, and
+    pruning only ever follows Claude Code's own cleanup, which deletes transcripts and leaves the folder.
+  - A missing `archive_dir` (an unmounted volume) skips the prune with one problem line that isn't logged, since
+    logging would recreate the folder.
+  - Sidecar copies are pruned with their session, even when a sidecar source still exists: the session is judged
+    by its transcripts.
+  - Each copy is unlinked under its file lock, and only if its row, read again under the lock, is still the one the
+    prune read (D3's key). Each row delete is conditional on that key too, so a copy a copier lands meanwhile stays.
   - Each `archive_path` is resolved and checked to be inside `archive_dir` before it is deleted; one that isn't is
-    skipped with a problem line.
+    skipped, its row kept, with a problem line.
+  - Problem lines are logged only when the log doesn't already hold them, so the same skip doesn't fill its 200
+    lines. Each session is pruned in its own try, so one failure doesn't stop the rest.
   - The files are unlinked first, and the row deletes committed after. A crash in between leaves rows whose copies
     are gone, which the next prune retries (and which no reader trusts, since `open_copy` fails on a missing copy).
-  - Empty folders left behind are removed, inside `archive_dir` only.
+  - Folders left empty are removed, inside `archive_dir` only. Lock files are never deleted (that is never safe
+    against a copier holding one), so a folder that still holds lock files stays.
 - A session with a source is never pruned, because its copy would come straight back.
 - The index row stays and becomes frozen again.
 

@@ -161,6 +161,11 @@ _COVERED = [
     (sql.ArchiveSQL.rebuild_candidates, "RebuildCandidate"),
     (sql.ArchiveSQL.indexed_archived_transcripts, "ArchivedTranscript"),
     (sql.ArchiveSQL.unindexed_archived_transcripts, "ArchivedTranscript"),
+    (sql.ArchiveSQL.status_files, "StatusFile"),
+    (sql.ArchiveSQL.status_files_unarchived, "StatusFile"),
+    (sql.ArchiveSQL.all_files, "ArchiveFile"),
+    (sql.ArchiveSQL.prune_candidates, "PruneCandidate"),
+    (sql.ArchiveSQL.session_files, "ArchiveFile"),
 ]
 
 

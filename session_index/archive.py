@@ -151,6 +151,20 @@ def recompress(conn: sqlite3.Connection, row: ArchiveFile, archive_dir: Path) ->
     return None
 
 
+def recopy(conn: sqlite3.Connection, row: ArchiveFile, archive_dir: Path) -> None:
+    """A fresh full copy of row's source over its copy (`archive verify --repair`), landing as a full copy does:
+    only if the row is still `row` (D3)."""
+    source = _Source(
+        path=Path(row.source_path),
+        dest=archive_dir / row.archive_path,
+        archive_path=row.archive_path,
+        session_id=row.session_id,
+        source_env=row.source_env,
+        is_transcript=bool(row.is_transcript),
+    )
+    _full_copy(conn, source, row)
+
+
 # -- one file -------------------------------------------------------------------------------
 
 

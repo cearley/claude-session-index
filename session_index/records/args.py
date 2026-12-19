@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 A = TypeVar("A", bound="DataclassInstance")
 
 # The namespace keys argparse adds for routing, not as options: the subparser dests and set_defaults(func=).
-DISPATCH_KEYS = frozenset({"command", "func", "audit_command", "report_command"})
+DISPATCH_KEYS = frozenset({"command", "func", "archive_command", "audit_command", "report_command"})
 
 
 def args_as(cls: type[A], namespace: argparse.Namespace) -> A:
@@ -217,3 +217,17 @@ class IndexArgs:
     backfill: bool
     force: bool
     session: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArchiveStatusArgs:
+    db_path: Path
+    projects_dirs: tuple[Path, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArchiveVerifyArgs:
+    db_path: Path
+    projects_dirs: tuple[Path, ...]
+    recompress: bool
+    repair: bool

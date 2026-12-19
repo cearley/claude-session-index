@@ -39,6 +39,9 @@ HELP_CASES = {
     "topics": ["topics"],
     "stats": ["stats"],
     "index": ["index"],
+    "archive": ["archive"],
+    "archive-status": ["archive", "status"],
+    "archive-verify": ["archive", "verify"],
 }
 
 ERROR_CASES = {

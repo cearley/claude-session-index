@@ -1,0 +1,9 @@
+usage: sessions "query" | sessions <command> [options] archive [-h] {status,verify} ...
+
+positional arguments:
+  {status,verify}
+    status         Sessions, files and sizes archived, and what needs attention
+    verify         Check every copy against its checksum and its unchanged source
+
+options:
+  -h, --help       show this help message and exit

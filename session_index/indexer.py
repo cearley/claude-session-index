@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import cast
 
 try:
-    from . import archive, config, parsing, schema, transcripts
+    from . import archive, archive_admin, config, parsing, schema, transcripts
     from .records import DateRange, DbStats, Event, FileTouch, ModelUsage, TextEnum
     from .schema import delete_orphan_projects
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
@@ -33,6 +33,7 @@ try:
     from .sql import connect as sql_connect
 except ImportError:
     import archive
+    import archive_admin
     import config
     import parsing
     import schema
@@ -707,6 +708,7 @@ class SessionIndexer:
                 self.db.commit()
             stats["skipped" if outcome is IndexOutcome.UNCHANGED else outcome.value] += 1
         self._rebuild_archived({path.stem for path, _ in session_files}, force, stats)
+        archive_admin.prune(self.db, self.archive_dir, config.get_archive_keep_days())  # D8: only when set
 
         _prune_projects(self.db)
         print(
@@ -724,6 +726,7 @@ class SessionIndexer:
             existing = self.db.execute(IndexerSQL.incremental_existing, (session_path.stem,)).fetchone()
             stats[self._index_file(session_path, source_env, force, existing).value] += 1
         self._rebuild_archived(visited, force, stats)
+        archive_admin.prune(self.db, self.archive_dir, config.get_archive_keep_days())  # D8: only when set
 
         _prune_projects(self.db)
         return stats

@@ -1,4 +1,5 @@
--- Queries of session_index/archive.py and transcripts.py, loaded as session_index.sql.ArchiveSQL (A1 D2).
+-- Queries of session_index/archive.py, transcripts.py and archive_admin.py, loaded as
+-- session_index.sql.ArchiveSQL (A1 D2).
 
 -- name: has_archive_table
 -- Whether the DB has reached schema step 15; a copier on an older DB writes copies without rows.
@@ -57,3 +58,49 @@ SELECT a.session_id, a.source_path AS file_path, a.source_env FROM archive_files
 WHERE a.is_transcript AND substr(a.session_id, 1, length(?)) = ?
   AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.session_id = a.session_id)
 ORDER BY a.session_id, a.source_path
+
+-- name: status_files
+-- `archive status` (D7): every archived file, flagged when sessions has a row at its path (D6's join), then every
+-- indexed session with no copy at its recorded path. The caller stats each transcript.
+SELECT a.session_id, a.source_env, a.source_path AS file_path, a.is_transcript, a.source_size, a.compressed_size,
+       EXISTS (SELECT 1 FROM sessions s WHERE s.file_path = a.source_path) AS indexed
+FROM archive_files a
+UNION ALL
+SELECT s.session_id, s.source_env, s.file_path, 1, NULL, NULL, 1 FROM sessions s
+WHERE NOT EXISTS (SELECT 1 FROM archive_files a WHERE a.source_path = s.file_path AND a.is_transcript)
+ORDER BY 1, 2, 3
+
+-- name: status_files_unarchived
+-- status_files on a DB without archive_files (not migrated yet): every indexed session, none with a copy.
+SELECT session_id, source_env, file_path, 1 AS is_transcript, NULL AS source_size, NULL AS compressed_size,
+       1 AS indexed
+FROM sessions ORDER BY 1, 2, 3
+
+-- name: all_files
+SELECT source_path, session_id, source_env, is_transcript, archive_path, archive_ino, source_size,
+       source_mtime_ns, sha256, members, tail_offset, tail_sha256, compressed_size, archived_at
+FROM archive_files ORDER BY archive_path
+
+-- name: prune_candidates
+-- Archived sessions, keyed by (source_env, session_id), whose last activity is before ? (Unix seconds) (D8): per
+-- transcript, the later of the end_time of the sessions row recorded at its path (D6's join) and the copy's
+-- source_mtime_ns, then the latest per session. The caller keeps those whose sources are all gone.
+SELECT a.source_env, a.session_id
+FROM archive_files a LEFT JOIN sessions s ON s.file_path = a.source_path
+WHERE a.is_transcript
+GROUP BY a.source_env, a.session_id
+HAVING MAX(max(COALESCE(CAST(strftime('%s', s.end_time) AS INTEGER), 0), a.source_mtime_ns / 1000000000)) < ?
+ORDER BY a.source_env, a.session_id
+
+-- name: indexed_path
+-- The transcript path the sessions row records for a session id, if any.
+SELECT file_path FROM sessions WHERE session_id = ?
+
+-- name: session_files
+SELECT source_path, session_id, source_env, is_transcript, archive_path, archive_ino, source_size,
+       source_mtime_ns, sha256, members, tail_offset, tail_sha256, compressed_size, archived_at
+FROM archive_files WHERE source_env = ? AND session_id = ? ORDER BY archive_path
+
+-- name: delete_file
+-- A pruned copy's row, only while it is still the row the prune read (D3's started-from key).
+DELETE FROM archive_files WHERE source_path = ? AND source_size = ? AND source_mtime_ns = ? AND archive_ino = ?

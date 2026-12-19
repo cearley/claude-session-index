@@ -162,7 +162,7 @@ When a copy holds more than 64 gzip members, the next index pass or background c
 #### Scenario: verify --recompress
 - **WHEN** `sessions archive verify --recompress` runs over a clean archive with multi-member copies
 - **THEN** each SHALL then hold one member and decompress to the same bytes as before
-- Source: `tests/test_archive.py::test_verify_recompress_leaves_one_member` (written in this change)
+- Source: `tests/test_archive_admin.py::test_verify_recompress_leaves_one_member` (written in this change)
 
 #### Scenario: Chain mismatch
 - **WHEN** a copy due for recompression doesn't match its recorded hash chain
@@ -224,22 +224,22 @@ It SHALL ignore temporary and lock files, and SHALL NOT migrate the DB.
 #### Scenario: Status after archiving
 - **WHEN** two fixture sessions are archived and one's transcript is then removed
 - **THEN** `sessions archive status` SHALL report 2 sessions archived and 1 with no source left
-- Source: `tests/test_archive.py::test_archive_status_counts` (written in this change)
+- Source: `tests/test_archive_admin.py::test_archive_status_counts` (written in this change)
 
 #### Scenario: Projects directory configured twice
 - **WHEN** the same projects directory is reached through two configured paths
 - **THEN** its sessions SHALL be archived once per path, and `status` SHALL count them as archived more than once
-- Source: `tests/test_archive.py::test_status_counts_duplicate_copies` (written in this change)
+- Source: `tests/test_archive_admin.py::test_status_counts_duplicate_copies` (written in this change)
 
 #### Scenario: DB without the archive table
 - **WHEN** `sessions archive status` or `sessions archive verify` runs on a DB that hasn't been migrated
 - **THEN** each SHALL report an empty archive and exit 0, and the DB SHALL stay unmigrated
-- Source: `tests/test_archive.py::test_status_and_verify_on_a_db_without_the_table` (written in this change)
+- Source: `tests/test_archive_admin.py::test_status_and_verify_on_a_db_without_the_table` (written in this change)
 
 #### Scenario: Temporary files
 - **WHEN** an archive folder holds a temporary file
 - **THEN** `status` SHALL leave it out of its counts, and `verify` SHALL NOT report it
-- Source: `tests/test_archive.py::test_status_and_verify_ignore_temp_files` (written in this change)
+- Source: `tests/test_archive_admin.py::test_status_and_verify_ignore_temp_files` (written in this change)
 
 ### Requirement: sessions archive verify
 `sessions archive verify` SHALL check every copy, up to its recorded length, against its recorded hash chain, and against its source when that is unchanged since the copy, counting a changed source as pending. It SHALL print each mismatch, unreadable or missing copy and a summary, and exit 1 if any, else 0. It SHALL NOT change the archive unless given `--recompress` or `--repair`.
@@ -247,90 +247,90 @@ It SHALL ignore temporary and lock files, and SHALL NOT migrate the DB.
 #### Scenario: Clean archive
 - **WHEN** every copy matches its checksum and its unchanged source
 - **THEN** `sessions archive verify` SHALL report 0 mismatches and exit 0
-- Source: `tests/test_archive.py::test_verify_passes_on_a_clean_archive` (written in this change)
+- Source: `tests/test_archive_admin.py::test_verify_passes_on_a_clean_archive` (written in this change)
 
 #### Scenario: Corrupted copy
 - **WHEN** an archived file's bytes are altered after it was made
 - **THEN** `sessions archive verify` SHALL name that file and exit 1
-- Source: `tests/test_archive.py::test_verify_reports_a_corrupted_copy` (written in this change)
+- Source: `tests/test_archive_admin.py::test_verify_reports_a_corrupted_copy` (written in this change)
 
 #### Scenario: Missing copy
 - **WHEN** a row's copy has been deleted from the archive directory
 - **THEN** `sessions archive verify` SHALL name it as missing and exit 1
-- Source: `tests/test_archive.py::test_verify_reports_a_missing_copy` (written in this change)
+- Source: `tests/test_archive_admin.py::test_verify_reports_a_missing_copy` (written in this change)
 
 #### Scenario: Unreadable copy
 - **WHEN** a copy is not valid gzip
 - **THEN** `sessions archive verify` SHALL name it as unreadable and exit 1
-- Source: `tests/test_archive.py::test_verify_reports_an_unreadable_copy` (written in this change)
+- Source: `tests/test_archive_admin.py::test_verify_reports_an_unreadable_copy` (written in this change)
 
 #### Scenario: Multi-member copy
 - **WHEN** a transcript's copy holds three members and its source is unchanged
 - **THEN** `sessions archive verify` SHALL check the whole decompressed stream against its checksum and its source, and exit 0
-- Source: `tests/test_archive.py::test_verify_checks_a_multi_member_copy`, `tests/test_archive.py::test_hash_chain_matches_a_recomputation` (written in this change)
+- Source: `tests/test_archive_admin.py::test_verify_checks_a_multi_member_copy`, `tests/test_archive.py::test_hash_chain_matches_a_recomputation` (written in this change)
 
 #### Scenario: Verify leaves the archive alone
 - **WHEN** `sessions archive verify` runs without `--recompress`
 - **THEN** every copy's bytes and modified time SHALL be unchanged
-- Source: `tests/test_archive.py::test_verify_without_recompress_leaves_the_archive_alone` (written in this change)
+- Source: `tests/test_archive_admin.py::test_verify_without_recompress_leaves_the_archive_alone` (written in this change)
 
 #### Scenario: Dropped member
 - **WHEN** one member is removed from a multi-member copy, each remaining member passing its CRC
 - **THEN** `sessions archive verify` SHALL report a mismatch for that copy and exit 1
-- Source: `tests/test_archive.py::test_verify_detects_a_dropped_member` (written in this change)
+- Source: `tests/test_archive_admin.py::test_verify_detects_a_dropped_member` (written in this change)
 
 #### Scenario: Unfinished append
 - **WHEN** a copy has bytes past its recorded length
 - **THEN** `sessions archive verify` SHALL check only the recorded length and SHALL NOT report a mismatch for it
-- Source: `tests/test_archive.py::test_verify_ignores_bytes_past_the_valid_length` (written in this change)
+- Source: `tests/test_archive_admin.py::test_verify_ignores_bytes_past_the_valid_length` (written in this change)
 
 #### Scenario: verify --repair
 - **WHEN** `sessions archive verify --repair` runs with one corrupted copy whose source is unchanged, and one whose source is gone
 - **THEN** the first SHALL get a fresh full copy, and the second SHALL stay reported
-- Source: `tests/test_archive.py::test_verify_repair_recopies_flagged_files_with_an_unchanged_source` (written in this change)
+- Source: `tests/test_archive_admin.py::test_verify_repair_recopies_flagged_files_with_an_unchanged_source` (written in this change)
 
 #### Scenario: Source changed since its copy
 - **WHEN** a source file has changed since its copy was made, and the copy matches its checksum
 - **THEN** `sessions archive verify` SHALL count it as pending, not a mismatch, and exit 0
-- Source: `tests/test_archive.py::test_verify_counts_a_changed_source_as_pending` (written in this change)
+- Source: `tests/test_archive_admin.py::test_verify_counts_a_changed_source_as_pending` (written in this change)
 
 ### Requirement: Optional pruning by age
-When `archive_keep_days` is a whole number of 1 or more, an index pass SHALL delete the copies of each session, per environment, that has no source left and whose last activity (its end time, or else its transcript's modified time) is older than that many days, keeping its index row. Otherwise copies SHALL be kept forever. A session with a source SHALL never be pruned, and nothing outside the archive directory SHALL be deleted.
+When `archive_keep_days` is a whole number of 1 or more, an index pass SHALL delete the copies of each session, per environment, that has no source left and whose last activity (its end time or its transcript's modified time, whichever is later) is older than that many days, keeping its index row. Otherwise copies SHALL be kept forever. A session with a source SHALL never be pruned, and nothing outside the archive directory SHALL be deleted.
 
 #### Scenario: Old session without a source
 - **WHEN** `archive_keep_days` is 30, and an archived session's transcript is gone and its last activity was 40 days ago
 - **THEN** the next index pass SHALL delete its copies, and its row SHALL remain searchable
-- Source: `tests/test_archive.py::test_prune_deletes_old_copies_without_a_source` (written in this change)
+- Source: `tests/test_archive_admin.py::test_prune_deletes_old_copies_without_a_source` (written in this change)
 
 #### Scenario: Source still present
 - **WHEN** `archive_keep_days` is 30, and an archived session's transcript still exists, with its last activity 40 days ago
 - **THEN** its copies SHALL be kept
-- Source: `tests/test_archive.py::test_prune_keeps_copies_with_a_source` (written in this change)
+- Source: `tests/test_archive_admin.py::test_prune_keeps_copies_with_a_source` (written in this change)
 
 #### Scenario: No end time
-- **WHEN** `archive_keep_days` is 30, and an archived session without a source has no end time and a transcript modified 40 days ago
+- **WHEN** `archive_keep_days` is 30, and an archived session without a source has no end time, so its last activity is its transcript's modified time, 40 days ago
 - **THEN** the next index pass SHALL delete its copies
-- Source: `tests/test_archive.py::test_prune_uses_the_transcript_mtime_without_an_end_time` (written in this change)
+- Source: `tests/test_archive_admin.py::test_prune_uses_the_transcript_mtime_without_an_end_time` (written in this change)
 
 #### Scenario: Same session id in two environments
 - **WHEN** a session id is archived in two environments, and only one environment's source is gone
 - **THEN** only that environment's copies SHALL be pruned
-- Source: `tests/test_archive.py::test_prune_is_per_environment` (written in this change)
+- Source: `tests/test_archive_admin.py::test_prune_is_per_environment` (written in this change)
 
 #### Scenario: Recorded path outside the archive
 - **WHEN** a row's recorded copy resolves to a path outside the archive directory
 - **THEN** pruning SHALL NOT delete that file
-- Source: `tests/test_archive.py::test_prune_never_deletes_outside_the_archive_dir` (written in this change)
+- Source: `tests/test_archive_admin.py::test_prune_never_deletes_outside_the_archive_dir` (written in this change)
 
 #### Scenario: Crash during a prune
 - **WHEN** a prune has unlinked a session's copies and stops before deleting their rows
 - **THEN** the next index pass SHALL delete the rows it left behind
-- Source: `tests/test_archive.py::test_prune_retries_after_a_crash` (written in this change)
+- Source: `tests/test_archive_admin.py::test_prune_retries_after_a_crash` (written in this change)
 
 #### Scenario: No setting
 - **WHEN** `archive_keep_days` isn't set
 - **THEN** no copies SHALL be pruned
-- Source: `tests/test_archive.py::test_no_pruning_without_the_setting` (written in this change)
+- Source: `tests/test_archive_admin.py::test_no_pruning_without_the_setting` (written in this change)
 
 #### Scenario: Invalid setting
 - **WHEN** `archive_keep_days` is 0, -1 or `true`

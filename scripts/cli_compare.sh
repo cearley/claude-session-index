@@ -136,6 +136,8 @@ files --session @SID@ -n 5
 context @SID@ -n 3
 topics @SID@
 stats
+archive status
+archive verify
 EOF
 cat >"$w/cmds.priced" <<'EOF'
 cost
