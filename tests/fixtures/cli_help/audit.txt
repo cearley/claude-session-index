@@ -1,0 +1,8 @@
+usage: sessions "query" | sessions <command> [options] audit [-h] {first-tool} ...
+
+positional arguments:
+  {first-tool}
+    first-tool  Sessions whose first N tool calls never matched a tool name
+
+options:
+  -h, --help    show this help message and exit

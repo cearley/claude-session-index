@@ -1,0 +1,9 @@
+usage: sessions "query" | sessions <command> [options] friction [-h] [--by {project,skill}]
+                                                                [--days DAYS]
+                                                                [--include-automated]
+
+options:
+  -h, --help            show this help message and exit
+  --by {project,skill}  Group by
+  --days DAYS           Sessions active in the last N days
+  --include-automated   Include scratch/SDK/near-empty sessions

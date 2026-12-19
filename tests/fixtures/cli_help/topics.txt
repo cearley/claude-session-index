@@ -1,0 +1,7 @@
+usage: sessions "query" | sessions <command> [options] topics [-h] session_id
+
+positional arguments:
+  session_id  Session ID (full or prefix)
+
+options:
+  -h, --help  show this help message and exit

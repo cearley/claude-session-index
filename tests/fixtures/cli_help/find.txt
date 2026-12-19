@@ -1,0 +1,27 @@
+usage: sessions "query" | sessions <command> [options] find [-h] [--client CLIENT] [--tag TAG]
+                                                            [--tool TOOL] [--agent AGENT]
+                                                            [--skill SKILL] [--file FILE]
+                                                            [--date DATE] [--week | --days DAYS]
+                                                            [--project PROJECT]
+                                                            [--exclude-project EXCLUDE_PROJECT]
+                                                            [--compacted] [--env ENV]
+                                                            [--include-automated] [-n LIMIT]
+
+options:
+  -h, --help            show this help message and exit
+  --client CLIENT       Filter by client
+  --tag TAG             Filter by tag
+  --tool TOOL           Filter by tool used
+  --agent AGENT         Filter by agent used
+  --skill SKILL         Filter by skill/slash-command used
+  --file FILE           Filter by file path touched (substring)
+  --date DATE           Filter by date (YYYY-MM-DD)
+  --week                Sessions active in the last 7 days
+  --days DAYS           Sessions active in the last N days
+  --project PROJECT     Filter by project
+  --exclude-project EXCLUDE_PROJECT
+                        Exclude a project from results
+  --compacted           Only compacted sessions
+  --env ENV             Environment name as shown in env:<name>, a config dir path, or "current"
+  --include-automated   Include scratch/SDK/near-empty sessions
+  -n LIMIT, --limit LIMIT

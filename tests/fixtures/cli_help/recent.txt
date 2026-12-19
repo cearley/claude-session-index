@@ -1,0 +1,11 @@
+usage: sessions "query" | sessions <command> [options] recent [-h] [--env ENV]
+                                                              [--include-automated]
+                                                              [n]
+
+positional arguments:
+  n
+
+options:
+  -h, --help           show this help message and exit
+  --env ENV            Environment name as shown in env:<name>, a config dir path, or "current"
+  --include-automated  Include scratch/SDK/near-empty sessions
