@@ -103,7 +103,7 @@ smaller one arriving. A lower complexipy score needs no flag, because complexipy
 | `parsing.py::scan_transcript` | 78 | A2 | Subagent transcripts add per-entry extraction here. |
 | `analyzer.py::extract_exchanges` | 37 | A1/A2 | The archive fallback reads go through it. Split `analyzer.py` into its two responsibilities (see Deferred below). |
 | `analyzer.py::format_analytics` | 37 | A1/A2 | Same `analyzer.py` split. |
-| `indexer.py::SessionIndexer._parse_session` | 27 | whichever item next changes it | |
+| `indexer.py::SessionIndexer._parse_session` | 27 | whichever item next changes it | When it's next changed, type its upsert dict as a record; that removes the `cast`s A0c left in the `_upsert_*` writers. |
 | `analyzer.py::format_context` | 25 | A1/A2 | Same `analyzer.py` split. |
 | `indexer.py::SessionIndexer.backfill_all` | 24 | A1, first | The archive sweep runs on every index pass. |
 | `indexer.py::SessionIndexer.index_incremental` | 24 | A1, first | Same as `backfill_all`. |
@@ -138,7 +138,6 @@ smaller one arriving. A lower complexipy score needs no flag, because complexipy
 | `analyzer.extract_exchanges`/`last_messages` as a *third* raw-JSONL reader | DOMAIN.md invariant 4 currently names two parsing-boundary readers (`SessionIndexer._parse_session` / `parsing.scan_transcript` post-P0, and `topic_capture.py`'s tail-reader); these `analyzer.py` functions are a third, narrower one (read for display of an already-identified session, never to establish identity or index). DOMAIN.md invariant 4 should be updated to name all three. |
 | `indexer.py::main()` (the `session-index` entry point) | Explicitly out of scope per the plan: not in complexipy's failure list, and serves direct indexer control (`--backfill`, `--incremental`, single-session re-index, `--stats`) that `sessions index` doesn't fully overlap with. |
 | Complexipy threshold check in CI/lint-delta | Done locally in A0b: `just lint` ratchets complexipy scores against `lint-baseline.json`. CI doesn't run it yet. |
-| `topic_capture.load_state` | A state file holding valid JSON that isn't an object (for example `[]`) comes back as-is, despite `-> dict`, and `STATE_FILE.exists()` sits outside the `try`. Found in A0b's review. Whichever item next changes `topic_capture.py` fixes it; an input for A0c's proposal. |
 
 ## Open items to revisit
 

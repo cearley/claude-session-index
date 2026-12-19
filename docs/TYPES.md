@@ -13,7 +13,7 @@ improves item by item. This page covers *Rust-shaped*, which only review can che
 | Python (3.10 floor) | Rust | Notes |
 |---|---|---|
 | `@dataclass(frozen=True, slots=True, kw_only=True)` | `struct` | Frozen, because Rust values are immutable by default. `kw_only` keeps construction explicit, like a struct literal. |
-| `class CostGrouping(str, Enum)` | `enum CostGrouping { Project, Model, Env, Day }` | Use `str, Enum` rather than `StrEnum`, which needs 3.11. Values are the strings the CLI and DB use. |
+| `class CostGrouping(TextEnum)` | `enum CostGrouping { Project, Model, Env, Day }` | `records.TextEnum` is a `str, Enum` whose members print and format as their value on every version (a plain one prints `Class.MEMBER`, and `StrEnum` needs 3.11). Values are the strings the CLI and DB use; write `.value` at the DB boundary. |
 | Union of dataclasses, each with a `kind: Literal["..."]` field | `enum` with data | Narrow it with `match`; strict pyright reports a missing case (`reportMatchNotExhaustive`). An `if x.kind == ...` chain gets no such check. |
 | `X \| None` | `Option<X>` | Never use a sentinel value (`""`, `0`, `-1`) to mean "missing". |
 | `list[X]`, `tuple[X, ...]` | `Vec<X>` | Use `tuple` for a fixed record only when it's private. Otherwise use a dataclass. |
@@ -35,7 +35,7 @@ improves item by item. This page covers *Rust-shaped*, which only review can che
 
 ## Worked example: `parsing.TranscriptFacts`
 
-Here is part of it as it is today:
+Here is part of it as it was before A0c:
 
 ```python
 @dataclass
@@ -55,7 +55,7 @@ map, and `str | None` is `Option<String>`. Two kinds of field don't map:
 - **`list[dict]`**: each dict has fixed keys, so it should be a dataclass.
 - **The dataclass itself**: it's mutable, and its fields are positional.
 
-Rust-shaped, the target for A0c:
+Rust-shaped, as A0c made it (`session_index/records/transcript.py`, in part):
 
 ```python
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -68,7 +68,7 @@ class ModelUsage:
     cache_read_input_tokens: int
 
 
-class EventKind(str, Enum):
+class EventKind(TextEnum):
     TOOL = "tool"
     AGENT = "agent"
     SKILL = "skill"
@@ -145,11 +145,12 @@ pub struct TranscriptFacts {
 }
 ```
 
-`ModelUsage` and `Event` use the keys that `parsing.py` writes today (`_extract_model_usage` and
-`_add_event`). A0c makes the change, and its characterization tests keep the CLI output
-byte-identical. One loose end: `_add_event` takes an untyped `detail` and stringifies it, so for an API
-error the stored text is the Python repr of the error object, truncated. A0c decides whether that stays
-text or becomes a small type of its own.
+`ModelUsage` and `Event` use the keys that `parsing.py` wrote before (`_extract_model_usage` and
+`_add_event`), and the indexer writes the same rows, with `kind.value` as the stored text. `Event.detail`
+stays text (A0c's D8): `_add_event` stringifies it, so for an API error the stored text is the Python
+repr of the error object, truncated. Query results follow the same pattern: each query has a row record in
+`session_index/records/`, built by `rows_as`/`row_as`, which fail when the columns aren't exactly the
+record's fields, and `tests/test_records.py` checks the columns of every query mapped through them against its record.
 
 ## Why not pydantic or msgspec
 

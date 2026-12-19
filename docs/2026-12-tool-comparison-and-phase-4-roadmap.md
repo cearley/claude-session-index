@@ -233,7 +233,7 @@ a pre-existing one; pyright is strict and ruff selects `ANN`, both ratcheted; th
 `self.conn` findings are gone; `docs/TYPES.md` exists; the full test suite passes and CLI output doesn't change;
 TECH-DEBT.md has the per-function plan.
 
-**A0c. Typed records (code health; do after A0b, before A1).** *Proposed 2026-12-18. OpenSpec change: `openspec/changes/typed-records/`.*
+**A0c. Typed records (code health; do after A0b, before A1).** *Approved 2026-12-18 (#21). Done 2026-12-18: pyright strict findings 1,643 → 914 (target ≤ 1,150). OpenSpec change: `openspec/changes/typed-records/`.*
 Most of the query API passes data around as dicts. About 40 functions return `dict` or `list[dict]`, mostly
 `dict(sqlite3.Row)` from `search.py` and `analyzer.py`, and the CLI formats them by key. Under strict
 checking every key read is an unknown type, and the shape maps to Rust as a `HashMap<String, Value>`, not a
@@ -248,7 +248,8 @@ Work:
 - The CLI's table, CSV, Markdown and JSON output read the dataclasses. JSON goes through explicit `to_json`,
   so key names and order stay exactly as they are.
 - `parsing.TranscriptFacts` and the indexer's upsert dict get the same treatment where they cross a module
-  boundary.
+  boundary. (Done for `TranscriptFacts`; the upsert dict stays inside the indexer and goes with `_parse_session`'s
+  refactor, `docs/TECH-DEBT.md`.)
 
 *Acceptance:* no public function in `search.py`/`analyzer.py` returns `dict`/`list[dict]`; the
 characterization tests and an old-vs-new CLI comparison on a DB copy show byte-identical output; pyright strict
