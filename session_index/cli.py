@@ -1077,6 +1077,7 @@ def main():
         sys.exit(0)
 
     _resolve_dot_project(args)
+    config.report_problems()
 
     # Resolve paths; ensure_indexed auto-backfills on first use.
     args.db_path = Path(args.db_path) if args.db_path else config.get_db_path()

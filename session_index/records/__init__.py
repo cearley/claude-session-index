@@ -1,6 +1,7 @@
 """Typed records for query results, the checked row mapping, and closed string sets (docs/TYPES.md).
 
-Split by area (base, search, analyzer, transcript); every name is re-exported here, so callers write `records.X`.
+Split by area (base, search, analyzer, transcript, settings); every name is re-exported here, so callers write
+`records.X`.
 Standard library only, so the script-mode import fallbacks keep working."""
 
 from .analyzer import (
@@ -58,6 +59,7 @@ from .search import (
     TopicBrief,
     TopicEntry,
 )
+from .settings import Config
 from .transcript import Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
 
 __all__ = [
@@ -67,6 +69,7 @@ __all__ = [
     "Analytics",
     "BucketModelUsage",
     "ClientTime",
+    "Config",
     "ContentMatch",
     "Context",
     "ContextError",

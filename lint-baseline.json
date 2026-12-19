@@ -107,7 +107,7 @@
       {
         "file": "session_index/cli.py",
         "rule": "PLR0915",
-        "message": "Too many statements (144 > 35)",
+        "message": "Too many statements (145 > 35)",
         "count": 1
       },
       {
@@ -119,7 +119,7 @@
       {
         "file": "session_index/config.py",
         "rule": "PLR0911",
-        "message": "Too many return statements (7 > 4)",
+        "message": "Too many return statements (6 > 4)",
         "count": 1
       },
       {
@@ -132,12 +132,6 @@
         "file": "session_index/config.py",
         "rule": "PLR1702",
         "message": "Too many nested blocks (4 > 3)",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "SIM108",
-        "message": "Use ternary operator `p = Path(override).expanduser() if override else Path(get_config()[\"db_path\"]).expanduser()` instead of `if`-`else`-block",
         "count": 1
       },
       {
@@ -1260,110 +1254,14 @@
       },
       {
         "file": "session_index/config.py",
-        "rule": "reportMissingTypeArgument",
-        "message": "Expected type arguments for generic class \"dict\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"map\" in function \"__init__\" Argument type is \"dict[str, str | int | list[str] | dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"args\" in function \"__new__\"",
-        "count": 5
-      },
-      {
-        "file": "session_index/config.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"backfill_all\" is partially unknown Type of \"backfill_all\" is \"(progress_interval: int = 100, force: bool = False) -> dict[Unknown, Unknown]\"",
         "count": 1
       },
       {
         "file": "session_index/config.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
-        "count": 8
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Return type, \"dict[Unknown, Unknown]\", is partially unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type is unknown",
-        "count": 8
-      },
-      {
-        "file": "session_index/config.py",
         "rule": "reportUnknownVariableType",
         "message": "Return type, \"dict[Unknown, Unknown]\", is partially unknown",
-        "count": 3
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"dict[str, str | int | list[str] | dict[Unknown, Unknown]]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"DEFAULTS\" is partially unknown Type of \"DEFAULTS\" is \"dict[str, str | int | list[str] | dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"_cached_config\" is partially unknown Type of \"_cached_config\" is \"dict[str, str | int | list[str] | dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"config\" is partially unknown Type of \"config\" is \"dict[str, str | int | list[str] | dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"configured\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"file_config\" is partially unknown Type of \"file_config\" is \"dict[Unknown, Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"key\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"p\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"val\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"value\" is unknown",
         "count": 1
       },
       {
@@ -3021,7 +2919,7 @@
       {
         "file": "session_index/cli.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (1094/500)",
+        "message": "Too many lines in module (1095/500)",
         "count": 1
       },
       {
