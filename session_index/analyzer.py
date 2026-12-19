@@ -123,7 +123,7 @@ def _extract_user_text(content) -> str:
 
 
 def extract_exchanges(
-    session_path: str | Path, query: str = None, limit: int = 10, max_chars: int = 1000
+    session_path: str | Path, query: str | None = None, limit: int = 10, max_chars: int = 1000
 ) -> list[dict]:
     """Extract user+assistant exchange pairs from JSONL.
 
@@ -268,7 +268,7 @@ def last_messages(session_path: str | Path, n_user: int = 3) -> dict:
     return {"user_prompts": user_prompts[-n_user:], "last_assistant": last_assistant}
 
 
-def get_context(session_id: str, query: str = None, limit: int = 10, db_path: Path = None) -> dict:
+def get_context(session_id: str, query: str | None = None, limit: int = 10, db_path: Path | None = None) -> dict:
     """Get conversation context for a session.
 
     Returns dict with session info + matching exchanges.
@@ -373,15 +373,15 @@ def format_context(result: dict) -> str:
 
 
 def analytics(
-    client: str = None,
-    project: str = None,
-    project_id: str = None,
+    client: str | None = None,
+    project: str | None = None,
+    project_id: str | None = None,
     week: bool = False,
     month: bool = False,
-    env: str = None,
+    env: str | None = None,
     include_automated: bool = False,
-    db_path: Path = None,
-    price_table: dict = None,
+    db_path: Path | None = None,
+    price_table: dict | None = None,
 ) -> dict:
     """Run analytics queries against sessions.db. Returns structured dict.
 
@@ -461,7 +461,7 @@ def _trends(conn, filters: Filters) -> dict:
     }
 
 
-def _breakdowns(conn, filters: Filters, price_table: dict = None) -> dict:
+def _breakdowns(conn, filters: Filters, price_table: dict | None = None) -> dict:
     """S2: sessions per environment, tokens per model (from session_models,
     N4's source), and usage per skill and per MCP server, all under the same
     filters as the rest of analytics()."""

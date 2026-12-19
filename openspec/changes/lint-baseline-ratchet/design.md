@@ -13,8 +13,9 @@ pyright, pylint, complexipy) on the given files, or on `just changed` (files tou
 | pylint | 5 | C0302 too-many-lines |
 | complexipy | 10 functions | see TECH-DEBT.md |
 
-A whole-package `just lint` takes about 4 s. With the strict settings of D8, pyright reports 207 errors (mostly
-`reportUnknown*` from untyped dicts and `sqlite3.Row`s), and ruff `ANN` adds 68 (46 unannotated arguments, 17
+A whole-package `just lint` takes about 4 s. With the strict settings of D8, pyright reports 1,793 errors
+(measured on `2406f3e` during implementation; the 207 first written here was a miscount), mostly
+`reportUnknown*` from untyped dicts and `sqlite3.Row`s, and ruff `ANN` adds 68 (46 unannotated arguments, 17
 missing public return types; no explicit `Any`).
 
 ## Decisions (for approval)

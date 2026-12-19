@@ -108,6 +108,12 @@ re-index; run `verify-config-resolution` on any change to projects-dir resolutio
   PRs #4–#13).
 - **Stay zero-dependency** unless an item says otherwise. The package has no runtime dependencies
   today.
+- **Refactor before you extend** (A0b). Every function over complexipy's threshold is recorded in
+  `lint-baseline.json`, and the ratchet fails if its score rises. So the item that next changes such a
+  function refactors it first, in its own `refactor:` commit with CLI output unchanged, and only then
+  extends it. `docs/TECH-DEBT.md` names the item for each function. The same goes for the size rules
+  (`too-many-*`, module line count): a module or function already over a limit isn't made bigger. The
+  ratchet enforces this already, because size-rule messages carry the count.
 
 ### Items
 
@@ -179,7 +185,7 @@ fixed queries file by file, then dynamic queries with `Filters`. Existing CLI ou
 suite pass; the live DB upgrades in place (after a backup) and `sqlite3 .schema` matches a fresh
 install; `find()`'s complexipy score drops.
 
-**A0b. Lint baseline, ratchet and strict typing checks (code health; do before A1).** *Proposed 2026-12-18.*
+**A0b. Lint baseline, ratchet and strict typing checks (code health; do before A1).** *Approved 2026-12-18. Done 2026-12-18.*
 `just lint` (and the local Stop-hook gate, which runs it) reports every finding in a touched file. Most of them
 predate the change, so a new finding looks like an old one, and each change ends with a hand count against the
 previous commit. A0 ran into this on every step. Current totals for `session_index/`: about 148 pyright
@@ -193,8 +199,9 @@ Work:
   `just lint-baseline` rewrites the file. A finding that gets fixed leaves the baseline the next time it is
   rewritten, so the baseline only shrinks.
 - **Strict typing checks.** The goal is well-typed code whose types map naturally to Rust (a possible
-  future port): structs, enums and serde. pyright moves from `standard` to `strict` (207 errors today,
-  mostly unknown types from untyped dicts and rows), and ruff adds `ANN` (68 missing annotations today)
+  future port): structs, enums and serde. pyright moves from `standard` to `strict` (1,793 errors on
+  `2406f3e`, not the 207 first estimated, mostly unknown types from untyped dicts and rows), and ruff adds
+  `ANN` (68 missing annotations today)
   including `ANN401` (no explicit `Any`). Both go under the ratchet, so new code must be fully typed from
   the start. The mechanical part is fixed here: implicit-Optional defaults (`x: str = None` becomes
   `x: str | None = None`), and `self.conn` possibly being None (one "connected" accessor that raises a clear

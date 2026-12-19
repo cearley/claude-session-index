@@ -72,8 +72,12 @@ select = [
     "RET",     # flake8-return
     "ARG",     # unused arguments
     "PLR",     # pylint refactor: function and class size
+    "ANN",     # flake8-annotations, including ANN401 (no explicit Any)
 ]
 # Cognitive complexity is enforced by complexipy, so C90 is not selected.
+# PLR2004 (magic-value-comparison) is off: its values are well-known numbers (exchange counts, prefix
+# lengths), and naming them adds noise, not meaning (A0b, D7).
+ignore = ["PLR2004"]
 extend-select = [
     "PLR0904", # too-many-public-methods (preview)
     "PLR1702", # too-many-nested-blocks (preview)
@@ -90,7 +94,7 @@ max-nested-blocks = 3
 [tool.pyright]
 include = ["session_index"]
 pythonVersion = "3.10"
-typeCheckingMode = "standard"
+typeCheckingMode = "strict"
 reportUnusedVariable = "error"
 reportUnusedImport = "error"
 

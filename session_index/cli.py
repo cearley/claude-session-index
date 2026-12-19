@@ -457,7 +457,7 @@ def _indexed_env_dirs(db_path) -> list[str]:
     searcher = SessionSearch(db_path=db_path)
     searcher.connect()
     try:
-        return env_dirs(searcher.conn)
+        return env_dirs(searcher.db)
     finally:
         searcher.close()
 

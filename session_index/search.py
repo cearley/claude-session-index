@@ -399,9 +399,16 @@ def _role_filter(mine: bool, claude: bool) -> str | None:
 
 
 class SessionSearch:
-    def __init__(self, db_path: Path = None):
+    def __init__(self, db_path: Path | None = None):
         self.db_path = db_path or config.get_db_path()
-        self.conn = None
+        self.conn: sqlite3.Connection | None = None
+
+    @property
+    def db(self) -> sqlite3.Connection:
+        """The open connection; raises if connect() hasn't been called (or close() has)."""
+        if self.conn is None:
+            raise RuntimeError("SessionSearch is not connected; call connect() first")
+        return self.conn
 
     def connect(self):
         self.conn = sql_connect(self.db_path)
@@ -409,6 +416,7 @@ class SessionSearch:
     def close(self):
         if self.conn:
             self.conn.close()
+            self.conn = None
 
     def search(
         self, query: str, limit: int = 20, mine: bool = False, claude: bool = False, include_automated: bool = False
@@ -432,7 +440,7 @@ class SessionSearch:
 
         matches = []
         seen = set()
-        for row in self.conn.execute(SearchSQL.search_content, params).fetchall():
+        for row in self.db.execute(SearchSQL.search_content, params).fetchall():
             if row["session_id"] in seen:
                 continue
             seen.add(row["session_id"])
@@ -442,7 +450,7 @@ class SessionSearch:
 
         results = []
         for match in matches:
-            srow = self.conn.execute(
+            srow = self.db.execute(
                 SearchSQL.search_result_session,
                 (match["session_id"],),
             ).fetchone()
@@ -457,21 +465,21 @@ class SessionSearch:
 
     def find(
         self,
-        client: str = None,
-        tag: str = None,
-        tool: str = None,
-        agent: str = None,
-        skill: str = None,
-        file: str = None,
-        date: str = None,
+        client: str | None = None,
+        tag: str | None = None,
+        tool: str | None = None,
+        agent: str | None = None,
+        skill: str | None = None,
+        file: str | None = None,
+        date: str | None = None,
         week: bool = False,
-        days: int = None,
-        project: str = None,
-        project_id: str = None,
-        exclude_project: str = None,
-        has_compaction: bool = None,
-        env: str = None,
-        branch: str = None,
+        days: int | None = None,
+        project: str | None = None,
+        project_id: str | None = None,
+        exclude_project: str | None = None,
+        has_compaction: bool | None = None,
+        env: str | None = None,
+        branch: str | None = None,
         include_automated: bool = False,
         limit: int = 20,
     ) -> list[dict]:
@@ -491,10 +499,10 @@ class SessionSearch:
             .since(_window_cutoff(week, days))
             .like("not_project", exclude_project)
             .flag("has_compaction", has_compaction)
-            .env(self.conn, env)
+            .env(self.db, env)
             .like("branch", branch)
         )
-        rows = self.conn.execute(_FIND.render(f), [*f.params, limit]).fetchall()
+        rows = self.db.execute(_FIND.render(f), [*f.params, limit]).fetchall()
 
         results = []
         for row in rows:
@@ -506,23 +514,23 @@ class SessionSearch:
     def resolve_session_prefix(self, sid: str) -> str | None:
         """See `resolve_session_id`: prefix lookup used by every command that
         takes a session ID. Raises AmbiguousSessionId on several matches."""
-        return resolve_session_id(self.conn, sid)
+        return resolve_session_id(self.db, sid)
 
     def session_header(self, session_id: str) -> dict | None:
         """title_display/start_time/project_name for one session's header
         banner (e.g. `sessions topics`'s box-drawing header)."""
-        row = self.conn.execute(SearchSQL.session_header, (session_id,)).fetchone()
+        row = self.db.execute(SearchSQL.session_header, (session_id,)).fetchone()
         return dict(row) if row else None
 
     def topics(self, session_id: str) -> list[dict]:
         """Get topic timeline for a session."""
-        rows = self.conn.execute(
+        rows = self.db.execute(
             SearchSQL.topic_timeline,
             (session_id,),
         ).fetchall()
         return [dict(r) for r in rows]
 
-    def recent(self, n: int = 10, env: str = None, include_automated: bool = False) -> list[dict]:
+    def recent(self, n: int = 10, env: str | None = None, include_automated: bool = False) -> list[dict]:
         """Get N most recent sessions."""
         return self.find(limit=n, env=env, include_automated=include_automated)
 
@@ -539,53 +547,57 @@ class SessionSearch:
                 except ImportError:
                     return {"error": "SessionIndexer not available"}
         indexer = SessionIndexer(self.db_path)
-        indexer.conn = self.conn
+        indexer.conn = self.db
         return indexer.get_stats()
 
-    def tools_usage(self, tool_name: str = None, limit: int = 20) -> list[dict]:
+    def tools_usage(self, tool_name: str | None = None, limit: int = 20) -> list[dict]:
         """Find sessions using a specific tool, or show top tools."""
         if tool_name:
-            rows = self.conn.execute(
+            rows = self.db.execute(
                 SearchSQL.sessions_using_tool,
                 (f"%{tool_name}%", limit),
             ).fetchall()
         else:
-            rows = self.conn.execute(
+            rows = self.db.execute(
                 SearchSQL.top_tools,
                 (limit,),
             ).fetchall()
         return [dict(r) for r in rows]
 
-    def skills_usage(self, skill_name: str = None, limit: int = 20) -> list[dict]:
+    def skills_usage(self, skill_name: str | None = None, limit: int = 20) -> list[dict]:
         """Find sessions using a specific skill/slash command, or show top skills."""
         if skill_name:
-            rows = self.conn.execute(
+            rows = self.db.execute(
                 SearchSQL.sessions_using_skill,
                 (f"%{skill_name}%", limit),
             ).fetchall()
         else:
-            rows = self.conn.execute(
+            rows = self.db.execute(
                 SearchSQL.top_skills,
                 (limit,),
             ).fetchall()
         return [dict(r) for r in rows]
 
     def files_usage(
-        self, path_substring: str = None, session_id: str = None, limit: int = 20, include_automated: bool = False
+        self,
+        path_substring: str | None = None,
+        session_id: str | None = None,
+        limit: int = 20,
+        include_automated: bool = False,
     ) -> list[dict]:
         """Sessions that touched a given file, newest first, or everything
         touched in one session (N2, fixes G2, serves UC2). The path search
         leaves automated sessions out unless `include_automated`; naming one
         session lists its files whatever its flag."""
         if session_id:
-            rows = self.conn.execute(
+            rows = self.db.execute(
                 SearchSQL.files_in_session,
                 (session_id,),
             ).fetchall()
             return [dict(r) for r in rows]
 
         like = _like_contains(path_substring) if path_substring else "%"
-        rows = self.conn.execute(
+        rows = self.db.execute(
             SearchSQL.sessions_touching_path,
             (like, like, 1 if include_automated else 0, limit),
         ).fetchall()
@@ -594,11 +606,11 @@ class SessionSearch:
     def activity(
         self,
         by: str = "day",
-        start: str = None,
-        end: str = None,
-        project: str = None,
-        project_id: str = None,
-        client: str = None,
+        start: str | None = None,
+        end: str | None = None,
+        project: str | None = None,
+        project_id: str | None = None,
+        client: str | None = None,
         include_automated: bool = False,
         limit: int = 200,
     ) -> list[dict]:
@@ -610,7 +622,7 @@ class SessionSearch:
         f = Filters().like("project", project).value("project_id", project_id).like("client", client)
         f.automated(include_automated)
         bounds = {name: d for name, d in (("from", start), ("to", end)) if d}
-        rows = self.conn.execute(
+        rows = self.db.execute(
             _ACTIVITY.render(f, f"{','.join(dims) or 'day'}|{','.join(bounds)}"),
             [*f.params, *bounds.values(), limit],
         ).fetchall()
@@ -619,9 +631,9 @@ class SessionSearch:
     def cost(
         self,
         by: str = "model",
-        since: str = None,
+        since: str | None = None,
         include_automated: bool = False,
-        price_table: dict = None,
+        price_table: dict | None = None,
         limit: int = 200,
     ) -> list[dict]:
         """Token usage from session_models grouped by project, model, env or
@@ -633,7 +645,7 @@ class SessionSearch:
         activity (LAST_ACTIVE)."""
         group = by if by in _COST_BY else "model"
         f = Filters().since(since).automated(include_automated)
-        rows = self.conn.execute(_COST.render(f, group), [*f.params, limit]).fetchall()
+        rows = self.db.execute(_COST.render(f, group), [*f.params, limit]).fetchall()
 
         results = [dict(r) for r in rows]
         if price_table:
@@ -648,7 +660,7 @@ class SessionSearch:
         """Price each (bucket, model) pair separately -- rates are per model,
         and a project/env/day bucket can mix models. A row is matched on its
         `_key` (the grouping key) when it has one, else on its `group` value."""
-        per_model = self.conn.execute(_COST_PER_MODEL.render(filters, group), filters.params).fetchall()
+        per_model = self.db.execute(_COST_PER_MODEL.render(filters, group), filters.params).fetchall()
 
         costs: dict = {}
         unpriced: dict = {}
@@ -666,7 +678,7 @@ class SessionSearch:
     def friction(
         self,
         by: str = "project",
-        since: str = None,
+        since: str | None = None,
         include_automated: bool = False,
         limit: int = 200,
     ) -> list[dict]:
@@ -679,7 +691,7 @@ class SessionSearch:
         last activity (LAST_ACTIVE)."""
         group = by if by in _FRICTION_BY else "project"
         f = Filters().since(since).automated(include_automated)
-        rows = self.conn.execute(_FRICTION.render(f, group), [*f.params, limit]).fetchall()
+        rows = self.db.execute(_FRICTION.render(f, group), [*f.params, limit]).fetchall()
         return [dict(r) for r in rows]
 
     def first_tool_audit(
@@ -687,8 +699,8 @@ class SessionSearch:
         match: str,
         within: int = 10,
         before_edit: bool = False,
-        project: str = None,
-        project_id: str = None,
+        project: str | None = None,
+        project_id: str | None = None,
         include_automated: bool = False,
         limit: int = 50,
     ) -> list[dict]:
@@ -700,7 +712,7 @@ class SessionSearch:
         rows not yet re-parsed since N7) are never listed."""
         f = Filters().like("project", project).value("project_id", project_id).automated(include_automated)
         edited = 1 if before_edit else 0
-        rows = self.conn.execute(
+        rows = self.db.execute(
             _FIRST_TOOL_AUDIT.render(f),
             [within, _like_contains(match), edited, edited, *f.params, limit],
         ).fetchall()
@@ -708,7 +720,7 @@ class SessionSearch:
 
     def memory_report(
         self,
-        since: str = None,
+        since: str | None = None,
         within: int = 10,
         include_automated: bool = False,
         match: str = "basic-memory",
@@ -721,7 +733,7 @@ class SessionSearch:
         else start_time)."""
         f = Filters().since(since).automated(include_automated)
         pattern = _like_contains(match)
-        rows = self.conn.execute(_MEMORY_REPORT.render(f), [pattern, pattern, within, *f.params]).fetchall()
+        rows = self.db.execute(_MEMORY_REPORT.render(f), [pattern, pattern, within, *f.params]).fetchall()
         return [dict(r) for r in rows]
 
     def latest_compaction_summary(self, session_id: str) -> str | None:
@@ -729,7 +741,7 @@ class SessionSearch:
         (N3, serves UC5's "where did we leave off"). Summaries from one parse
         share captured_at; they're inserted in transcript order, so the
         highest id among them is the last one."""
-        row = self.conn.execute(
+        row = self.db.execute(
             SearchSQL.latest_compaction_summary,
             (session_id,),
         ).fetchone()
@@ -737,7 +749,7 @@ class SessionSearch:
 
     def _get_topics(self, session_id: str) -> list[dict]:
         """Get topics for a session (compact)."""
-        rows = self.conn.execute(
+        rows = self.db.execute(
             SearchSQL.topics_compact,
             (session_id,),
         ).fetchall()

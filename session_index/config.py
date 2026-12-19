@@ -93,7 +93,7 @@ def get_config() -> dict:
     return config
 
 
-def get_projects_dirs(overrides: list[str] = None) -> list[Path]:
+def get_projects_dirs(overrides: list[str] | None = None) -> list[Path]:
     """Get all configured projects directories as a list of Paths.
 
     Priority: overrides → SESSION_INDEX_PROJECTS (colon-sep) →
@@ -130,14 +130,14 @@ def get_projects_dirs(overrides: list[str] = None) -> list[Path]:
     return [default_dir] + discovered
 
 
-def get_projects_dir(override: str = None) -> Path:
+def get_projects_dir(override: str | None = None) -> Path:
     """Get projects directory path (single-dir backward-compat accessor)."""
     if override:
         return Path(override).expanduser()
     return Path(get_config()["projects_dir"]).expanduser()
 
 
-def get_db_path(override: str = None) -> Path:
+def get_db_path(override: str | None = None) -> Path:
     """Get database path, creating parent directory if needed."""
     if override:
         p = Path(override).expanduser()
@@ -147,7 +147,7 @@ def get_db_path(override: str = None) -> Path:
     return p
 
 
-def get_topics_dir(override: str = None) -> Path:
+def get_topics_dir(override: str | None = None) -> Path:
     """Get topics directory path."""
     if override:
         return Path(override).expanduser()
@@ -241,7 +241,7 @@ def init_config():
     return True
 
 
-def ensure_indexed(db_path: Path = None, projects_dirs: list[Path] | None = None) -> bool:
+def ensure_indexed(db_path: Path | None = None, projects_dirs: list[Path] | None = None) -> bool:
     """Auto-index on first use if database is empty or missing.
 
     `projects_dirs` should be the directories the calling command resolved

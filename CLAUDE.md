@@ -13,9 +13,12 @@ pip install -e .        # or: uv sync
 # Tests (pytest; JSONL fixtures under tests/fixtures/)
 uv run pytest
 
-# Code-quality checks: ruff, ruff format, pyright, pylint, complexipy.
-# Tool versions are pinned in the justfile. Defaults to files changed since its lint_baseline.
+# Code-quality checks: ruff, ruff format, pyright, pylint, complexipy (versions pinned in the justfile).
+# Whole package by default. Fails only on findings lint-baseline.json doesn't record (keyed without line
+# numbers; complexipy by score); ruff format stays strict. scripts/lint_ratchet.py does the comparison.
 just lint [files...]
+just lint --all                      # also print the recorded findings
+just lint-baseline [--allow-growth]  # rewrite the baseline; refuses to grow it without the flag
 just fix [files...]     # ruff's safe fixes + formatting
 
 # Enable the Conventional Commits check (one-time, per clone)
@@ -39,7 +42,9 @@ sessions index --session a5b111c6
 
 Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics` — see `README.md` § The CLI.
 
-The test suite lives in `tests/` (39 test modules, 604 tests as of Dec 2026). Run `uv run pytest` before committing.
+The test suite lives in `tests/` (42 test modules, 675 tests as of Dec 2026). Run `uv run pytest` before committing.
+
+**Types:** new code must be fully typed (pyright strict, ruff `ANN`, both ratcheted by `just lint`). `docs/TYPES.md` has the conventions: stdlib only, frozen dataclasses for records, `str, Enum` for closed sets, `X | None` rather than sentinels, and no `Any`. These map one to one onto Rust structs, enums and `Option`. A function already over complexipy's threshold gets refactored before it's extended (roadmap §4.0; see `docs/TECH-DEBT.md` for who does which).
 
 ## Architecture
 
