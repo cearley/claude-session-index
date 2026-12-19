@@ -8,13 +8,14 @@ import shlex
 from pathlib import Path
 
 try:
-    from . import records
+    from . import records, transcripts
     from . import text as text_rules
     from .records import FindSession, FoundSession, SessionFile
     from .search import SessionSearch, env_name
 except ImportError:
     import records
     import text as text_rules
+    import transcripts
     from records import FindSession, FoundSession, SessionFile
     from search import SessionSearch, env_name
 
@@ -97,8 +98,10 @@ def format_resume_meta(r: FindSession) -> str:
     return " · ".join(meta)
 
 
-def format_resume_messages(file_path: str | None) -> list[str]:
-    ctx = last_messages(file_path) if file_path else records.LastMessages(user_prompts=(), last_assistant=None)
+def format_resume_messages(file_path: str | None, db_path: Path) -> list[str]:
+    """The card's prompts and reply, from the transcript or, once it's gone, its archive copy (A1 D5)."""
+    with transcripts.readable(db_path, file_path) as path:
+        ctx = last_messages(path) if path else records.LastMessages(user_prompts=(), last_assistant=None)
     lines: list[str] = []
     if ctx.user_prompts:
         lines.append("│")
@@ -123,7 +126,7 @@ def format_resume_entry(found: FoundSession, searcher: SessionSearch) -> str:
     r = found.session
     title = r.title_display or r.title or "(unnamed)"
     lines = [f"\n╭─── {title} {'─' * max(1, 44 - len(title))}", f"│ {format_resume_meta(r)}"]
-    lines.extend(format_resume_messages(r.file_path))
+    lines.extend(format_resume_messages(r.file_path, searcher.db_path))
     lines.extend(format_resume_files(searcher.files_in_session(r.session_id)))
 
     summary = searcher.latest_compaction_summary(r.session_id)

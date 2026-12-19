@@ -158,6 +158,9 @@ _COVERED = [
     (sql.AnalyzerSQL.by_skill, "SkillUse"),
     (sql.AnalyzerSQL.by_mcp_server, "McpServerUse"),
     (sql.ArchiveSQL.file_row, "ArchiveFile"),
+    (sql.ArchiveSQL.rebuild_candidates, "RebuildCandidate"),
+    (sql.ArchiveSQL.indexed_archived_transcripts, "ArchivedTranscript"),
+    (sql.ArchiveSQL.unindexed_archived_transcripts, "ArchivedTranscript"),
 ]
 
 

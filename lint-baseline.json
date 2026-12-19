@@ -2277,7 +2277,7 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (613/500)",
+        "message": "Too many lines in module (616/500)",
         "count": 1
       },
       {
@@ -2289,7 +2289,7 @@
       {
         "file": "session_index/indexer.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (796/500)",
+        "message": "Too many lines in module (811/500)",
         "count": 1
       },
       {

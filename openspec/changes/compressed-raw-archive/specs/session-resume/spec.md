@@ -23,7 +23,7 @@ The system SHALL print, for each session, a card with its title, start time, env
 #### Scenario: Transcript file missing but archived
 - **WHEN** the session's transcript file no longer exists but has an archive copy
 - **THEN** the card SHALL show the same prompts and reply as it did from the transcript
-- Source: `tests/test_archive.py::test_resume_card_reads_the_archive_copy` (written in this change)
+- Source: `tests/test_archive_reads.py::test_resume_card_reads_the_archive_copy` (written in this change)
 
 #### Scenario: Card header
 - **WHEN** a session card is printed

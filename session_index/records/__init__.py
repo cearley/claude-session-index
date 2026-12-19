@@ -23,7 +23,7 @@ from .analyzer import (
     ToolTrend,
     TopicCount,
 )
-from .archive import ArchiveFile
+from .archive import ArchivedTranscript, ArchiveFile, RebuildCandidate
 from .args import (
     DISPATCH_KEYS,
     ActivityArgs,
@@ -92,6 +92,7 @@ __all__ = [
     "Analytics",
     "AnalyticsArgs",
     "ArchiveFile",
+    "ArchivedTranscript",
     "AuditFirstToolArgs",
     "BucketModelUsage",
     "ClientTime",
@@ -132,6 +133,7 @@ __all__ = [
     "Overview",
     "Priced",
     "ProjectTime",
+    "RebuildCandidate",
     "RecentArgs",
     "ReportMemoryArgs",
     "ResumeArgs",

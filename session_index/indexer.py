@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import cast
 
 try:
-    from . import archive, config, parsing, schema
+    from . import archive, config, parsing, schema, transcripts
     from .records import DateRange, DbStats, Event, FileTouch, ModelUsage, TextEnum
     from .schema import delete_orphan_projects
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
@@ -36,6 +36,7 @@ except ImportError:
     import config
     import parsing
     import schema
+    import transcripts
     from records import DateRange, DbStats, Event, FileTouch, ModelUsage, TextEnum
     from schema import delete_orphan_projects
     from search import FULL_SESSION_ID_LEN, AmbiguousSessionId
@@ -382,8 +383,11 @@ class SessionIndexer:
             return False
 
         if not path or not path.exists():
-            print(f"Session file not found: {session_id or file_path}", file=sys.stderr)
-            return False
+            found = transcripts.archived_session(self.db, None if file_path else session_id, self.projects_dirs)
+            if found is None:
+                print(f"Session file not found: {session_id or file_path}", file=sys.stderr)
+                return False
+            return self._reparse(found.file_path, found.source_env)
 
         source_env = None
         for pd in self.projects_dirs:
@@ -391,11 +395,13 @@ class SessionIndexer:
                 source_env = str(pd)
                 break
 
-        data = self._parse_session(path, source_env=source_env)
-        if not data:
-            return False
+        return self._reparse(str(path), source_env)
 
-        return self._upsert_session(data)
+    def _reparse(self, file_path: str, source_env: str | None) -> bool:
+        """Parse and upsert the transcript at file_path, or its archive copy once it's gone (A1 D5, D6)."""
+        with transcripts.readable(self.db_path, file_path, self.archive_dir, quiet=True) as path:
+            data = self._parse_session(path, source_env=source_env) if path else None
+            return data is not None and self._upsert_session({**data, "file_path": file_path})
 
     def _find_session_file(self, session_id: str) -> Path | None:
         """Find a session file by ID across all configured projects directories.
@@ -676,6 +682,11 @@ class SessionIndexer:
             return IndexOutcome.INDEXED
         return IndexOutcome.ERROR
 
+    def _rebuild_archived(self, visited: set[str], force: bool, stats: dict[str, int]) -> None:
+        """After a pass's walk, rebuild each archived row whose transcript is gone, if forced or parser-stale (D6)."""
+        for c in archive.rebuild_candidates(self.db, visited, force):
+            stats["indexed" if self._reparse(c.file_path, c.source_env) else "errors"] += 1
+
     def backfill_all(self, progress_interval: int = 100, force: bool = False) -> dict[str, int]:
         """Index all existing sessions. Returns stats dict.
 
@@ -695,6 +706,7 @@ class SessionIndexer:
                 self.db.execute(IndexerSQL.set_source_env, (source_env, session_path.stem))
                 self.db.commit()
             stats["skipped" if outcome is IndexOutcome.UNCHANGED else outcome.value] += 1
+        self._rebuild_archived({path.stem for path, _ in session_files}, force, stats)
 
         _prune_projects(self.db)
         print(
@@ -705,10 +717,13 @@ class SessionIndexer:
     def index_incremental(self, force: bool = False) -> dict[str, int]:
         """Index new or modified sessions since last run."""
         stats = {"checked": 0, "indexed": 0, "unchanged": 0, "errors": 0}
+        visited: set[str] = set()
         for session_path, source_env in self._session_files():
             stats["checked"] += 1
+            visited.add(session_path.stem)
             existing = self.db.execute(IndexerSQL.incremental_existing, (session_path.stem,)).fetchone()
             stats[self._index_file(session_path, source_env, force, existing).value] += 1
+        self._rebuild_archived(visited, force, stats)
 
         _prune_projects(self.db)
         return stats

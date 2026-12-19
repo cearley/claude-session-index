@@ -129,7 +129,7 @@ complexity threshold needs changes, the work stops and the question goes back to
 
 ## 3. Reads and rebuilds from the archive (commit 3, `feat:`)
 
-- [ ] 3.1 Write these tests and watch them fail:
+- [x] 3.1 Write these tests (in `tests/test_archive_reads.py`) and watch them fail:
   - `test_reads_fall_back_to_the_archive`: search, context and resume output equal before and after moving the
     source away;
   - `test_resume_card_reads_the_archive_copy`;
@@ -146,8 +146,12 @@ complexity threshold needs changes, the work stops and the question goes back to
   - `test_index_session_rebuilds_an_archived_session` (resolved through `sessions`);
   - `test_index_session_finds_a_hook_archived_session` (resolved through `archive_files`, never indexed);
   - `test_index_session_archived_prefix_is_ambiguous`;
-  - `test_unarchived_row_without_source_stays_frozen`.
-- [ ] 3.2 Implement `transcripts.readable(db_path, file_path)` (D5), `archive.rebuild_candidates` (D6), and the
+  - `test_unarchived_row_without_source_stays_frozen`;
+  - from review: `test_rebuild_skips_a_session_the_walk_visited`, `test_rebuild_skips_a_row_whose_source_exists`,
+    `test_rebuild_fills_a_missing_source_env`, `test_unreadable_copy_is_reported_on_reads_only`,
+    `test_index_session_indexed_prefix_without_copies_is_not_found`, `test_index_session_never_uses_another_envs_copy`
+    and `test_index_session_picks_a_copy_by_projects_dir_order`.
+- [x] 3.2 Implement `transcripts.readable(db_path, file_path)` (D5), `archive.rebuild_candidates` (D6), and the
   wrapped calls in `get_context`, `resume.py`, `index_session` and the rebuild loop's call site. `find_sessions`
   and `context_session` and their records don't change. Verify:
   - `extract_exchanges`, `last_messages` and `_parse_session` are unchanged (`git diff` shows none);

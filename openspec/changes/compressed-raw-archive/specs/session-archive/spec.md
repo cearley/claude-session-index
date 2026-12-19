@@ -175,17 +175,17 @@ When a session's transcript no longer exists but has an archive copy, `sessions 
 #### Scenario: Source moved away after archiving
 - **WHEN** a fixture session is indexed and archived, and its transcript is then moved out of the projects directory
 - **THEN** `sessions "<term>"`, `sessions context <id>` and `sessions resume` SHALL print the same output as before the move
-- Source: `tests/test_archive.py::test_reads_fall_back_to_the_archive` (written in this change)
+- Source: `tests/test_archive_reads.py::test_reads_fall_back_to_the_archive` (written in this change)
 
 #### Scenario: Unmigrated DB
 - **WHEN** `sessions find`, `sessions recent`, `sessions resume` and `sessions context` run on a DB at `user_version` 0
 - **THEN** each SHALL print what it printed before this change, and the DB SHALL stay at `user_version` 0
-- Source: `tests/test_archive.py::test_reads_work_on_a_db_without_the_archive_table` (written in this change)
+- Source: `tests/test_archive_reads.py::test_reads_work_on_a_db_without_the_archive_table` (written in this change)
 
 #### Scenario: Bytes past the valid length
 - **WHEN** a copy has bytes past its recorded length from an unfinished append, and its source is gone
 - **THEN** `sessions context` and `sessions resume` SHALL read only the recorded copy
-- Source: `tests/test_archive.py::test_reads_ignore_bytes_past_the_valid_length` (written in this change)
+- Source: `tests/test_archive_reads.py::test_reads_ignore_bytes_past_the_valid_length` (written in this change)
 
 ### Requirement: A re-parse rebuilds an archived row
 When a re-parse of a session is due (a forced re-index, or a row stamped by an older parser version), its row's recorded transcript is gone, and that exact path is archived, the system SHALL re-parse the copy, unless the pass already indexed that session from a file on disk. The rebuilt rows SHALL equal those parsed from the source, except `indexed_at` and `last_modified`.
@@ -193,22 +193,22 @@ When a re-parse of a session is due (a forced re-index, or a row stamped by an o
 #### Scenario: Forced re-index without the source
 - **WHEN** a fixture session is archived, its transcript is moved away, and `sessions index --force` runs
 - **THEN** the session's rows in every table SHALL equal those from parsing the original transcript, except `indexed_at` and `last_modified`
-- Source: `tests/test_archive.py::test_forced_reindex_rebuilds_from_the_archive` (written in this change)
+- Source: `tests/test_archive_reads.py::test_forced_reindex_rebuilds_from_the_archive` (written in this change)
 
 #### Scenario: Session moved to a new path
 - **WHEN** an archived session's transcript moves to a new path in a projects directory, and `sessions index --force` runs
 - **THEN** its row SHALL keep the new path and the new file's content
-- Source: `tests/test_archive.py::test_forced_reindex_keeps_a_moved_sessions_path` (written in this change)
+- Source: `tests/test_archive_reads.py::test_forced_reindex_keeps_a_moved_sessions_path` (written in this change)
 
 #### Scenario: Same session id in two environments
 - **WHEN** the same session id is archived from two projects directories and the row's transcript is gone
 - **THEN** the rebuild SHALL use the copy of the row's own path and environment
-- Source: `tests/test_archive.py::test_rebuild_uses_the_rows_own_copy` (written in this change)
+- Source: `tests/test_archive_reads.py::test_rebuild_uses_the_rows_own_copy` (written in this change)
 
 #### Scenario: Row from an older parser
 - **WHEN** an archived row without a source was stamped by an older parser version, and an index pass runs
 - **THEN** the row SHALL be rebuilt from the copy
-- Source: `tests/test_archive.py::test_parser_stale_archived_row_is_rebuilt` (written in this change)
+- Source: `tests/test_archive_reads.py::test_parser_stale_archived_row_is_rebuilt` (written in this change)
 
 ### Requirement: sessions archive status
 `sessions archive status` SHALL print:

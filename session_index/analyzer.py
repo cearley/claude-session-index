@@ -39,6 +39,7 @@ try:
     )
     from .sql import AnalyzerSQL, Template
     from .sql import connect as sql_connect
+    from .transcripts import readable
 except ImportError:
     import config
     import records
@@ -55,6 +56,7 @@ except ImportError:
     )
     from sql import AnalyzerSQL, Template
     from sql import connect as sql_connect
+    from transcripts import readable
 
 _Row = TypeVar("_Row", records.EnvTime, records.ModelTokens)
 _T = TypeVar("_T")
@@ -265,7 +267,8 @@ def get_context(
         return records.ContextError(error=f"Session not found: {session_id}")
 
     session_info = records.row_as(records.ContextSession, row)
-    exchanges = extract_exchanges(session_info.file_path, query=query, limit=limit)
+    with readable(db_path, session_info.file_path) as path:
+        exchanges = extract_exchanges(path or session_info.file_path, query=query, limit=limit)
     return records.Context(session=session_info, query=query, exchanges=exchanges, total_matches=len(exchanges))
 
 

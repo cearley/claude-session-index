@@ -1,4 +1,5 @@
-"""Records for archive.py: one `archive_files` row (A1 D2)."""
+"""Records for archive.py and transcripts.py: one `archive_files` row (A1 D2), and the archived transcripts a
+rebuild reads (D6)."""
 
 from __future__ import annotations
 
@@ -23,3 +24,21 @@ class ArchiveFile:
     tail_sha256: str  # their SHA-256
     compressed_size: int  # the copy's valid length; bytes past it are an unfinished append
     archived_at: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RebuildCandidate:
+    """An indexed session due a re-parse whose recorded transcript is archived (D6): a `rebuild_candidates` row."""
+
+    session_id: str
+    file_path: str  # sessions.file_path, also the copy's source_path
+    source_env: str  # sessions.source_env, or the copy's when the row predates the column
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArchivedTranscript:
+    """The archived transcript `index_session` rebuilds a session from (D6)."""
+
+    session_id: str
+    file_path: str  # the copy's source_path
+    source_env: str

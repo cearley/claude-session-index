@@ -275,9 +275,13 @@ class AnalyzerSQL(Queries, file="analyzer.sql"):
 
 
 class ArchiveSQL(Queries, file="archive.sql"):
-    """session_index/archive.py's queries."""
+    """session_index/archive.py's and transcripts.py's queries."""
 
     has_archive_table: str
     file_row: str
     has_copy_at: str
     upsert_file: str
+    rebuild_candidates: str
+    indexed_ids_with_prefix: str
+    indexed_archived_transcripts: str
+    unindexed_archived_transcripts: str

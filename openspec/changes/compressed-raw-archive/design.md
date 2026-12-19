@@ -227,7 +227,9 @@ See proposal.md for the motivation. Current shapes:
   - otherwise, it looks up the transcript row in `archive_files` and decompresses the copy through
     `archive_store.open_copy` (D3, only its first `compressed_size` bytes) into a file in a `tempfile.mkdtemp()` folder, with its mtime set to the recorded `source_mtime_ns`. The folder is deleted on
     exit;
-  - otherwise `None`. A DB without `archive_files` (unmigrated) means no copy.
+  - otherwise `None`. A DB without `archive_files` (unmigrated), or one that can't be read, means no copy. A copy
+    that can't be read means `None` too; on the read paths (`context`, `resume`) it prints one stderr line,
+    `sessions: archive copy unreadable: <archive_path> (<reason>)`, and the indexer's rebuild passes `quiet`.
 - The lookup only happens when the source is missing, so a session on disk costs nothing extra.
 - **No query changes.** `find_sessions` (`search.sql`, shared by `find`, `recent` and `resume`) and
   `context_session` stay as they are, and their records gain no fields. A join on `archive_files` would fail on an
@@ -254,23 +256,34 @@ See proposal.md for the motivation. Current shapes:
 - **Then the archive work.** The code lives in `archive.py` and `transcripts.py`; `indexer.py` gains only call
   sites.
   - the sweep (D4), called from `_index_file`;
-  - after the walk, `archive.rebuild_candidates(conn, visited)` drives the rebuild from `sessions`:
-    `sessions s JOIN archive_files a ON a.source_path = s.file_path AND a.is_transcript`, where `s.file_path`
-    doesn't exist, skipping session ids the walk already visited. So a session that moved keeps its new
+  - after the walk, `archive.rebuild_candidates(conn, visited, force)` drives the rebuild from `sessions`:
+    `sessions s JOIN archive_files a ON a.source_path = s.file_path AND a.is_transcript`, filtered in SQL to the
+    rows due a re-parse (`WHERE (? OR COALESCE(s.parser_version, 0) < ?)`, with `force` and `PARSER_VERSION`), so a
+    pass with nothing due gets no rows. It then keeps those whose `s.file_path` doesn't exist, skipping session
+    ids the walk already visited. So a session that moved keeps its new
     `file_path` and content under `--force`, and the copy used is the one for the row's own path, not another
     environment's.
-  - For each candidate:
-    - a re-parse is due only by `force` or by `parser_version`. Its hash can't change, and it hasn't moved;
+  - For each candidate (due only by `force` or by `parser_version`: its hash can't change, and it hasn't moved):
     - the rebuild parses the temp copy from D5, laid out as `<tmp>/<project-dir>/<session_id>.jsonl`, so the stem,
       folder name, size and mtime-based hash match the source's;
-    - `file_path` and `source_env` are then set from the sessions row before the upsert.
+    - `file_path` and `source_env` are then set from the sessions row before the upsert; a row whose
+      `source_env` is NULL (older than the column) takes the copy's.
 
   The rebuilt rows then equal the original parse, except `indexed_at` and `last_modified`.
 - **`sessions index --session <id|prefix>`.** When no source file matches, `index_session` resolves the id through
   `sessions`, then through `archive_files` (a transcript a hook archived but no pass indexed), and rebuilds from
-  that copy. A prefix matching more than one session raises the `Ambiguous session ID` error, as today.
+  that copy (`transcripts.archived_session`).
+  - An indexed session is rebuilt only from the copy of its own recorded path. When the one indexed match has
+    none, it's not found: it is never rebuilt from another environment's copy. Only with no indexed match (or
+    several, none with a copy) does the lookup go on to the copies of sessions no pass indexed.
+  - A prefix raises the `Ambiguous session ID` error only when it matches more than one session that has a copy,
+    so indexed rows sharing a prefix with neither a source nor a copy still report `Session file not found`, as
+    today.
+  - Several environments holding a copy of the same unindexed id: the first in the configured projects dirs'
+    order wins, else the first by `source_path`.
 - **Rows with neither a source nor a copy** stay frozen, as today.
-- **Pass totals.** A rebuild counts as indexed. A skipped archive-only row isn't counted, so today's totals don't
+- **Pass totals.** A rebuild counts as indexed, and one whose copy can't be read as an error, with nothing
+  printed. A skipped archive-only row isn't counted, so today's totals don't
   change when nothing is archived.
 
 **D7. `archive status` and `archive verify`.**
@@ -338,8 +351,8 @@ See proposal.md for the motivation. Current shapes:
   - `topic_capture.py` (483): the two hook calls and a lazy import add a few lines, with the spawn itself in
     `archive_spawn.py`; it stays under 500.
   - New modules stay under 500: `archive_store.py` (the on-disk format, the reader, the file lock and the
-    copy-errors log), `archive.py` (the copy engine: sweep, full copy, append, recompress),
-    `archive_spawn.py` (the hooks' `start_copy` and `spawn_copy`, and the copier's `copy` entry), `archive_admin.py` (status, verify, prune and the rebuild candidates),
+    copy-errors log), `archive.py` (the copy engine: sweep, full copy, append, recompress; and `rebuild_candidates`),
+    `archive_spawn.py` (the hooks' `start_copy` and `spawn_copy`, and the copier's `copy` entry), `archive_admin.py` (status, verify and prune),
     `transcripts.py` and `resume.py`. `archive_store.py` imports none of the others, and only `archive_spawn.py` imports `archive.py`'s
     engine for the copier, so there's no cycle.
 - **New code:** every new function is under the threshold and fully typed.
@@ -378,6 +391,9 @@ See proposal.md for the motivation. Current shapes:
   and the rule can be revisited if real rewrites turn up (A5's canary would see format changes).
 - **[Temp files for reads]** `context` and `resume` on an archive-only session decompress to a `mkdtemp` folder,
   about 0.1 s for 25 MB. It's deleted on exit, and a crash leaves it in the OS temp dir.
+- **[A rebuild rolls a row back]** A rebuild parses the copy, so when the copy lagged the source (the source grew
+  after its last copy, then went away before the next pass or hook copied it), the row goes back to the copy's
+  older state. → Accepted: the copy is all that is left, and every pass and the hooks keep it close.
 - **[The rebuild drifts from a source parse]** → The forced re-index test compares every table's rows, except
   `indexed_at` and `last_modified`, against a parse of the original transcript.
 - **[Duplicate copies]** A symlinked or doubly-configured projects dir is archived twice (D3). → Accepted, and

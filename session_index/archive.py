@@ -6,7 +6,7 @@ replaces the old one, an append of a grown `.jsonl` file's new bytes as one more
 per-copy `fcntl.flock` covers all file I/O on a copy, `BEGIN IMMEDIATE` only the row check and update, and every
 copier lands its work only if the row is still the one it started from. The format and the reader are in
 archive_store.py, and the hooks' background copier, which calls `sweep_session`, in archive_spawn.py. Source
-files are only ever opened for reading.
+files are only ever opened for reading. `rebuild_candidates` lists the rows a pass rebuilds from their copies (D6).
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import sqlite3
 import stat
 import tempfile
 import time
-from collections.abc import Generator, Iterable, Iterator
+from collections.abc import Generator, Iterable, Iterator, Set
 from contextlib import contextmanager, suppress
 from dataclasses import astuple, dataclass, replace
 from datetime import datetime
@@ -38,7 +38,8 @@ try:
         make_dirs,
         open_copy,
     )
-    from .records import ArchiveFile, row_as
+    from .parsing import PARSER_VERSION
+    from .records import ArchiveFile, RebuildCandidate, row_as, rows_as
     from .sql import ArchiveSQL
 except ImportError:  # script mode: session_index/ itself on sys.path
     from archive_store import (
@@ -53,7 +54,8 @@ except ImportError:  # script mode: session_index/ itself on sys.path
         make_dirs,
         open_copy,
     )
-    from records import ArchiveFile, row_as
+    from parsing import PARSER_VERSION
+    from records import ArchiveFile, RebuildCandidate, row_as, rows_as
     from sql import ArchiveSQL
 
 GZIP_LEVEL = 6
@@ -101,6 +103,16 @@ def sweep_session(
     with suppress(Exception):  # nowhere left to report it; the next sweep retries
         log_problems(archive_dir, problems)
     return problems
+
+
+def rebuild_candidates(conn: sqlite3.Connection, visited: Set[str], force: bool) -> list[RebuildCandidate]:
+    """The indexed sessions due a re-parse (forced, or stamped by an older parser) whose recorded transcript is gone
+    but archived at that path (D6), less those whose ids the pass's walk visited; none on a DB without
+    `archive_files`."""
+    if conn.execute(ArchiveSQL.has_archive_table).fetchone() is None:
+        return []
+    found = rows_as(RebuildCandidate, conn.execute(ArchiveSQL.rebuild_candidates, (force, PARSER_VERSION)))
+    return [c for c in found if c.session_id not in visited and not Path(c.file_path).exists()]
 
 
 def _sweep(
