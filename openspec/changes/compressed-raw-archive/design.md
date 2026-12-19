@@ -95,12 +95,13 @@ See proposal.md for the motivation. Current shapes:
   Updating a grown transcript is O(new bytes), which is the floor: each new byte has to be read and compressed
   once. A full copy, O(n), happens only for a first copy, a rewrite, a sidecar file or a recompression.
 - **What is due.** Each file is compared with its row:
-  - no row, or the row's file missing under the current `archive_dir` (a moved or emptied archive): full copy;
+  - no row, the row's file missing under the current `archive_dir` (a moved or emptied archive), or a copy with
+    another inode than `archive_ino` or shorter than `compressed_size` (a crash between a replace and its commit, or
+    a row-less copier's replace): full copy, whether or not the source changed;
   - size and `st_mtime_ns` unchanged: nothing;
-  - a `.jsonl` file that has grown, passes the tail check, and whose copy still has the row's `archive_ino` and is
-    at least `compressed_size` long: append;
-  - anything else (a rewrite, the same size with a new mtime, a copy with another inode or too short, any changed
-    non-`.jsonl` file): full copy, subject to the shrink rule.
+  - a `.jsonl` file that has grown and passes the tail check: append;
+  - anything else (a rewrite, the same size with a new mtime, any changed non-`.jsonl` file): full copy, subject
+    to the shrink rule.
 
   The append and shrink rules apply to every `.jsonl` file, `subagents/*.jsonl` included.
 - **Tail check, O(1).** Read the source's bytes from `tail_offset` to the row's `source_size` (at most 4 KB) and
@@ -125,7 +126,7 @@ See proposal.md for the motivation. Current shapes:
   commit leaves bytes past `compressed_size`, which the next append truncates and every reader ignores. The
   alternative, copying the old `.gz` plus the new member into a temp file and `os.replace`-ing it, needs no
   truncation but is O(n) in disk writes on every update, which is what this decision removes.
-- **Bounded reads.** `archive.open_copy(row)` is the one reader. It opens the copy, checks the inode, and
+- **Bounded reads.** `archive_store.open_copy(row, archive_dir)` is the one reader. It opens the copy, checks the inode, and
   decompresses only its first `compressed_size` bytes. `transcripts.readable`, `verify` and recompression all use
   it, so trailing bytes from a failed append are never read.
 - **Hash chain.** `hashlib` can't resume a SHA-256 from a stored digest, so a grown file's plain SHA-256 would
@@ -155,8 +156,11 @@ See proposal.md for the motivation. Current shapes:
   full copy does. If the recomputed chain doesn't match the row, it leaves the copy as it is and reports it.
   `sessions archive verify --recompress` does the same for every multi-member copy. Both are O(n), off any
   interactive path. The bytes don't change.
-- **Stale and orphan files.** The sweep deletes `.tmp-` files older than an hour, and copies with no row (for
-  example after a prune crashed), in the folders it visits. `status` and `verify` ignore temp files, `.lock` files
+- **Stale and orphan files.** The sweep deletes `.tmp-` files older than an hour in the folders it visits (the
+  session's project folder and its sidecar folders). In the session's sidecar folders it also deletes a copy that
+  has neither a row nor a source, checked under its file lock. A copy without a row whose source exists is
+  overwritten by its next copy instead, and one elsewhere whose source is gone is kept: it may be a hook's only
+  copy, written on an unmigrated DB. `status` and `verify` ignore temp files, `.lock` files
   and the copy-errors log (D4).
 - **Shrink rule.** If a `.jsonl` file is now smaller than its row's `source_size`, the copy is kept, and the file
   counts as shrunk in `status`. Transcripts are append-only, so a shorter one is damage or a rewrite, not progress.
@@ -176,24 +180,38 @@ See proposal.md for the motivation. Current shapes:
   - SessionEnd starts it right after cleanup, before the topic and the synchronous re-index.
   - PreCompact starts it whenever it finds the transcript, whether or not there's a topic, for the transcript only;
     the sidecar folder is left to the pass.
-  - `archive.spawn_copy(...)` runs `subprocess.Popen([sys.executable, <path of archive.py>, "copy", <transcript>,
-    "--db", …, "--archive-dir", …, "--source-env", …])`, with `start_new_session=True`, stdin, stdout and stderr
-    sent to `DEVNULL`, and no wait. It returns the `Popen`, so tests can wait on it.
-  - Running `archive.py` by path, with the script-mode import pattern, works both installed and in script mode,
-    which `python -m` doesn't. It relies on its folder being on `sys.path`, so the child's environment has
-    `PYTHONSAFEPATH` removed.
+  - The spawn and the copier live in `archive_spawn.py`. The hooks call `archive_spawn.start_copy(transcript,
+    transcript_only=…)`, imported inside the two handlers so UserPromptSubmit doesn't load it. It resolves the DB
+    and archive dir from config, in the parent, and calls `archive_spawn.spawn_copy(...)`.
+  - `spawn_copy` runs `subprocess.Popen([sys.executable, <path of archive_spawn.py>, "copy", "--db=…",
+    "--archive-dir=…", "--source-env=…", ["--transcript-only"], "--", <transcript>])`, with
+    `start_new_session=True`, stdin, stdout and stderr sent to `DEVNULL`, and no wait. It returns the `Popen`,
+    so tests can wait on it. Options take the `=` form and `--` precedes the transcript, so no value is read as
+    an option.
+  - Running `archive_spawn.py` by path, with the script-mode import pattern, works both installed and in script
+    mode, which `python -m` doesn't. It relies on its folder being on `sys.path`, so the child's environment has
+    `PYTHONSAFEPATH` removed. `PYTHONWARNINGS` and `PYTHONDEVMODE` are removed too: they would turn script
+    mode's relative-import `ImportWarning` into a failure, and the child has nowhere to print.
+  - The hook drops the `Popen` while the copier runs. It ignores only the `subprocess … is still running`
+    `ResourceWarning` that this raises at exit, so the hook prints nothing even under `PYTHONWARNINGS=error`.
   - The DB, archive dir and source env are passed explicitly, so the child never resolves config on its own.
-  - The copier opens the DB with `mode=rw` through the package's `connect` (WAL), never creates it, and doesn't
-    migrate. With no DB, or no `archive_files` table, the copy is still written and the row is skipped; the next
-    pass adds it.
+  - The copier opens the DB with `mode=rw` through the package's `connect`, never creates it, doesn't migrate,
+    and doesn't switch its journal mode: a DB with the table was made WAL by its pass, and one without it keeps
+    its header unchanged. With no DB, or no `archive_files` table, it sweeps without a connection: the copy is
+    still written and the row is skipped; the next pass adds it. A DB it can't read is logged, and the copy is
+    still written without rows. A pass whose DB lacks the table (step 15 deferred on a lock) skips the sweep
+    instead, since its next connect migrates.
+  - If the child can't import the package, it appends one line to the copy-errors log with the standard
+    library alone and exits.
   - `source_env` is `str(path.parent.parent)`, the same string the pass stores, so the copier's `source_path` and
     `source_env` equal the pass's for the same file.
   - A copier racing a pass or another copier is covered by the file lock and D3's started-from check.
   - The hook exits 0 whether or not the spawn succeeds; it prints one stderr line if it fails, nothing otherwise.
     A0d's rule stands: the hook prints nothing about config.
   - The copier writes nothing to stdout or stderr. It appends one line per failure to
-    `<archive_dir>/.copy-errors.log`, keeping the last 200 lines, and the next pass retries the copy.
-    `archive status` shows the count and the latest line.
+    `<archive_dir>/.copy-errors.log`, keeping the last 200 lines, and the next pass retries the copy. The index
+    pass logs its sweep's failures there too, through the same helper (`archive_store.log_problems`), and prints
+    nothing about them. `archive status` shows the count and the latest line.
 - **Config.**
   - `archive_dir: str`, default `~/.session-index/archive`, overridden by `SESSION_INDEX_ARCHIVE`;
   - `archive_keep_days: int | None`, default `None` (keep forever). Only an integer ≥ 1 is accepted. `0`, a
@@ -207,7 +225,7 @@ See proposal.md for the motivation. Current shapes:
 - `transcripts.readable(db_path, file_path)` is a context manager that yields a plain-file `Path`:
   - the source, if it exists;
   - otherwise, it looks up the transcript row in `archive_files` and decompresses the copy through
-    `archive.open_copy` (D3, only its first `compressed_size` bytes) into a file in a `tempfile.mkdtemp()` folder, with its mtime set to the recorded `source_mtime_ns`. The folder is deleted on
+    `archive_store.open_copy` (D3, only its first `compressed_size` bytes) into a file in a `tempfile.mkdtemp()` folder, with its mtime set to the recorded `source_mtime_ns`. The folder is deleted on
     exit;
   - otherwise `None`. A DB without `archive_files` (unmigrated) means no copy.
 - The lookup only happens when the source is missing, so a session on disk costs nothing extra.
@@ -261,7 +279,7 @@ See proposal.md for the motivation. Current shapes:
   - Records `ArchiveStatusArgs` and `ArchiveVerifyArgs` (with `recompress: bool` and `repair: bool`, from
     `--recompress` and `--repair`).
   - Handlers `_cmd_archive_status` and `_cmd_archive_verify` in `cli.py` (D2 of A0d: map first, read only the
-    record). Their work and printing are in `archive.py`.
+    record). Their work and printing are in `archive_admin.py`, which reads copies through `archive_store.py`.
 - **`status`** prints session and file counts, raw and compressed size with the ratio, archived sessions with no
   source left (counted with D6's join), shrunk transcripts, sessions archived more than once (D3), and indexed
   sessions with neither a source nor a copy, and the number of lines in `.copy-errors.log` with the latest (D4).
@@ -300,8 +318,8 @@ See proposal.md for the motivation. Current shapes:
   - Last activity is `COALESCE(sessions.end_time, the transcript row's source_mtime_ns)`.
   - Each `archive_path` is resolved and checked to be inside `archive_dir` before it is deleted; one that isn't is
     skipped with a problem line.
-  - The row deletes are committed first, and the files unlinked after. A crash in between leaves at most orphan
-    copies, which the sweep removes (D3).
+  - The files are unlinked first, and the row deletes committed after. A crash in between leaves rows whose copies
+    are gone, which the next prune retries (and which no reader trusts, since `open_copy` fails on a missing copy).
   - Empty folders left behind are removed, inside `archive_dir` only.
 - A session with a source is never pruned, because its copy would come straight back.
 - The index row stays and becomes frozen again.
@@ -317,9 +335,13 @@ See proposal.md for the motivation. Current shapes:
     933.
   - `analyzer.py` (649): loses `last_messages` (about 36 lines), gains `get_context`'s wrap and an import; ends
     at or below 649.
-  - `topic_capture.py` (483): the two hook calls add a few lines, with the spawn itself in `archive.spawn_copy`; it
-    stays under 500.
-  - New modules (`archive.py`, `transcripts.py`, `resume.py`) stay under 500.
+  - `topic_capture.py` (483): the two hook calls and a lazy import add a few lines, with the spawn itself in
+    `archive_spawn.py`; it stays under 500.
+  - New modules stay under 500: `archive_store.py` (the on-disk format, the reader, the file lock and the
+    copy-errors log), `archive.py` (the copy engine: sweep, full copy, append, recompress),
+    `archive_spawn.py` (the hooks' `start_copy` and `spawn_copy`, and the copier's `copy` entry), `archive_admin.py` (status, verify, prune and the rebuild candidates),
+    `transcripts.py` and `resume.py`. `archive_store.py` imports none of the others, and only `archive_spawn.py` imports `archive.py`'s
+    engine for the copier, so there's no cycle.
 - **New code:** every new function is under the threshold and fully typed.
 - Any other function over the threshold that turns out to need changes stops the work, and the question goes back
   to the user.
@@ -347,7 +369,7 @@ See proposal.md for the motivation. Current shapes:
 - **[Many members compress worse]** A long session can collect many small members. → Recompressed past 64
   members, or by `verify --recompress` (D3).
 - **[Tests write to the real archive]** The copier is a separate process, so a patched config wouldn't reach it.
-  → `SessionIndexer` takes `archive_dir`, `spawn_copy` passes the DB, archive dir and source env explicitly, an
+  → `SessionIndexer` takes `archive_dir`, `archive_spawn.spawn_copy` passes the DB, archive dir and source env explicitly, an
   autouse fixture points the env vars at tmp paths, and a guard test checks the real archive is untouched.
 - **[A rewrite that keeps the last 4 KB]** The tail check would take it for an append. Transcripts aren't
   rewritten in practice, and `verify` still compares the whole copy with an unchanged source, so such a copy shows

@@ -80,16 +80,21 @@ def test_fixtures_cover_every_pre_a0_schema_state():
 
 
 def test_fresh_db_is_at_latest_version(indexer):
-    assert schema.LATEST == 14
+    assert schema.LATEST == 15
     assert _user_version(indexer.conn) == schema.LATEST
 
 
 def test_fresh_db_matches_the_last_pre_a0_schema(tmp_path, fresh_signature):
-    """schema.sql is a move of the old DDL: a fresh install is unchanged."""
+    """schema.sql is a move of the old DDL plus the steps after A0: a fresh install equals the last pre-A0
+    schema with those steps applied."""
     db = tmp_path / "pre.db"
     _load(db, PRE_A0[-1])
     conn = sqlite3.connect(db)
+    ctx = schema.MigrationContext(lambda cwd, project, known: (known, project))
     try:
+        for step in schema.STEPS:
+            if step.version > _version_of(PRE_A0[-1]):
+                step.run(conn, ctx)
         assert signature(conn) == fresh_signature
     finally:
         conn.close()
@@ -332,3 +337,25 @@ def test_newer_db_version_warns_and_leaves_it_alone(tmp_path, projects_root, cap
     finally:
         idx.close()
     assert "newer" in capsys.readouterr().err
+
+
+def test_archive_files_step_adds_the_table_and_keeps_rows(tmp_path, projects_root):
+    """Step 15 (A1 D2): a DB at version 14 gains archive_files and its index, and keeps its sessions."""
+    db = tmp_path / "s.db"
+    idx = _open(db, projects_root)
+    idx.conn.execute(
+        "INSERT INTO sessions (session_id, project, file_path, indexed_at) VALUES ('kept', 'demo', '/x.jsonl', 'now')"
+    )
+    idx.conn.execute("DROP TABLE archive_files")
+    idx.conn.execute("PRAGMA user_version = 14")
+    idx.conn.commit()
+    idx.close()
+    idx = _open(db, projects_root)
+    try:
+        assert _user_version(idx.conn) == 15
+        assert "archive_files" in _user_tables(idx.conn)
+        indexes = [r[1] for r in idx.conn.execute("PRAGMA index_list(archive_files)")]
+        assert "idx_archive_session" in indexes
+        assert [r[0] for r in idx.conn.execute("SELECT session_id FROM sessions")] == ["kept"]
+    finally:
+        idx.close()

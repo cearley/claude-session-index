@@ -14,10 +14,11 @@ After each group:
 Tests use tmp projects dirs, a tmp DB and a tmp `archive_dir`:
 - an autouse fixture in `tests/conftest.py` sets `SESSION_INDEX_ARCHIVE`, `SESSION_INDEX_DB` and
   `SESSION_INDEX_PROJECTS` to tmp paths for every test (added in group 2);
-- `SessionIndexer` takes `archive_dir`, and `spawn_copy` passes `--db`, `--archive-dir` and `--source-env` to the
+- `SessionIndexer` takes `archive_dir`, and `archive_spawn.spawn_copy` passes `--db`, `--archive-dir` and `--source-env` to the
   child explicitly, so a background copier never resolves config on its own;
-- `test_real_archive_is_untouched` records whether `~/.session-index/archive` exists and its mtime at session
-  start and compares them at the end. It never writes there.
+- `test_real_archive_is_untouched` runs last and checks that nothing under `~/.session-index/archive` modified since
+  the run started names a fixture session id or sits in an env folder named for a pytest tmp dir, so live A1
+  activity during the run can't make it flaky. It never writes there.
 
 Fixtures come from `tests/fixtures/`, with sidecar files added under a fixture session's folder. No test touches
 the real DB, the real config, the real archive or a real projects dir. Under D9, if any function over the
@@ -55,7 +56,7 @@ complexity threshold needs changes, the work stops and the question goes back to
 
 ## 2. The archive and its copies (commit 2, `feat:`)
 
-- [ ] 2.1 Write the copy tests and watch them fail:
+- [x] 2.1 Write the copy tests and watch them fail:
   - the autouse conftest fixture and `test_real_archive_is_untouched` first;
   - `test_index_pass_archives_transcript_and_sidecar_files`;
   - `test_project_memory_is_not_archived`;
@@ -109,16 +110,16 @@ complexity threshold needs changes, the work stops and the question goes back to
   - config tests for `archive_dir`, `SESSION_INDEX_ARCHIVE` and `archive_keep_days`: a wrong type, and
     `tests/test_config_records.py::test_keep_days_rejects_zero_negative_and_bool` (0, -1, true each fall back to keep-forever with a problem
     line).
-- [ ] 2.2 Implement:
+- [x] 2.2 Implement:
   - schema step 15 and `schema.sql` (D2);
   - `sql/archive.sql` and the `ArchiveFile` record, with the `archive_ino`, `members`, `tail_offset` and
     `tail_sha256` columns (D2);
   - the `Config` fields and getters (D4);
   - `archive.sweep_session` (D1, D3): full copies, appends with the tail and inode checks and hash chain,
     recompression, the file lock and the started-from check;
-  - `archive.open_copy`, the bounded reader (D3);
-  - `archive.spawn_copy`, returning the `Popen`, and `archive.py`'s `copy` script entry with `--db`,
-    `--archive-dir` and `--source-env` (D4);
+  - `archive_store.open_copy`, the bounded reader (D3);
+  - `archive_spawn.start_copy` and `spawn_copy`, returning the `Popen`, and `archive_spawn.py`'s `copy` script
+    entry with `--db=`, `--archive-dir=` and `--source-env=` (D4);
   - `SessionIndexer`'s `archive_dir` parameter, and the call in `_index_file`, the only `indexer.py` changes;
   - the hook calls (D4), with `topic_capture.py` under 500 lines.
 
@@ -178,8 +179,8 @@ complexity threshold needs changes, the work stops and the question goes back to
   - `test_prune_uses_the_transcript_mtime_without_an_end_time`;
   - `test_prune_is_per_environment` (same id in two environments, only one source gone);
   - `test_prune_never_deletes_outside_the_archive_dir` (a row whose `archive_path` resolves outside it);
-  - `test_prune_commits_rows_before_unlinking` (a crash between them leaves only orphan files, which the next
-    sweep removes);
+  - `test_prune_retries_after_a_crash` (files unlinked first; a crash before the row deletes leaves rows the next
+    prune retries);
   - `test_no_pruning_without_the_setting`;
   - `test_sources_are_never_changed`, extended to `verify` and a prune;
   - the A0d mapping tests extended to the two new subcommands, `--recompress` and `--repair`.

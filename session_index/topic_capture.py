@@ -344,6 +344,15 @@ def trigger_full_index(session_id: str, session_path: Path):
         print(f"Full index failed: {e}", file=sys.stderr)
 
 
+def start_archive_copy(session_path: Path, *, transcript_only: bool) -> None:
+    """Start the detached archive copy (A1 D4); imported here so UserPromptSubmit doesn't load it."""
+    try:
+        from . import archive_spawn
+    except ImportError:
+        import archive_spawn
+    archive_spawn.start_copy(session_path, transcript_only=transcript_only)
+
+
 def handle_user_prompt_submit(session_id: str):
     """Handle UserPromptSubmit — periodic topic capture."""
     # Find session file first (needed for exchange counting)
@@ -387,6 +396,7 @@ def handle_pre_compact(session_id: str):
     session_path = find_session_file(session_id)
     if not session_path:
         return
+    start_archive_copy(session_path, transcript_only=True)  # detached; the sidecars are left to the pass
 
     messages = extract_recent_user_messages(session_path, count=5)
     topic = extract_topic(messages)
@@ -447,6 +457,7 @@ def handle_session_end(session_id: str):
     session_path = find_session_file(session_id)
     if not session_path:
         return
+    start_archive_copy(session_path, transcript_only=False)  # detached, before the topic and re-index (A1 D4)
 
     # Capture final topic (DB timeline only -- the topic file is gone)
     messages = extract_recent_user_messages(session_path, count=5)

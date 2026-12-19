@@ -43,7 +43,7 @@ The system SHALL NOT write, move or delete any file under a projects directory w
 - Source: `tests/test_archive.py::test_sources_are_never_changed` (written in this change)
 
 ### Requirement: Copies are made on every index pass
-Every index pass SHALL copy each source file that has no copy yet, whose size or modified time changed since its last copy, or whose recorded copy is missing from the current archive directory. Copy locations SHALL be recorded relative to the archive directory. Leftover temporary files older than an hour, and copies with no row, SHALL be removed.
+Every index pass SHALL copy each source file that has no copy yet, whose size or modified time changed since its last copy, or whose recorded copy is missing from the current archive directory. Copy locations SHALL be recorded relative to the archive directory. Leftover temporary files older than an hour, and copies in a session's sidecar folder with neither a row nor a source, SHALL be removed.
 
 #### Scenario: Unchanged session is not copied again
 - **WHEN** an index pass runs twice over a session that didn't change in between
@@ -56,7 +56,7 @@ Every index pass SHALL copy each source file that has no copy yet, whose size or
 - Source: `tests/test_archive.py::test_moved_archive_dir_is_refilled` (written in this change)
 
 #### Scenario: Stale temporary file
-- **WHEN** a session's archive folder holds a temporary file older than an hour, or a copy with no row
+- **WHEN** a session's archive folder holds a temporary file older than an hour, or its sidecar folder a copy with neither a row nor a source
 - **THEN** the next index pass SHALL delete it
 - Source: `tests/test_archive.py::test_sweep_removes_stale_temp_files` (written in this change)
 
@@ -323,9 +323,9 @@ When `archive_keep_days` is a whole number of 1 or more, an index pass SHALL del
 - Source: `tests/test_archive.py::test_prune_never_deletes_outside_the_archive_dir` (written in this change)
 
 #### Scenario: Crash during a prune
-- **WHEN** a prune has committed its row deletes and stops before unlinking the files
-- **THEN** the next index pass SHALL remove the files left behind
-- Source: `tests/test_archive.py::test_prune_commits_rows_before_unlinking` (written in this change)
+- **WHEN** a prune has unlinked a session's copies and stops before deleting their rows
+- **THEN** the next index pass SHALL delete the rows it left behind
+- Source: `tests/test_archive.py::test_prune_retries_after_a_crash` (written in this change)
 
 #### Scenario: No setting
 - **WHEN** `archive_keep_days` isn't set

@@ -157,6 +157,7 @@ _COVERED = [
     (sql.AnalyzerSQL.by_model, "ModelTokens"),
     (sql.AnalyzerSQL.by_skill, "SkillUse"),
     (sql.AnalyzerSQL.by_mcp_server, "McpServerUse"),
+    (sql.ArchiveSQL.file_row, "ArchiveFile"),
 ]
 
 

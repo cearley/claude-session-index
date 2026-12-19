@@ -151,6 +151,9 @@ STEPS: tuple[Step, ...] = (
     Step(13, "friction_signals", sql_step("0013_friction_signals.sql"), _has_column("sessions", "interrupts")),
     # Data rewrite, never detectable from columns: runs once on every pre-A0 DB.
     Step(14, "full_path_project_ids", _full_path_project_ids, defers_on_lock=True),
+    # Defers like step 14, so a held lock never fails a writer's connect: without the table, the archive's
+    # copies are written without rows, which the next pass adds (A1 D4).
+    Step(15, "archive_files", sql_step("0015_archive_files.sql"), defers_on_lock=True),
 )
 
 LATEST = STEPS[-1].version

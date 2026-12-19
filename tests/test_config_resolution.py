@@ -208,6 +208,8 @@ EXPECTED_STARTER = (
                 "why did you",
                 "didn't work",
             ],
+            "archive_dir": str(REAL_HOME / ".session-index" / "archive"),
+            "archive_keep_days": None,
         },
         indent=2,
     )

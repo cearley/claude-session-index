@@ -25,13 +25,14 @@ from pathlib import Path
 from typing import cast
 
 try:
-    from . import config, parsing, schema
+    from . import archive, config, parsing, schema
     from .records import DateRange, DbStats, Event, FileTouch, ModelUsage, TextEnum
     from .schema import delete_orphan_projects
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from .sql import IndexerSQL
     from .sql import connect as sql_connect
 except ImportError:
+    import archive
     import config
     import parsing
     import schema
@@ -138,9 +139,14 @@ def _project_name_map(names: dict) -> dict:
 
 class SessionIndexer:
     def __init__(
-        self, db_path: Path | None = None, projects_dirs: list[Path] | None = None, projects_dir: Path | None = None
+        self,
+        db_path: Path | None = None,
+        projects_dirs: list[Path] | None = None,
+        projects_dir: Path | None = None,
+        archive_dir: Path | None = None,
     ):
         self.db_path = db_path or config.get_db_path()
+        self.archive_dir = archive_dir or config.get_archive_dir()
         # Accept either projects_dirs (list) or legacy projects_dir (single Path)
         if projects_dirs is not None:
             self.projects_dirs = projects_dirs
@@ -662,6 +668,7 @@ class SessionIndexer:
 
     def _index_file(self, path: Path, source_env: str, force: bool, existing: sqlite3.Row | None) -> IndexOutcome:
         """The per-file step of a pass: `_needs_reparse`, then parse and upsert."""
+        archive.sweep_session(self.db, path, source_env, self.archive_dir)  # failures are retried next pass
         if not self._needs_reparse(existing, self._file_hash(path), force, path):
             return IndexOutcome.UNCHANGED
         data = self._parse_session(path, source_env=source_env)

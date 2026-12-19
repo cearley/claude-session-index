@@ -50,6 +50,8 @@ DEFAULTS = Config(
         "why did you",
         "didn't work",
     ),
+    archive_dir=str(Path.home() / ".session-index" / "archive"),
+    archive_keep_days=None,
 )
 
 CONFIG_FILE = Path.home() / ".session-index" / "config.json"
@@ -59,6 +61,7 @@ _ENV_FIELDS = {
     "SESSION_INDEX_PROJECTS": "projects_dir",
     "SESSION_INDEX_DB": "db_path",
     "SESSION_INDEX_TOPICS": "topics_dir",
+    "SESSION_INDEX_ARCHIVE": "archive_dir",
 }
 
 _cached_config: tuple[Config, list[str]] | None = None
@@ -166,6 +169,16 @@ def get_topics_dir(override: str | None = None) -> Path:
     if override:
         return Path(override).expanduser()
     return Path(get_config().topics_dir).expanduser()
+
+
+def get_archive_dir(override: str | None = None) -> Path:
+    """Where the raw archive keeps its copies (A1 D1); created, 0700, by the first copy."""
+    return Path(override or get_config().archive_dir).expanduser()
+
+
+def get_archive_keep_days() -> int | None:
+    """Days to keep the copies of a session whose source is gone (A1 D8); None keeps them forever."""
+    return get_config().archive_keep_days
 
 
 def get_clients() -> list[str]:

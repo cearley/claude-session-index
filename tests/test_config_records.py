@@ -27,8 +27,18 @@ SHOWN = "~/.session-index/config.json"
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     """A tmp HOME with config.CONFIG_FILE under it (not yet written), the env cleared, the cache reset."""
-    for var in ("CLAUDE_CONFIG_DIR", "SESSION_INDEX_PROJECTS", "SESSION_INDEX_DB", "SESSION_INDEX_TOPICS"):
+    for var in (
+        "CLAUDE_CONFIG_DIR",
+        "SESSION_INDEX_PROJECTS",
+        "SESSION_INDEX_DB",
+        "SESSION_INDEX_TOPICS",
+    ):
         monkeypatch.delenv(var, raising=False)
+    # The archive stays under tmp_path even where a test falls back to the defaults: the env var points there,
+    # and DEFAULTS carries the same value so a defaults-only config still compares equal.
+    archive = str(tmp_path / "archive")
+    monkeypatch.setenv("SESSION_INDEX_ARCHIVE", archive)
+    monkeypatch.setattr(config, "DEFAULTS", dataclasses.replace(config.DEFAULTS, archive_dir=archive))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / ".session-index" / "config.json")
@@ -71,6 +81,8 @@ def test_missing_file_gives_defaults(home):
     assert config.get_price_table() == {}
     assert config.get_correction_patterns()[0] == "i meant"
     assert config.get_projects_dirs() == [home / ".claude" / "projects"]
+    assert config.get_archive_dir() == home / "archive"  # the fixture's SESSION_INDEX_ARCHIVE
+    assert config.get_archive_keep_days() is None
 
 
 def run_cli(tmp_path: Path, config_text: str | None, *argv: str) -> subprocess.CompletedProcess[str]:
@@ -270,6 +282,9 @@ CHECKS = [
     ("price_table", {"m": {"input": 1}}, {"m": {"input": 1}}, {"m": {"input": "3"}}, "an object of objects of numbers"),
     ("price_table", {"m": {}}, {"m": {}}, {"m": {"input": True}}, "an object of objects of numbers"),
     ("price_table", {}, {}, {"m": 3}, "an object of objects of numbers"),
+    ("archive_dir", "~/a", "~/a", 5, "a string"),
+    ("archive_keep_days", 30, 30, "30", "an integer of 1 or more"),
+    ("archive_keep_days", 1, 1, 2.5, "an integer of 1 or more"),
 ]
 FILE_CHECKS = [
     ("projects_dirs", ["a", "b"], ("a", "b"), ["a", 5], "a string or a list of strings"),
@@ -323,6 +338,8 @@ def test_to_json_keeps_todays_keys_in_order_with_lists():
         "exclude_projects",
         "price_table",
         "correction_patterns",
+        "archive_dir",
+        "archive_keep_days",
     ]
     assert (out["clients"], out["exclude_projects"], type(out["correction_patterns"])) == ([], [], list)
 
@@ -350,3 +367,37 @@ def test_map_getters_return_copies(home):
     config.get_price_table()["n"] = {}
     assert config.get_project_names() == {"a": "A"}
     assert config.get_price_table() == {"m": {"input": 3}}
+
+
+# --- the archive's settings (A1 D4) ---------------------------------------------------
+
+
+def test_archive_dir_from_the_file_and_the_env(home, monkeypatch):
+    monkeypatch.delenv("SESSION_INDEX_ARCHIVE")
+    write_config(home, json.dumps({"archive_dir": "~/kept", "archive_keep_days": 30}))
+    assert config.get_archive_dir() == home / "kept"
+    assert config.get_archive_keep_days() == 30
+    monkeypatch.setenv("SESSION_INDEX_ARCHIVE", str(home / "from-env"))
+    monkeypatch.setattr(config, "_cached_config", None)
+    assert config.get_archive_dir() == home / "from-env"
+    assert problems() == []
+
+
+def test_wrongly_typed_archive_dir_falls_back(home):
+    write_config(home, json.dumps({"archive_dir": ["~/a"]}))
+    assert config.get_archive_dir() == home / "archive"  # the default (here, the fixture's env value)
+    assert problems() == ['ignoring "archive_dir": expected a string']
+
+
+@pytest.mark.parametrize("value", [0, -1, True, "30"], ids=["zero", "negative", "bool", "string"])
+def test_keep_days_rejects_zero_negative_and_bool(home, capsys, value):
+    write_config(home, json.dumps({"archive_keep_days": value}))
+    assert config.get_archive_keep_days() is None  # keep forever
+    config.report_problems()
+    err = capsys.readouterr().err.splitlines()
+    assert err == [f'sessions: {SHOWN}: ignoring "archive_keep_days": expected an integer of 1 or more']
+
+
+def test_archive_dir_defaults_beside_the_db():
+    assert config.DEFAULTS.archive_dir == str(REAL_HOME / ".session-index" / "archive")
+    assert config.DEFAULTS.archive_keep_days is None
