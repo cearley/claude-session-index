@@ -18,7 +18,7 @@ via the new `session_files` table -- see **Files touched** below); N3 landed
 (`sessions resume [--project .|<name>] [--branch <b>]`, serving UC5 --
 "where did we leave off"). N3 adds no table: it composes existing data
 (`find(branch=...)`, the latest `compaction_summary` topic, files touched)
-with one new raw-JSONL read (`analyzer.last_messages()`, reusing the F1
+with one new raw-JSONL read (`last_messages()`, now `resume.last_messages()`, reusing the F1
 `text.py` cleaning rules) for the handful of most recent prompts and
 Claude's last reply, which `session_content`'s one-row-per-role shape can't
 recover on its own. N6 landed (`sessions.is_automated`, fixes G5 -- see the
@@ -33,7 +33,9 @@ usage** below); it adds no table. N7 landed (the ordered event log,
 log** below). N8 landed (friction signals: four counts on **Session**,
 `sessions friction`). N9 landed as `sessions report memory`, a query over
 the event log with no new table (see **Ordered event log** below). N10
-remains deferred.
+remains deferred. **Phase 4:** A1 landed (the compressed raw archive, a
+byte-exact gzip copy of every session's files, recorded in `archive_files`
+-- see **Archived file** below; invariants 2, 3 and 4 name what it changes).
 Scope: what the code actually models today. For planned additions (skills, files,
 events, cost, etc.) see [`2026-12-usage-review-and-roadmap.md`](./2026-12-usage-review-and-roadmap.md).
 This document doesn't repeat that roadmap's defects/gaps catalog — it exists so a reader
@@ -57,6 +59,11 @@ form used for titles and the search index. `text.py` only strips harness wrapper
 and classifies entry shape — it has no opinion on whether a message is a *good topic*
 candidate; `topic_capture.py` keeps its own filler-word skip list for that, layered on
 top of `text.py`'s classification.
+
+Since A1 the index also keeps its own byte-exact gzip copy of each session's files
+(**Archived file** below), because Claude Code deletes transcripts. The transcript is
+still the source of truth while it exists; once it's gone, its copy stands in for it
+(invariant 2).
 
 ## Schema versioning
 
@@ -100,7 +107,7 @@ The aggregate root. One row per JSONL file.
 | `cwd`, `git_branch`, `cc_version`, `entrypoint` | F5: `cwd` and `cc_version` are the most-common value seen across the file's entries (they almost never change mid-session); `git_branch` is the *last-seen* value (this one does change, e.g. on `git checkout`); `entrypoint` is most-common too. All four come from per-entry JSONL fields (`cwd`, `gitBranch`, `version`, `entrypoint`), not session-level fields. |
 | `title` / `title_display` | Auto- or user-derived label. `title_display` is latest-custom-title-wins; falls back to a compaction summary, then a heuristically-picked first user prompt. |
 | `file_path`, `file_size`, `file_hash` | Identity/change-detection for the source file. `file_hash` = `md5(size:mtime)` — shallow by design (fast backfill). |
-| `parser_version` | Stamped with the indexer's `PARSER_VERSION` constant on every (re)parse. `backfill_all`/`index_incremental` re-parse a row when its hash changed, when the transcript was moved (the recorded `file_path` no longer exists and the file now sits elsewhere: a rename keeps size+mtime, so the hash misses it), **or** when `parser_version < PARSER_VERSION` (NULL counts as stale) — this is what lets a parser-logic fix reach existing rows without requiring `file_hash` to change (closes the gap in old roadmap item B9; carries out invariant 2 below). `sessions index --force` bypasses both checks and re-parses everything. `PARSER_VERSION` 15 was bumped for an indexer-side change (full-path `project_id`, see **Project**), not a `scan_transcript` one. Like every bump it only reaches rows whose transcript still exists; frozen rows get the new id from the transcript-free migration described under **Project**. |
+| `parser_version` | Stamped with the indexer's `PARSER_VERSION` constant on every (re)parse. `backfill_all`/`index_incremental` re-parse a row when its hash changed, when the transcript was moved (the recorded `file_path` no longer exists and the file now sits elsewhere: a rename keeps size+mtime, so the hash misses it), **or** when `parser_version < PARSER_VERSION` (NULL counts as stale) — this is what lets a parser-logic fix reach existing rows without requiring `file_hash` to change (closes the gap in old roadmap item B9; carries out invariant 2 below). `sessions index --force` bypasses both checks and re-parses everything. `PARSER_VERSION` 15 was bumped for an indexer-side change (full-path `project_id`, see **Project**), not a `scan_transcript` one. Like every bump it only reaches rows whose transcript still exists or is archived (invariant 2); frozen rows get the new id from the transcript-free migration described under **Project**. |
 | `source_env` | Which configured `projects_dir` this file was found under — see **Environment**. |
 | `start_time`, `end_time`, `duration_minutes` | Wall-clock span of the transcript. |
 | `active_minutes`, `active_days` | F4, fixes B5: `active_minutes` sums gaps between consecutive timestamped entries, excluding any gap over `idle_gap_minutes` (config, default 15) entirely -- not capping it, dropping it. N5: `active_minutes` is now the sum of the per-local-day breakdown below (**Activity by day**), so the session-level total and the per-day rows never drift apart from independent rounding. `active_days` counts distinct **local** calendar dates with activity (timestamps are UTC in the JSONL; converted via `datetime.astimezone()`, which uses the indexing machine's local timezone). `duration_minutes` is kept as the wall-clock span but is no longer the "time spent" figure.|
@@ -445,6 +452,55 @@ weren't searchable at all (G1). N1 changed the shape to one row per
 the unscoped search). One result per session: the best-ranked matching role wins,
 reported back as `matched_in` so the CLI can tag the snippet with where it matched.
 
+### Archived file — `archive_files`, PK `source_path`
+
+New in A1 (serves UC7), schema step 15. One row per source file the raw archive
+holds a copy of: a session's transcript, and each regular file under its
+`<session_id>/` sidecar folder (`subagents/`, `tool-results/`, whatever Claude Code
+adds later; symlinks and special files are skipped). The per-project `memory/`
+folder isn't session data and isn't copied. Each copy is a byte-exact gzip (level 6)
+under `archive_dir` (default `~/.session-index/archive`):
+`<env>-<hash8>/<project-dir>/<session_id>.jsonl.gz` for the transcript and
+`<env>-<hash8>/<project-dir>/<session_id>/<relative path>.gz` for a sidecar file,
+where `<env>` is the **Environment** name and `<hash8>` the first 8 hex digits of the
+SHA-256 of the projects-dir path, so two projects dirs never share a folder. Folders
+are 0700, files 0600. Source files are only ever opened for reading.
+
+| Field | What it is |
+|---|---|
+| `source_path` | The absolute source path; for a transcript, the same string as `sessions.file_path`. |
+| `session_id`, `source_env` | As on **Session** (`source_env` is the projects-dir path). Indexed together; sessions are keyed by the pair here, so the same id in two environments has two sets of copies. |
+| `is_transcript` | 1 for the session's `.jsonl`, 0 for a sidecar file. |
+| `archive_path` (UNIQUE), `archive_ino` | The copy's path relative to `archive_dir` (so moving the folder doesn't strand the rows), and its inode. A copy that is missing, has another inode, or is shorter than `compressed_size` gets a full copy on the next sweep. |
+| `source_size`, `source_mtime_ns` | The bytes actually copied, and the source's mtime when they were. Unchanged size and mtime means nothing to do. |
+| `sha256` | A hash chain over the copy's gzip members: H₁ = sha256(d₁), Hₖ = sha256(Hₖ₋₁ ‖ sha256(dₖ)), lowercase hex. For a one-member copy it is the plain SHA-256 of the file. |
+| `members` | gzip members in the copy. A grown `.jsonl` (subagent transcripts included) gets its new bytes appended as one more member; past 64 the copy is recompressed as one. |
+| `tail_offset`, `tail_sha256` | Where the last 4 KB copied start, and their hash: a grown `.jsonl` whose tail still matches is appended to; one whose tail changed was rewritten and gets a full copy. |
+| `compressed_size` | The copy's valid length. Bytes past it are an unfinished append, which every reader ignores and the next append truncates. |
+| `archived_at` | When the row was last written. |
+
+Lifecycle: its own kind (invariant 3). Rows are written by copying, not by parsing:
+each copier holds a per-copy `flock` for its file I/O, takes `BEGIN IMMEDIATE` only
+around the row check and update (and, for a full copy, the `os.replace` that lands
+it), and lands its work only if the row is still the one it started from. A non-`.jsonl` sidecar file that changed always gets a full copy; a
+`.jsonl` now shorter than `source_size` keeps its old copy (`archive status` counts it
+as shrunk). A row outlives its source, which is the point, and is deleted only by
+opt-in pruning (`archive_keep_days`; `archive_admin.prune`), which removes a session's
+copies once every one of its transcripts' sources is gone and its last activity is
+older than the cutoff. No foreign key: a hook can archive a session no pass has
+indexed yet, and a hook's copier on a DB without the table writes the copy with no
+row, which the next pass adds. It joins **Session** on `source_path = file_path` (and
+`is_transcript`) for the rebuild, `archive status` and pruning; no read query joins
+it, so `find`, `recent`, `resume` and `context` still run on an unmigrated DB.
+
+Who copies: every index pass, in its per-file step (`archive.sweep_session`, for the
+transcript and its sidecar folder), and a detached background copier
+(`archive_spawn.py`) that the SessionEnd hook (transcript and sidecars, before its
+topic and re-index) and the PreCompact hook (transcript only) start and don't wait
+for. Copier failures go to `<archive_dir>/.copy-errors.log` (last 200 lines), which
+`sessions archive status` reports; `sessions archive verify` re-checks every copy
+against its chain and its unchanged source.
+
 ## Derived concepts (no table — string fields and config, not entities)
 
 Project was in this category through v0.5.0; F5 promoted it to a real entity (see
@@ -459,7 +515,8 @@ strings).
   path to one of the `projects_dirs` configured in `config.py` (explicit config, or
   `~/.claude/projects` plus auto-discovered sibling `~/.claude-*/projects`). Display
   label (`env:personal`, `env:work`, `env:claude`) is computed on the fly by
-  `search.py:_env_label()` from that path, every time — never stored.
+  `resume.env_label()` (on top of `search.env_name()`) from that path, every time —
+  never stored. The archive's folder names (`<env>-<hash8>`) use the same name.
 - **Client.** An optional label matched by substring from `config.get_clients()` (a
   flat name list) against a session's early user text or its project name. No
   client table. F7, fixes B7: once `clients` is configured (live config now has
@@ -487,6 +544,7 @@ Session 1 ──* Files touched   (snapshot, replaced on re-index)
 Session 1 ──* Activity by day (snapshot, replaced on re-index)
 Session 1 ──* Ordered event   (snapshot, replaced on re-index; ordered by seq)
 Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
+Session 1 ··* Archived file   (via file_path = source_path, no FK; written by copying, outlives the source)
 ```
 
 ## Invariants worth naming explicitly
@@ -514,7 +572,15 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
    fields the schema had when it was last parsed (`parser_version IS NULL` for
    anything indexed before F0). This isn't a bug; it follows directly from "the raw
    file is the source of truth, the DB is a projection" -- a projection of a file that
-   no longer exists can't be refreshed.
+   no longer exists can't be refreshed. **Archive exception (A1):** a row whose
+   transcript is gone but has an archive copy (an **Archived file** row at its
+   `file_path`) is re-parsed from that copy when a re-parse is due: after a pass's
+   walk, `archive.rebuild_candidates` lists the rows due by `--force` or by
+   `parser_version`, skipping session ids the walk visited, and the indexer parses the
+   copy decompressed into a temp `<project-dir>/<session_id>.jsonl` (same stem,
+   folder name, size and mtime), keeping the row's own `file_path` and `source_env`.
+   `sessions index --session` falls back to the copy the same way. A row with
+   neither a source nor a copy stays frozen, as above.
 3. **Child-table lifecycle is not uniform.** Tool/Agent/Skill/Model usage/Files
    touched/Activity by day/Ordered event log/SessionContent are snapshots (delete+reinsert every index run). Topic is append-only for
    hook-sourced rows and add-only-if-absent for compaction-sourced rows. F5's
@@ -523,13 +589,19 @@ Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
    than owned by one (see **Project** above). Any future table needs to pick
    one of these lifecycles deliberately, not inherit one by accident --
    `session_events` (N7) picked snapshot because every row is rederivable
-   from the transcript.
+   from the transcript. A1's `archive_files` is a fourth kind: one row per copied
+   file, upserted by the copiers rather than by a parse, never touched by a
+   re-index, and deleted only by opt-in pruning.
 4. **Raw-JSONL parsing is (mostly) boundary-isolated.** Only `SessionIndexer._parse_session`
    and `topic_capture.py`'s own tail-reader touch transcript format assumptions
-   directly. `search.py`, `analyzer.py`, and `cli.py` only ever query SQLite — except
-   `analyzer.extract_exchanges`/`get_context`, which re-reads a JSONL file, but only for
-   display of an already-identified session, never to establish identity or do
-   indexing. Any new transcript-format assumption belongs in the indexer or the hook
+   directly. `search.py`, `analyzer.py`, `resume.py` and `cli.py` only ever query
+   SQLite — except two display readers, `analyzer.extract_exchanges` (through
+   `get_context`) and `resume.last_messages` (the resume card), which re-read a JSONL
+   file, but only for display of an already-identified session, never to establish
+   identity or do indexing. A1 adds no reader: `archive.py` copies raw bytes and
+   never parses them, and `transcripts.readable` hands these same readers (and
+   `_parse_session`, for a rebuild) a plain file, the source or a temp decompression
+   of its copy, so this invariant holds. Any new transcript-format assumption belongs in the indexer or the hook
    script, not spread into the query layer. F5's `resolve_project_identity` is a
    narrow, deliberate exception: it touches the filesystem (walking up from `cwd`
    looking for `.git`), not transcript format, and degrades to a pure-string

@@ -37,6 +37,12 @@ adding branches to.
 11 → 10. `analyzer.py::analytics` goes 8 → 9 because `_analytics_filters`
 (5) is now inlined as one `Filters` chain.
 
+**A1 group 0** (2026-12-19, Phase 4, `refactor:` commit `593457e`):
+`backfill_all` drops from 24 to 8 and `index_incremental` from 24 to 1.
+Both are now loops over `_session_files()` (the walk, 12) and
+`_index_file()` (the per-file step, 3), with their stats keys and messages
+unchanged; the archive sweep plugs into `_index_file`.
+
 `backfill_all`/`index_incremental` and `search.py::find` were over
 complexipy's default threshold but were never in scope for P0 (not named in
 the plan's four steps); listed here for visibility, not as P0 work.
@@ -81,6 +87,9 @@ informational mention only). `_env_label`, `_format_snippet_line`,
 `format_result`, and `_resume_command` moved from `search.py` into `cli.py`
 (their only remaining callers); `session_index.search:main` and
 `session_index.analyzer:main` -- now unreferenced by anything -- are deleted.
+(A1 later moved `_env_label` and `_resume_command`, with the
+`_format_resume_*` helpers, out of `cli.py` into `resume.py` as `env_label`,
+`resume_command` and `format_resume_*`.)
 `search.py` holds only `SessionSearch` and its private SQL helpers;
 `analyzer.py` holds only its two capabilities (context retrieval, analytics)
 as plain functions. `indexer.py::main()` is untouched, per the plan's
@@ -101,12 +110,12 @@ smaller one arriving. A lower complexipy score needs no flag, because complexipy
 | Function | Score | Refactored by | Why then |
 |---|---|---|---|
 | `parsing.py::scan_transcript` | 78 | A2 | Subagent transcripts add per-entry extraction here. |
-| `analyzer.py::extract_exchanges` | 37 | A1/A2 | The archive fallback reads go through it. Split `analyzer.py` into its two responsibilities (see Deferred below). |
-| `analyzer.py::format_analytics` | 37 | A1/A2 | Same `analyzer.py` split. |
+| `analyzer.py::extract_exchanges` | 37 | A2 | Split `analyzer.py` into its two responsibilities (see Deferred below). A1 didn't touch it: `get_context` wraps its call in `transcripts.readable`, which hands it a plain file. |
+| `analyzer.py::format_analytics` | 37 | A2 | Same `analyzer.py` split. |
 | `indexer.py::SessionIndexer._parse_session` | 27 | whichever item next changes it | When it's next changed, type its upsert dict as a record; that removes the `cast`s A0c left in the `_upsert_*` writers. |
-| `analyzer.py::format_context` | 25 | A1/A2 | Same `analyzer.py` split. |
-| `indexer.py::SessionIndexer.backfill_all` | 24 | A1, first | The archive sweep runs on every index pass. |
-| `indexer.py::SessionIndexer.index_incremental` | 24 | A1, first | Same as `backfill_all`. |
+| `analyzer.py::format_context` | 25 | A2 | Same `analyzer.py` split. |
+| `indexer.py::SessionIndexer.backfill_all` | 24 | A1, first | Done in A1 group 0: 24 → 8. |
+| `indexer.py::SessionIndexer.index_incremental` | 24 | A1, first | Done in A1 group 0: 24 → 1. |
 | `config.py::get_project_names` | 18 | whichever item next changes it | |
 | `topic_capture.py::prune_stale` | 18 | whichever item next changes it | |
 | `cli.py::format_result` | 16 | whichever item next changes it | |
@@ -116,7 +125,9 @@ smaller one arriving. A lower complexipy score needs no flag, because complexipy
 - Legacy standalone CLIs (`session-search`, `session-analyze`) collapse into
   `cli.main` rather than gaining a new `format.py` — `_env_label`,
   `_resume_command`, `format_result` move into `cli.py`, which already holds
-  the rest of the output-formatting helpers (`_print_activity*`).
+  the rest of the output-formatting helpers (`_print_activity*`). (A1 moved
+  the resume card and `_env_label` on into `resume.py`, so the new `archive`
+  handlers fit without `cli.py` growing.)
 - `session_index/parsing.py` is the sole parsing boundary extracted out of
   `indexer.py` for P0 — `is_automated_session` stays indexer-side (mixes
   transcript facts with the `exclude_projects` config policy, not a pure
@@ -133,9 +144,9 @@ smaller one arriving. A lower complexipy score needs no flag, because complexipy
 
 | Item | Why deferred |
 |---|---|
-| `analyzer.py`: `format_analytics`, `extract_exchanges`, `format_context` | Out of scope per the plan's Step 3 notes — when tackled, split `analyzer.py` along its actual two responsibilities (reading transcripts for display vs. running SQL analytics + formatting them), not function-by-function by complexity score. |
+| `analyzer.py`: `format_analytics`, `extract_exchanges`, `format_context` | Now A2's (see the table above). Out of scope per the plan's Step 3 notes — when tackled, split `analyzer.py` along its actual two responsibilities (reading transcripts for display vs. running SQL analytics + formatting them), not function-by-function by complexity score. |
 | `config.py::get_project_names` | Not named in any P0 step. |
-| `analyzer.extract_exchanges`/`last_messages` as a *third* raw-JSONL reader | DOMAIN.md invariant 4 currently names two parsing-boundary readers (`SessionIndexer._parse_session` / `parsing.scan_transcript` post-P0, and `topic_capture.py`'s tail-reader); these `analyzer.py` functions are a third, narrower one (read for display of an already-identified session, never to establish identity or index). DOMAIN.md invariant 4 should be updated to name all three. |
+| ~~`analyzer.extract_exchanges`/`last_messages` as a *third* raw-JSONL reader~~ | Done in A1: DOMAIN.md invariant 4 now names the two display readers, `analyzer.extract_exchanges` (through `get_context`) and `resume.last_messages` (moved from `analyzer.py`), and notes that the archive adds none. |
 | `indexer.py::main()` (the `session-index` entry point) | Explicitly out of scope per the plan: not in complexipy's failure list, and serves direct indexer control (`--backfill`, `--incremental`, single-session re-index, `--stats`) that `sessions index` doesn't fully overlap with. |
 | Complexipy threshold check in CI/lint-delta | Done locally in A0b: `just lint` ratchets complexipy scores against `lint-baseline.json`. CI doesn't run it yet. |
 
@@ -171,6 +182,36 @@ Keep each entry until it ships or is explicitly dropped.
   replaces the "Terms split across roles" scenario), decide the design, and
   implement test-first.
 
+### A1 archive follow-ups (from review)
+
+- **Status:** open, found in the code reviews of the A1 change
+  (`openspec/changes/compressed-raw-archive/`). None loses data; each is a
+  cost or an edge case left for later.
+- **Each sweep lists the project's whole archive folder.**
+  `archive._clean` runs `os.listdir` on `<archive_dir>/<env>-<hash8>/<project-dir>/`
+  for every session it sweeps, to find stale temp files. That folder holds
+  every session's copy in the project, so the cleanup is O(sessions²) per
+  project per pass. Cheap at today's sizes; a fix would list the folder
+  once per project per pass, or match only the session's own temp names.
+- **`fsync` isn't `F_FULLFSYNC` on macOS.** `archive.py` and
+  `archive_store.fsync_dir` call `os.fsync`, which on macOS doesn't flush
+  the drive's write cache, so a power loss can still lose a copy that was
+  reported landed. `fcntl.F_FULLFSYNC` would close that, at a cost per copy.
+- **A hook can create an empty DB through `write_topic_db`** (pre-existing,
+  not A1's). `topic_capture.write_topic_db` connects to the configured DB
+  path without `mode=rw`, so a hook firing before any index pass creates an
+  empty `sessions.db`. The archive's copier opens `mode=rw` and never does.
+- **`verify --repair` counts a repair when a concurrent copier changed the
+  row.** `archive_admin._repair` counts a flagged copy as repaired whenever
+  its row differs afterwards, which a pass or a hook landing a copy at the
+  same time also causes. The count can be high by those; the copy is fresh
+  either way.
+- **Sidecar-only rows are never prune candidates.** `prune_candidates`
+  groups transcript rows only (`WHERE a.is_transcript`), so a session whose
+  archive holds sidecar copies but no transcript copy is never pruned. Rare
+  (it needs a transcript row deleted by hand, or a sidecar copied without
+  its transcript), and it errs on the side of keeping.
+
 ## After this phase
 
 P0 is done, and so is the roadmap it unblocked: Phases 1–3 shipped as v1.0.0
@@ -178,5 +219,5 @@ P0 is done, and so is the roadmap it unblocked: Phases 1–3 shipped as v1.0.0
 triage shipped as PRs #4–#11. What's left:
 
 - the items under **Open items to revisit** above;
-- Phase 4 (A1–A7) in `docs/2026-12-tool-comparison-and-phase-4-roadmap.md`,
-  still proposed and awaiting approval per item.
+- Phase 4 in `docs/2026-12-tool-comparison-and-phase-4-roadmap.md`: A0–A0d
+  and A1 are done; A2–A8 are still proposed and awaiting approval per item.

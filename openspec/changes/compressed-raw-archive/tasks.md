@@ -196,7 +196,7 @@ complexity threshold needs changes, the work stops and the question goes back to
 
 ## 5. Live check and wrap-up (commit 5, `docs:`)
 
-- [ ] 5.1 On a tmp copy of the live DB, with a tmp `archive_dir` (`SESSION_INDEX_DB` and `SESSION_INDEX_ARCHIVE`
+- [x] 5.1 On a tmp copy of the live DB, with a tmp `archive_dir` (`SESSION_INDEX_DB` and `SESSION_INDEX_ARCHIVE`
   pointing at them):
   - record every source file's mtime and SHA-256;
   - run one index pass, and record its time and the archive's raw and compressed size;
@@ -205,7 +205,7 @@ complexity threshold needs changes, the work stops and the question goes back to
   - record every source file's mtime and SHA-256 again, and check none changed. No `chmod` is used.
 
   Delete the tmp DB and the tmp archive afterwards.
-- [ ] 5.2 Update the docs:
+- [x] 5.2 Update the docs:
   - `docs/DOMAIN.md`: the `archive_files` entity, invariant 2's archive exception, and invariant 4's readers,
     with a note that `archive.py` copies raw bytes but doesn't parse, so invariant 4 holds;
   - README: the archive, its config keys and the commands;

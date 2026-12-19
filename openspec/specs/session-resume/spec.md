@@ -89,7 +89,7 @@ The system SHALL list under `Files touched:` up to eight of the session's touche
 #### Scenario: More than eight files
 - **WHEN** a session touched more than eight (path, operation) pairs
 - **THEN** only the eight most recently touched SHALL be listed
-- Source: (untested) `session_index/cli.py` `_format_resume_files`
+- Source: (untested) `session_index/resume.py` `format_resume_files`
 
 ### Requirement: Resume card shows the last compaction summary
 The system SHALL show the session's latest compaction-summary topic, when it has any, as `Last compaction summary: <text>`, where the text is that topic (the summary cut to 120 characters). With several, it SHALL show the latest: the most recently captured, and among summaries captured together (one parse), the one that comes last in the transcript.
