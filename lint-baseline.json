@@ -414,12 +414,6 @@
       },
       {
         "file": "session_index/analyzer.py",
-        "rule": "reportPrivateUsage",
-        "message": "\"_format_cost\" is private and used outside of the module in which it is declared",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"join\" Argument type is \"list[Unknown]\"",
         "count": 3
@@ -2025,7 +2019,7 @@
       {
         "file": "session_index/cli.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (865/500)",
+        "message": "Too many lines in module (805/500)",
         "count": 1
       },
       {

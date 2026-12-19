@@ -41,11 +41,12 @@ threshold other than `_parse_session` needs changes, the work stops and the ques
 
 ## 1. Table printers move out of `cli.py` (commit 1, `refactor:`)
 
-- [ ] 1.1 Move `_print_cost_table` and `_print_memory_report` into `session_index/cli_tables.py`, bodies unchanged
+- [x] 1.1 Move `_print_cost_table` and `_print_memory_report` (with `_print_friction_table` and `_format_cost`, the
+  rest of the table rendering; `analyzer.py` now imports `format_cost` from there) into `session_index/cli_tables.py`, bodies unchanged
   and names made public, with the script-mode import pattern. `cli.py` imports them. Point any test that imports
-  them from `cli` at the new module. Verify that `cli.py` shrinks by about 44 lines, the cost and memory-report
+  them from `cli` at the new module. Verify that `cli.py` shrinks by about 60 lines, the cost and memory-report
   tests pass, and the comparison reports IDENTICAL.
-- [ ] 1.2 Update CLAUDE.md's architecture list with `cli_tables.py`.
+- [x] 1.2 Update CLAUDE.md's architecture list with `cli_tables.py`.
 
 ## 2. The observing pass and the known list (commit 2, `feat:`)
 

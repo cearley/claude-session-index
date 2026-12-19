@@ -575,14 +575,14 @@ def _format_breakdowns(data: records.Analytics) -> list[str]:
     Cost follows `sessions cost` (N4): shown only when analytics() was given
     a price table, never as zero, with `*` marking unpriced models."""
     try:
-        from .cli import _format_cost
+        from .cli_tables import format_cost
         from .resume import env_label
     except ImportError:
-        from cli import _format_cost
+        from cli_tables import format_cost
         from resume import env_label
 
     def cost_cell(r: records.Priced[records.EnvTime] | records.Priced[records.ModelTokens] | records.Analytics) -> str:
-        return _format_cost(r.estimated_cost, r.unpriced_models)
+        return format_cost(r.estimated_cost, r.unpriced_models)
 
     show_cost = data.estimated_cost is not None
     lines = [f"\n  💲 Estimated cost: {cost_cell(data)}"] if show_cost else []

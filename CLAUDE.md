@@ -52,7 +52,7 @@ snapshot, and prints IDENTICAL or the diff (it uses `.venv`, so run `uv sync` fi
 
 ## Architecture
 
-The package (`session_index/`) has seventeen modules with clear separation of concerns, plus SQL files under `session_index/sql/` and typed records under `session_index/records/`:
+The package (`session_index/`) has eighteen modules with clear separation of concerns, plus SQL files under `session_index/sql/` and typed records under `session_index/records/`:
 
 **`indexer.py`** — `SessionIndexer` class. Walks `~/.claude/projects/**/*.jsonl` (Claude Code session files), hands each JSONL to `parsing.py`, and writes the result to SQLite. Schema has eleven tables: `sessions`, `projects`, `session_topics`, `session_tools`, `session_agents`, `session_skills`, `session_models`, `session_files`, `session_activity`, `session_events`, `archive_files` (see `docs/DOMAIN.md`). Each file of the walk goes through `_index_file`, which first calls `archive.sweep_session`; after the walk, `_rebuild_archived` re-parses due rows whose transcript is gone from their archive copies, and `archive_admin.prune` runs when `archive_keep_days` is set. `connect()` brings the schema up to date through `schema.migrate`. Uses file hashes plus a `PARSER_VERSION` stamp for incremental updates and FTS5 virtual table for full-text search over session content.
 
@@ -89,6 +89,8 @@ The package (`session_index/`) has seventeen modules with clear separation of co
 **`config.py`** — Configuration resolution with layered priority: function args → env vars → `~/.session-index/config.json` → defaults. Key paths: DB at `~/.session-index/sessions.db`, source sessions at `~/.claude/projects/`, topics dir at `~/.claude/session-topics/`. Auto-generates friendly project names from directory names if not configured. `config.json` is read once into a frozen `records.Config` (`records/settings.py`), checked against a table of field types: an unusable file counts as absent and a wrongly typed value falls back, each as one problem line that only `sessions` prints (`report_problems()`); the hook stays silent.
 
 **`cli.py`** — Unified `sessions` entry point. Detects bare text (no subcommand) and routes it to `search`. Calls `config.ensure_indexed()` on every invocation — auto-backfills on first run. Each `_cmd_*` handler maps the namespace to its subcommand's frozen record (`records/args.py`) with `records.args_as` on its first line and reads only the record; `tests/test_cli_arg_records.py` checks every record against the parser and scans for namespace reads.
+
+**`cli_tables.py`** — The table printers for `cost`, `friction` and `report memory` (A5 group 1, moved out of `cli.py`), and `format_cost`, the cost cell `analyzer.py`'s analytics breakdowns share.
 
 **`cli_args.py`** — The `sessions` argparse parser: `build_parser(handlers)` and the `type=` functions. `cli.main()` passes `cli.HANDLERS`.
 
