@@ -1,7 +1,7 @@
 # Tool comparison and Phase 4 roadmap (December 2026)
 
 Status: **proposed — awaiting the user's approval per item.** A0 approved 2026-12-18 and done (#16, #17).
-A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d approved 2026-12-18 (#24) and done (#25).
+A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d approved 2026-12-18 (#24) and done (#25). A1 proposed 2026-12-19.
 Follows: [`2026-12-usage-review-and-roadmap.md`](2026-12-usage-review-and-roadmap.md) (Phases 1–3, F0–S4).
 That roadmap's prerequisite is met: its open items (S3 docs pass, Final check) are done and
 `feat/session-roadmap-dec2026` was merged and released as v1.0.0.
@@ -274,7 +274,7 @@ Work:
 record differ; the configuration spec's scenarios pass; CLI output is byte-identical for a valid config; pyright
 strict findings fall, and the ratchet records the new floor.
 
-**A1. Compressed raw archive (serves UC7).**
+**A1. Compressed raw archive (serves UC7).** *Proposed 2026-12-19. OpenSpec change: `openspec/changes/compressed-raw-archive/`.*
 Keep a compressed, byte-exact copy of every session JSONL, so the index survives Claude Code's
 cleanup and can always be re-parsed after a `PARSER_VERSION` bump.
 - Location: `archive_dir` in config, default `~/.session-index/archive/<env>/<project-dir>/<session>.jsonl.gz`.
@@ -416,4 +416,5 @@ filter by that machine, and local sessions by this one.
   sessions) or stay in basic-memory with this tool supplying evidence? Decide before designing a
   `sessions status` command.
 - **A2 time accounting:** confirm that subagent time is excluded from UC3 timesheets.
-- **A1 retention:** keep archive copies forever, or prune with a separate setting?
+- ~~**A1 retention:** keep archive copies forever, or prune with a separate setting?~~ Answered 2026-12-19: prune
+  by age with `archive_keep_days`, off by default (keep forever); only sessions whose source is gone are pruned.
