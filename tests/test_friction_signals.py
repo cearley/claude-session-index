@@ -25,7 +25,7 @@ from session_index.search import SessionSearch
 from tests.conftest import copy_fixture, fixture_path, read_entries
 
 IDLE_GAP_MINUTES = 15
-PATTERNS = config_module.DEFAULTS["correction_patterns"]
+PATTERNS = list(config_module.DEFAULTS.correction_patterns)
 FRICTION_FIXTURES = (
     "interrupt-session",
     "tool-error-session",
@@ -98,7 +98,7 @@ def test_sessions_without_friction_count_zero():
 def test_get_correction_patterns_defaults(monkeypatch):
     monkeypatch.setattr(config_module, "_cached_config", None)
     monkeypatch.setattr(config_module, "_load_config_file", lambda: {})
-    assert config_module.get_correction_patterns() == config_module.DEFAULTS["correction_patterns"]
+    assert config_module.get_correction_patterns() == list(config_module.DEFAULTS.correction_patterns)
     assert "i meant" in config_module.get_correction_patterns()
 
 

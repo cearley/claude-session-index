@@ -152,6 +152,41 @@ repr of the error object, truncated. Query results follow the same pattern: each
 `session_index/records/`, built by `rows_as`/`row_as`, which fail when the columns aren't exactly the
 record's fields, and `tests/test_records.py` checks the columns of every query mapped through them against its record.
 
+## Input boundaries: CLI arguments and config
+
+The two other places untyped values come in follow the same rule: check once, then use the record.
+
+- **CLI arguments.** Each subcommand has a frozen record in `records/args.py` holding its options plus the global
+  ones. A handler's first line maps argparse's namespace to it, and the handler reads only the record after that:
+
+  ```python
+  def _cmd_cost(args: argparse.Namespace) -> None:
+      a = records.args_as(records.CostArgs, args)
+      group = records.CostGrouping(a.by)  # a choices= option stays str; the handler makes the enum
+  ```
+
+  `args_as` raises when the namespace keys (less `command`, `func` and the nested subcommand dests) aren't exactly
+  the record's fields, and converts nothing, like `row_as`. Field types are what the namespace holds once `main()`
+  has prepared it: a `type=` function's return type, `str` for a `choices=` option, `X | None` where the default
+  is `None`, and the `db_path: Path`, `projects_dirs: tuple[Path, ...]` and `project_id` that `_prepare_args` sets.
+  `tests/test_cli_arg_records.py` parses every subcommand through the real parser and checks each record's fields
+  against the parser's options and each value against its declared type.
+- **Config.** `config.json` becomes a frozen `records.Config` in `Config.from_json`, checked by a table of
+  config key → (field, checker) down to every list and map element:
+
+  ```python
+  _CHECKS = {
+      "clients": _Check("clients", _is_str_list, _STR_LIST, _as_tuple),
+      "projects_dirs": _Check("file_projects_dirs", _is_str_or_str_list, "a string or a list of strings", _as_tuple),
+      ...
+  }
+  cfg, problems = Config.from_json(json.loads(text), DEFAULTS)
+  ```
+
+  A value that fails is dropped as a whole (the default applies) and reported as one line, e.g.
+  `ignoring "clients": expected a list of strings`; `bool` doesn't pass as an `int`. The getters in `config.py`
+  read the record.
+
 ## Why not pydantic or msgspec
 
 Either one would be the package's first runtime dependency, against roadmap §4.0's zero-dependency rule.

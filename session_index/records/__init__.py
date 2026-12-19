@@ -1,6 +1,7 @@
 """Typed records for query results, the checked row mapping, and closed string sets (docs/TYPES.md).
 
-Split by area (base, search, analyzer, transcript); every name is re-exported here, so callers write `records.X`.
+Split by area (args, base, search, analyzer, transcript, settings); every name is re-exported here, so callers
+write `records.X`.
 Standard library only, so the script-mode import fallbacks keep working."""
 
 from .analyzer import (
@@ -21,6 +22,27 @@ from .analyzer import (
     SkillUse,
     ToolTrend,
     TopicCount,
+)
+from .args import (
+    DISPATCH_KEYS,
+    ActivityArgs,
+    AnalyticsArgs,
+    AuditFirstToolArgs,
+    ContextArgs,
+    CostArgs,
+    FilesArgs,
+    FindArgs,
+    FrictionArgs,
+    IndexArgs,
+    RecentArgs,
+    ReportMemoryArgs,
+    ResumeArgs,
+    SearchArgs,
+    SkillsArgs,
+    StatsArgs,
+    ToolsArgs,
+    TopicsArgs,
+    args_as,
 )
 from .base import (
     ActivityDim,
@@ -58,22 +80,30 @@ from .search import (
     TopicBrief,
     TopicEntry,
 )
+from .settings import Config
 from .transcript import Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
 
 __all__ = [
+    "ActivityArgs",
     "ActivityDim",
     "ActivityFormat",
     "ActivityRow",
     "Analytics",
+    "AnalyticsArgs",
+    "AuditFirstToolArgs",
     "BucketModelUsage",
     "ClientTime",
+    "Config",
     "ContentMatch",
     "Context",
+    "ContextArgs",
     "ContextError",
     "ContextSession",
+    "CostArgs",
     "CostGrouping",
     "CostLine",
     "CostRow",
+    "DISPATCH_KEYS",
     "DateRange",
     "DayTrend",
     "DbStats",
@@ -83,11 +113,15 @@ __all__ = [
     "Exchange",
     "FileMatch",
     "FileTouch",
+    "FilesArgs",
+    "FindArgs",
     "FindSession",
     "FirstToolMiss",
     "FoundSession",
+    "FrictionArgs",
     "FrictionGrouping",
     "FrictionRow",
+    "IndexArgs",
     "LastMessages",
     "McpServerUse",
     "MemoryUse",
@@ -96,6 +130,10 @@ __all__ = [
     "Overview",
     "Priced",
     "ProjectTime",
+    "RecentArgs",
+    "ReportMemoryArgs",
+    "ResumeArgs",
+    "SearchArgs",
     "SearchHit",
     "SearchSession",
     "SessionFile",
@@ -103,15 +141,20 @@ __all__ = [
     "SkillSession",
     "SkillTotal",
     "SkillUse",
+    "SkillsArgs",
+    "StatsArgs",
     "StatsUnavailable",
     "TextEnum",
     "ToolSession",
     "ToolTotal",
     "ToolTrend",
+    "ToolsArgs",
     "TopicBrief",
     "TopicCount",
     "TopicEntry",
+    "TopicsArgs",
     "TranscriptFacts",
+    "args_as",
     "check_columns",
     "row_as",
     "rows_as",

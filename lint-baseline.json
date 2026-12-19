@@ -83,20 +83,8 @@
       {
         "file": "session_index/cli.py",
         "rule": "ANN001",
-        "message": "Missing type annotation for function argument `args`",
-        "count": 19
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "ANN001",
         "message": "Missing type annotation for function argument `db_path`",
         "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "ANN201",
-        "message": "Missing return type annotation for public function `main`",
-        "count": 1
       },
       {
         "file": "session_index/cli.py",
@@ -105,9 +93,9 @@
         "count": 1
       },
       {
-        "file": "session_index/cli.py",
+        "file": "session_index/cli_args.py",
         "rule": "PLR0915",
-        "message": "Too many statements (144 > 35)",
+        "message": "Too many statements (119 > 35)",
         "count": 1
       },
       {
@@ -119,7 +107,7 @@
       {
         "file": "session_index/config.py",
         "rule": "PLR0911",
-        "message": "Too many return statements (7 > 4)",
+        "message": "Too many return statements (6 > 4)",
         "count": 1
       },
       {
@@ -132,12 +120,6 @@
         "file": "session_index/config.py",
         "rule": "PLR1702",
         "message": "Too many nested blocks (4 > 3)",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "SIM108",
-        "message": "Use ternary operator `p = Path(override).expanduser() if override else Path(get_config()[\"db_path\"]).expanduser()` instead of `if`-`else`-block",
         "count": 1
       },
       {
@@ -619,20 +601,8 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportMissingParameterType",
-        "message": "Type annotation is missing for parameter \"args\"",
-        "count": 19
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportMissingParameterType",
         "message": "Type annotation is missing for parameter \"db_path\"",
         "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"days\" in function \"period_cutoff\" Argument type is \"Unknown | Literal[7, 30]\"",
-        "count": 1
       },
       {
         "file": "session_index/cli.py",
@@ -643,68 +613,8 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"agent\" in function \"find\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"args\" in function \"_activity_date_range\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"args\" in function \"_cost_since\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"before_edit\" in function \"first_tool_audit\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"branch\" in function \"find\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"claude\" in function \"search\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"client\" in function \"activity\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"client\" in function \"analytics\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"client\" in function \"find\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"date\" in function \"find\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"db_path\" in function \"__init__\"",
-        "count": 15
+        "count": 1
       },
       {
         "file": "session_index/cli.py",
@@ -715,283 +625,7 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"db_path\" in function \"_print_search_context\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"db_path\" in function \"_resolve_env\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"db_path\" in function \"analytics\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"db_path\" in function \"get_context\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"env_arg\" in function \"_resolve_env\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"file\" in function \"find\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"force\" in function \"backfill_all\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"force\" in function \"index_incremental\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"include_automated\" in function \"activity\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"include_automated\" in function \"analytics\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"include_automated\" in function \"cost\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"include_automated\" in function \"find\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"include_automated\" in function \"first_tool_audit\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"include_automated\" in function \"friction\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"include_automated\" in function \"memory_report\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"include_automated\" in function \"recent\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"include_automated\" in function \"search\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"limit\" in function \"_print_memory_report\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"limit\" in function \"find\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"limit\" in function \"first_tool_audit\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"limit\" in function \"get_context\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"limit\" in function \"search\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"match\" in function \"first_tool_audit\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"mine\" in function \"search\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"month\" in function \"analytics\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"n\" in function \"recent\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"o\" in function \"getattr\"",
-        "count": 13
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"project\" in function \"activity\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"project\" in function \"analytics\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"project\" in function \"find\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"project\" in function \"first_tool_audit\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"projects_dirs\" in function \"__init__\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"query\" in function \"_print_search_context\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"query\" in function \"get_context\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"query\" in function \"search\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"session_id\" in function \"get_context\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"session_id\" in function \"index_session\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"sid\" in function \"resolve_session_prefix\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"skill\" in function \"find\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"tag\" in function \"find\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"tool\" in function \"find\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"week\" in function \"analytics\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"week\" in function \"find\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"within\" in function \"_print_memory_report\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"within\" in function \"first_tool_audit\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"within\" in function \"memory_report\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"agent\" is unknown",
         "count": 1
       },
       {
@@ -1003,110 +637,8 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"backfill\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"backfill_all\" is partially unknown Type of \"backfill_all\" is \"(progress_interval: int = 100, force: bool = False) -> dict[Unknown, Unknown]\"",
         "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"before_edit\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"branch\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"by\" is unknown",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"claude\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"client\" is unknown",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"compacted\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"context\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"date\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"days\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"db_path\" is unknown",
-        "count": 20
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"env\" is unknown",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"file\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"force\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"format\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"from_date\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"include_automated\" is unknown",
-        "count": 10
       },
       {
         "file": "session_index/cli.py",
@@ -1116,135 +648,9 @@
       },
       {
         "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"last_week\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"limit\" is unknown",
-        "count": 6
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"match\" is unknown",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"mine\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"month\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"n\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"project\" is unknown",
-        "count": 5
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"projects_dirs\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"query\" is unknown",
-        "count": 6
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"session\" is unknown",
-        "count": 4
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"session_id\" is unknown",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"skill\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"strip\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"tag\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"to_date\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"tool\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"week\" is unknown",
-        "count": 4
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"within\" is unknown",
-        "count": 4
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"args\" is unknown",
-        "count": 19
-      },
-      {
-        "file": "session_index/cli.py",
         "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"db_path\" is unknown",
         "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"tuple[Unknown, Unknown]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"days\" is partially unknown Type of \"days\" is \"Unknown | Literal[7, 30] | None\"",
-        "count": 1
       },
       {
         "file": "session_index/cli.py",
@@ -1260,110 +666,14 @@
       },
       {
         "file": "session_index/config.py",
-        "rule": "reportMissingTypeArgument",
-        "message": "Expected type arguments for generic class \"dict\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"map\" in function \"__init__\" Argument type is \"dict[str, str | int | list[str] | dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"args\" in function \"__new__\"",
-        "count": 5
-      },
-      {
-        "file": "session_index/config.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"backfill_all\" is partially unknown Type of \"backfill_all\" is \"(progress_interval: int = 100, force: bool = False) -> dict[Unknown, Unknown]\"",
         "count": 1
       },
       {
         "file": "session_index/config.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
-        "count": 8
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Return type, \"dict[Unknown, Unknown]\", is partially unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type is unknown",
-        "count": 8
-      },
-      {
-        "file": "session_index/config.py",
         "rule": "reportUnknownVariableType",
         "message": "Return type, \"dict[Unknown, Unknown]\", is partially unknown",
-        "count": 3
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"dict[str, str | int | list[str] | dict[Unknown, Unknown]]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"DEFAULTS\" is partially unknown Type of \"DEFAULTS\" is \"dict[str, str | int | list[str] | dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"_cached_config\" is partially unknown Type of \"_cached_config\" is \"dict[str, str | int | list[str] | dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"config\" is partially unknown Type of \"config\" is \"dict[str, str | int | list[str] | dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"configured\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"file_config\" is partially unknown Type of \"file_config\" is \"dict[Unknown, Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"key\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"p\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"val\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"value\" is unknown",
         "count": 1
       },
       {
@@ -3021,7 +2331,7 @@
       {
         "file": "session_index/cli.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (1094/500)",
+        "message": "Too many lines in module (933/500)",
         "count": 1
       },
       {
