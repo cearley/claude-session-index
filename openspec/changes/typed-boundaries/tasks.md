@@ -49,7 +49,7 @@ the complexity threshold needs changes, the work stops and the question goes bac
 
 ## 2. The parser moves out of `cli.py` (commit 2, `refactor:`)
 
-- [ ] 2.1 Move `build_parser(handlers)` and the argparse `type=` functions into `session_index/cli_args.py` (D4)
+- [x] 2.1 Move `build_parser(handlers)` and the argparse `type=` functions into `session_index/cli_args.py` (D4)
   with no other change. Add a test that `cli.SUBCOMMANDS` equals the parser's top-level choices. Verify:
   - A0c's `--help` and error captures pass unchanged;
   - script mode imports and runs a search;

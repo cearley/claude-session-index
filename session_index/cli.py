@@ -43,7 +43,7 @@ import csv
 import os
 import shlex
 import sys
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import cast
@@ -57,6 +57,7 @@ try:
         get_context,
         last_messages,
     )
+    from .cli_args import build_parser
     from .records import FileMatch, FindSession, FoundSession, MemoryUse, SearchHit, SessionFile
     from .search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
 except ImportError:
@@ -69,6 +70,7 @@ except ImportError:
         get_context,
         last_messages,
     )
+    from cli_args import build_parser
     from records import FileMatch, FindSession, FoundSession, MemoryUse, SearchHit, SessionFile
     from search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
 
@@ -328,25 +330,6 @@ def _cost_since(args) -> str | None:
     """Resolve --week/--month/--days into a UTC cutoff (search.period_cutoff)."""
     days = args.days or (7 if args.week else 30 if args.month else None)
     return period_cutoff(days) if days else None
-
-
-def _positive_days(value: str) -> int:
-    """argparse type for --days: a whole number of days, at least 1."""
-    try:
-        days = int(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"invalid int value: {value!r}") from None
-    if days < 1:
-        raise argparse.ArgumentTypeError(f"must be at least 1 (got {days}); omit --days for no cutoff")
-    return days
-
-
-def _activity_grouping(value: str) -> tuple[records.ActivityDim, ...]:
-    """argparse type for activity --by: day, project, or both comma-separated."""
-    parts = value.split(",")
-    if not value or not set(parts) <= {d.value for d in records.ActivityDim} or len(set(parts)) != len(parts):
-        raise argparse.ArgumentTypeError(f"{value!r}: use day, project, or day,project")
-    return tuple(records.ActivityDim(p) for p in parts)
 
 
 def _format_cost(cost: float | None, unpriced_models: Collection[str] | None) -> str:
@@ -871,185 +854,26 @@ def _cmd_index(args) -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        prog="sessions",
-        description="Search and analyze your Claude Code sessions",
-        usage='sessions "query" | sessions <command> [options]',
-    )
-    parser.add_argument("--db-path", type=str, default=None, help="Path to sessions.db (overrides config)")
-    parser.add_argument(
-        "--projects-dir",
-        action="append",
-        dest="projects_dirs",
-        metavar="PATH",
-        help="Projects directory to index (repeatable; overrides config)",
-    )
-
-    subparsers = parser.add_subparsers(dest="command")
-
-    # search (also the default when no subcommand given)
-    sp = subparsers.add_parser("search", help="Full-text search")
-    sp.add_argument("query", help="Search query")
-    sp.add_argument("-n", "--limit", type=int, default=20)
-    sp.add_argument("--context", action="store_true", help="Show conversation exchanges inline")
-    sp.add_argument("--mine", action="store_true", help="Search only your own messages")
-    sp.add_argument("--claude", action="store_true", help="Search only Claude's replies")
-    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    sp.set_defaults(func=_cmd_search)
-
-    # context
-    sp = subparsers.add_parser("context", help="Conversation context for a session")
-    sp.add_argument("session_id", help="Session ID (full or prefix)")
-    sp.add_argument("query", nargs="?", default=None, help="Filter to matching exchanges")
-    sp.add_argument("-n", "--limit", type=int, default=10, help="Max exchanges")
-    sp.set_defaults(func=_cmd_context)
-
-    # analytics
-    sp = subparsers.add_parser("analytics", help="Session analytics")
-    sp.add_argument("--client", help="Filter by client")
-    sp.add_argument("--project", help="Filter by project")
-    period = sp.add_mutually_exclusive_group()
-    period.add_argument("--week", action="store_true", help="Sessions active in the last 7 days")
-    period.add_argument("--month", action="store_true", help="Sessions active in the last 30 days")
-    sp.add_argument(
-        "--env", metavar="ENV", help='Environment name as shown in env:<name>, a config dir path, or "current"'
-    )
-    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    sp.set_defaults(func=_cmd_analytics)
-
-    # recent
-    sp = subparsers.add_parser("recent", help="Recent sessions")
-    sp.add_argument("n", nargs="?", type=int, default=10)
-    sp.add_argument(
-        "--env", metavar="ENV", help='Environment name as shown in env:<name>, a config dir path, or "current"'
-    )
-    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    sp.set_defaults(func=_cmd_recent)
-
-    # find
-    sp = subparsers.add_parser("find", help="Filter sessions")
-    sp.add_argument("--client", help="Filter by client")
-    sp.add_argument("--tag", help="Filter by tag")
-    sp.add_argument("--tool", help="Filter by tool used")
-    sp.add_argument("--agent", help="Filter by agent used")
-    sp.add_argument("--skill", help="Filter by skill/slash-command used")
-    sp.add_argument("--file", help="Filter by file path touched (substring)")
-    sp.add_argument("--date", help="Filter by date (YYYY-MM-DD)")
-    window = sp.add_mutually_exclusive_group()
-    window.add_argument("--week", action="store_true", help="Sessions active in the last 7 days")
-    window.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
-    sp.add_argument("--project", help="Filter by project")
-    sp.add_argument("--exclude-project", help="Exclude a project from results")
-    sp.add_argument("--compacted", action="store_true", help="Only compacted sessions")
-    sp.add_argument(
-        "--env", metavar="ENV", help='Environment name as shown in env:<name>, a config dir path, or "current"'
-    )
-    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    sp.add_argument("-n", "--limit", type=int, default=20)
-    sp.set_defaults(func=_cmd_find)
-
-    # tools
-    sp = subparsers.add_parser("tools", help="Tool usage")
-    sp.add_argument("tool_name", nargs="?", help="Specific tool")
-    sp.set_defaults(func=_cmd_tools)
-
-    # skills
-    sp = subparsers.add_parser("skills", help="Skill/slash-command usage")
-    sp.add_argument("skill_name", nargs="?", help="Specific skill or slash command")
-    sp.set_defaults(func=_cmd_skills)
-
-    # files
-    sp = subparsers.add_parser("files", help="Files touched")
-    sp.add_argument("path", nargs="?", help="File path substring")
-    sp.add_argument("--session", metavar="ID", help="List files touched in one session")
-    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    sp.add_argument("-n", "--limit", type=int, default=20)
-    sp.set_defaults(func=_cmd_files)
-
-    # activity
-    sp = subparsers.add_parser("activity", help="Active time by day/project (serves UC3)")
-    sp.add_argument("--week", action="store_true", help="Last 7 days")
-    sp.add_argument("--last-week", action="store_true", help="The 7 days before that")
-    sp.add_argument("--from", dest="from_date", metavar="DATE", help="Start date (YYYY-MM-DD)")
-    sp.add_argument("--to", dest="to_date", metavar="DATE", help="End date (YYYY-MM-DD)")
-    sp.add_argument("--by", default="day", type=_activity_grouping, help="Group by: day, project, or day,project")
-    sp.add_argument(
-        "--format", default="table", choices=[e.value for e in records.ActivityFormat], help="Output format"
-    )
-    sp.add_argument("--project", help="Filter by project")
-    sp.add_argument("--client", help="Filter by client")
-    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    sp.set_defaults(func=_cmd_activity)
-
-    # cost
-    sp = subparsers.add_parser(
-        "cost",
-        help="Token usage and cache-hit-rate (N4); est. cost once price_table is set in config",
-    )
-    period = sp.add_mutually_exclusive_group()
-    period.add_argument("--week", action="store_true", help="Last 7 days")
-    period.add_argument("--month", action="store_true", help="Last 30 days")
-    period.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
-    sp.add_argument("--by", default="model", choices=[e.value for e in records.CostGrouping], help="Group by")
-    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    sp.set_defaults(func=_cmd_cost)
-
-    # friction (N8)
-    sp = subparsers.add_parser("friction", help="Interrupts, tool errors, questions and corrections per project/skill")
-    sp.add_argument("--by", default="project", choices=[e.value for e in records.FrictionGrouping], help="Group by")
-    sp.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
-    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    # _cost_since also reads --week/--month, which friction doesn't offer.
-    sp.set_defaults(func=_cmd_friction, week=False, month=False)
-
-    # resume
-    sp = subparsers.add_parser("resume", help="Where did we leave off, per project/branch")
-    sp.add_argument("--project", help='Filter by project, or "." for the current folder')
-    sp.add_argument("--branch", help="Filter by git branch")
-    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    sp.add_argument("-n", "--limit", type=int, default=3)
-    sp.set_defaults(func=_cmd_resume)
-
-    # audit (N7) -- questions answered from the ordered event log
-    sp = subparsers.add_parser("audit", help="Audit tool-call order across sessions")
-    audit_sub = sp.add_subparsers(dest="audit_command", required=True)
-    sp = audit_sub.add_parser("first-tool", help="Sessions whose first N tool calls never matched a tool name")
-    sp.add_argument("--match", required=True, help="Tool name substring, e.g. basic-memory")
-    sp.add_argument("--within", type=int, default=10, help="How many leading tool calls to check (default 10)")
-    sp.add_argument("--before-edit", action="store_true", help="Only count tool calls before the first file edit")
-    sp.add_argument("--project", help='Filter by project, or "." for the current folder')
-    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    sp.add_argument("-n", "--limit", type=int, default=50)
-    sp.set_defaults(func=_cmd_audit_first_tool)
-
-    # report (N9) -- workflow-overhead reports built from the ordered event log
-    sp = subparsers.add_parser("report", help="Workflow-overhead reports")
-    report_sub = sp.add_subparsers(dest="report_command", required=True)
-    sp = report_sub.add_parser("memory", help="basic-memory call count, share and early-call position per session")
-    sp.add_argument("--days", type=_positive_days, default=30, help="Sessions active in the last N days (default 30)")
-    sp.add_argument("--within", type=int, default=10, help="What counts as an early call (default: first 10)")
-    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    sp.add_argument("-n", "--limit", type=int, default=20, help="Max sessions listed (default 20)")
-    # _cost_since also reads --week/--month, which report memory doesn't offer.
-    sp.set_defaults(func=_cmd_report_memory, week=False, month=False)
-
-    # topics
-    sp = subparsers.add_parser("topics", help="Topic timeline for a session")
-    sp.add_argument("session_id", help="Session ID (full or prefix)")
-    sp.set_defaults(func=_cmd_topics)
-
-    # stats
-    sp = subparsers.add_parser("stats", help="Database overview")
-    sp.set_defaults(func=_cmd_stats)
-
-    # index
-    sp = subparsers.add_parser("index", help="Index sessions")
-    sp.add_argument("--backfill", action="store_true", help="Re-index everything")
-    sp.add_argument(
-        "--force", action="store_true", help="Re-parse every session regardless of file hash or parser version"
-    )
-    sp.add_argument("--session", metavar="ID", help="Index a single session")
-    sp.set_defaults(func=_cmd_index)
+    handlers: dict[str, Callable[[argparse.Namespace], None]] = {
+        "search": _cmd_search,
+        "context": _cmd_context,
+        "analytics": _cmd_analytics,
+        "recent": _cmd_recent,
+        "find": _cmd_find,
+        "tools": _cmd_tools,
+        "skills": _cmd_skills,
+        "files": _cmd_files,
+        "activity": _cmd_activity,
+        "cost": _cmd_cost,
+        "friction": _cmd_friction,
+        "resume": _cmd_resume,
+        "audit first-tool": _cmd_audit_first_tool,
+        "report memory": _cmd_report_memory,
+        "topics": _cmd_topics,
+        "stats": _cmd_stats,
+        "index": _cmd_index,
+    }
+    parser = build_parser(handlers)
 
     # --- Default to search if first arg isn't a subcommand ---
     # Intercept before argparse: if the first real arg isn't a known
