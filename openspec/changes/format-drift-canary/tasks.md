@@ -1,0 +1,143 @@
+# Tasks
+
+The work is test-first: write each test, watch it fail, then implement. `uv run pytest` and `just lint` must pass
+on every commit. A size message whose count changed is regenerated in the same commit, with `--allow-growth` only
+for that rewording; list each in the PR.
+
+After each group:
+- run `scripts/cli_compare.sh <previous commit>`. It must report IDENTICAL until group 4 adds `doctor format`.
+  After that, its own lines differ from any ref before group 4, where `doctor` is a bare-text search, so those two
+  lines are read past and every other command must be IDENTICAL;
+- check script mode for the commands the group changes;
+- re-measure D9's line ledger: `parsing.py`, `indexer.py` and `cli.py` end no longer than today (572, 814, 865),
+  `topic_capture.py` stays under 500, and `scan_transcript` is unchanged. A file that would end longer stops the
+  work, and the question goes back to the user;
+- get a code-reviewer pass;
+- make one commit.
+
+Tests use tmp projects dirs, a tmp DB and a tmp `archive_dir` (A1's autouse fixture in `tests/conftest.py`). No test
+touches the real DB, config, archive or projects dirs. Under A1's D9 rule, if any function over the complexity
+threshold other than `_parse_session` needs changes, the work stops and the question goes back to the user.
+
+## 0. `_parse_session` returns a record; the writers and hook imports move (commit 0, `refactor:`)
+
+- [ ] 0.1 Confirm the existing indexing tests cover every key of `_parse_session`'s dict. Where one isn't checked
+  through the DB, add a characterization test, and verify it passes on the unchanged code.
+- [ ] 0.2 Add the frozen `ParsedSession` and `TopicEntry` records (`records/transcript.py`, D9). `_parse_session`
+  returns `ParsedSession`, and `_reparse` uses `dataclasses.replace`. Switch the eight test modules D9 lists from
+  dict keys to attributes. Verify:
+  - `_parse_session`'s complexity doesn't rise;
+  - the writers' `cast` entries leave `lint-baseline.json` (rewritten without `--allow-growth`);
+  - the comparison reports IDENTICAL.
+- [ ] 0.3 Move the four snapshot writers into `session_index/index_writers.py` as functions of `(conn, parsed)`,
+  with the script-mode import pattern. `_upsert_session` calls them. Verify that `indexer.py` is about 40 lines
+  shorter, the indexing tests pass unchanged, and the comparison reports IDENTICAL.
+- [ ] 0.4 Replace `topic_capture.py`'s lazy imports in `trigger_full_index` and `start_archive_copy` with one
+  `_sibling(name)` helper (package import, else the script-mode sibling). Verify that the hook tests pass
+  unchanged, that a hook run in script mode still re-indexes and starts the copy, and that the file shrinks.
+- [ ] 0.5 Update `docs/TECH-DEBT.md`: `_parse_session`'s row says its dict is now a record (A5 group 0), with the
+  new score. Update CLAUDE.md's architecture list with `index_writers.py`.
+
+## 1. Table printers move out of `cli.py` (commit 1, `refactor:`)
+
+- [ ] 1.1 Move `_print_cost_table` and `_print_memory_report` into `session_index/cli_tables.py`, bodies unchanged
+  and names made public, with the script-mode import pattern. `cli.py` imports them. Point any test that imports
+  them from `cli` at the new module. Verify that `cli.py` shrinks by about 44 lines, the cost and memory-report
+  tests pass, and the comparison reports IDENTICAL.
+- [ ] 1.2 Update CLAUDE.md's architecture list with `cli_tables.py`.
+
+## 2. The observing pass and the known list (commit 2, `feat:`)
+
+- [ ] 2.1 Write `tests/test_format_shape.py` and watch it fail. It covers the format-canary scenarios "Subtypes,
+  blocks, message and usage keys", "Malformed entries", "Oversized values" and "Entry without a version", plus:
+  - an entry with `version: ""` or a non-string version takes the fallback, and no sighting has `""` as its
+    version;
+  - `observe` returns the same sightings for the same entries on every call (no shared state);
+  - `format_shape.py` imports only `records` and the stdlib (an import scan, like the parsing boundary's).
+- [ ] 2.2 Add `records/format.py` (`FormatKind`, `FormatSighting`) and `session_index/format_shape.py` (D1, D2).
+  Verify that the tests pass, every new function is under complexipy's threshold, and strict pyright is clean.
+- [ ] 2.3 Generate `session_index/format_known.txt` once (D4), by running `format_shape.observe` over a read-only
+  walk of the live transcripts from a throwaway script outside the repo. Add the file to `pyproject.toml`'s
+  package data. Write and pass `test_known_list_is_sorted_unique_and_typed` and
+  `test_fixture_values_are_all_known`, putting synthetic-fixture-only values in a test-side allowlist, never in
+  the shipped file. Check that a built wheel (`uv build`, then list the wheel) contains the file.
+- [ ] 2.4 Update `docs/DOMAIN.md` invariant 4: `format_shape.py` joins `parsing.py` as the parsing boundary.
+
+## 3. Recording observations during parses (commit 3, `feat:`)
+
+- [ ] 3.1 Write these tests (in `tests/test_format_canary.py`) and watch them fail:
+  - "Unknown entry type and unknown field", using a new drift fixture `tests/fixtures/format_drift.jsonl`: an
+    unknown entry type with two fields of its own, and an `assistant` entry with one unknown top-level field,
+    all at version `9.9.9`;
+  - "Empty version string", "Re-parse doesn't duplicate", "Later session becomes the sample", "Sighting without
+    a time", and "Deleted transcript and pruned copy";
+  - "Rebuild from a copy", and "Upgrade to version 16 observes existing sessions" (a DB stamped 15, with one
+    session on disk and one archive-only);
+  - "Failed write records nothing", "Failed observation write keeps the session", and "Other tables unchanged"
+    (observing switched off by patching `observe` to return `()`);
+  - the schema tests: step 16 upgrades every `tests/fixtures/pre_a0_schemas/` DB to the same tables and indexes
+    as a fresh install, and a read command on a step-15 DB doesn't migrate it.
+- [ ] 3.2 Add schema step 16 (`sql/migrations/0016_format_observations.sql`, `schema.STEPS`, `schema.sql`, D3),
+  `sql/format.sql` (`FormatSQL`, with D3's widening UPDATE) with its record mappings in `tests/test_records.py`,
+  and `format_canary.record` inside a savepoint (D8), called from `index_writers`. Call `observe` in
+  `_parse_session`. Bump `PARSER_VERSION` to 16 with a comment. Verify that the tests pass,
+  `tests/test_sql_loader.py` runs `EXPLAIN` on every new query, and the ledger holds.
+- [ ] 3.3 Update `docs/DOMAIN.md`: a Format observation and Format review entity section, invariant 3's fifth
+  lifecycle (accumulating), Schema versioning's step list, and Relationships.
+- [ ] 3.4 On two tmp copies of the live DB (`SESSION_INDEX_DB`, with a tmp `archive_dir`), run one incremental
+  pass on the second only. Record its time, against a pass at parser version 15, and the row count of
+  `format_observations`. Then run `scripts/cli_compare.sh`'s command list with this commit's code against both
+  copies and diff the outputs. They must match, apart from output that shows index times. That checks "no output
+  change" on really re-parsed data. Delete the copies afterwards.
+
+## 4. `sessions doctor format` and `--ack` (commit 4, `feat:`)
+
+- [ ] 4.1 Write the tests for the requirements "`sessions doctor format` lists unreviewed values", "The report
+  states its coverage and its empty case", "`--ack` marks values reviewed" and "Acknowledgements hold across
+  versions and fail safely" (every scenario), through `cli.main`, plus a `DoctorFormatArgs` check in
+  `tests/test_cli_arg_records.py`. Watch them fail.
+- [ ] 4.2 Run the comparison first. Then implement:
+  - `"doctor"` in `cli.SUBCOMMANDS`;
+  - the `doctor` subparser in `cli_args.py`, and `DoctorFormatArgs`;
+  - `_cmd_doctor_format` in `cli.py`;
+  - the report and ack logic in `format_canary.py` (D5), with report records in `records/format.py`.
+
+  Add `doctor format` and `doctor format --all` to `scripts/cli_compare.sh`. Verify:
+  - the tests pass, and the ledger holds;
+  - the listing opens the DB read-only, and `--ack` never migrates it;
+  - the comparison reports IDENTICAL for the existing commands.
+- [ ] 4.3 Update README (§ The CLI: `doctor format`, `--all`, `--ack`, and that a bare search starting with
+  "doctor" needs `sessions search`), `skills/session-index/SKILL.md` (route "has Claude Code's format changed" to
+  `doctor format`), and CLAUDE.md (the subcommand list, and `format_canary.py`/`format_shape.py` in the
+  architecture).
+
+## 5. The SessionEnd notice (commit 5, `feat:`)
+
+- [ ] 5.1 Write the tests for "SessionEnd announces new format drift once" and "The drift notice is otherwise
+  silent" (every scenario; the busy case holds `BEGIN IMMEDIATE` on a second connection and asserts the hook
+  returns within half a second). Also write the format-canary "Roadmap acceptance" end-to-end test. Watch them
+  fail. Check that the existing topic-capture tests, including "Malformed payload" (nothing on stderr), still
+  pass.
+- [ ] 5.2 Implement `format_canary.announce` (D6: its own connection with a 100 ms busy timeout) and its call
+  through `_sibling` after `trigger_full_index` in `handle_session_end`. Verify that the tests pass, the ledger
+  holds, and the hook's output is one JSON line with a `systemMessage` key and nothing else.
+- [ ] 5.3 Update README's hooks section (the one notice line, and that it appears at most once per batch of new
+  values).
+
+## 6. Live check and wrap-up (commit 6, `docs:`)
+
+- [ ] 6.1 On a tmp copy of the live DB, after a pass with this branch: run `sessions doctor format` and `--all`.
+  Expect no drift, or only values from versions newer than the seed, and record what it shows. Then `--ack` one
+  value on the copy and confirm it's gone from the listing. Delete the copy afterwards.
+- [ ] 6.2 Live check of the notice, in a throwaway Claude Code session with this branch's hook installed and
+  `SESSION_INDEX_DB` pointing at a tmp copy that holds one unannounced value: end it once with `/exit` and once
+  with `/clear`, and record whether the `systemMessage` line is visible each time. If it isn't visible on either,
+  switch to one plain stderr line (D6's fallback) and repeat. If neither channel shows, stop and ask the user
+  (D6). Record the result in DOMAIN.md.
+- [ ] 6.3 Update the roadmap (A5 done) and CLAUDE.md's test counts, and verify that
+  `openspec validate format-drift-canary --strict` passes.
+
+## Workflow follow-up
+
+- Ask before pushing, then open one PR (`--repo cearley/claude-session-index`). Leave release PR #3 open.
+- After the PR merges, archive this change and check that `openspec/specs/format-canary/spec.md` exists.
