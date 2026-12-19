@@ -233,7 +233,7 @@ a pre-existing one; pyright is strict and ruff selects `ANN`, both ratcheted; th
 `self.conn` findings are gone; `docs/TYPES.md` exists; the full test suite passes and CLI output doesn't change;
 TECH-DEBT.md has the per-function plan.
 
-**A0c. Typed records (code health; do after A0b, before A1).** *Approved 2026-12-18 (#21). Done 2026-12-18: pyright strict findings 1,643 → 914 (target ≤ 1,150). OpenSpec change: `openspec/changes/typed-records/`.*
+**A0c. Typed records (code health; do after A0b, before A1).** *Approved 2026-12-18 (#21). Done: #22; pyright strict findings 1,643 → 914 (target ≤ 1,150). OpenSpec change: `openspec/changes/archive/2026-12-18-typed-records/`.*
 Most of the query API passes data around as dicts. About 40 functions return `dict` or `list[dict]`, mostly
 `dict(sqlite3.Row)` from `search.py` and `analyzer.py`, and the CLI formats them by key. Under strict
 checking every key read is an unknown type, and the shape maps to Rust as a `HashMap<String, Value>`, not a
