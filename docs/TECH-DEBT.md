@@ -185,7 +185,7 @@ Keep each entry until it ships or is explicitly dropped.
 ### A1 archive follow-ups (from review)
 
 - **Status:** open, found in the code reviews of the A1 change
-  (`openspec/changes/compressed-raw-archive/`). None loses data; each is a
+  (`openspec/changes/archive/2026-12-19-compressed-raw-archive/`). None loses data; each is a
   cost or an edge case left for later.
 - **Each sweep lists the project's whole archive folder.**
   `archive._clean` runs `os.listdir` on `<archive_dir>/<env>-<hash8>/<project-dir>/`

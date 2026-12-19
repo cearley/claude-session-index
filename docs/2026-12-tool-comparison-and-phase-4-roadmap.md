@@ -1,7 +1,7 @@
 # Tool comparison and Phase 4 roadmap (December 2026)
 
 Status: **proposed — awaiting the user's approval per item.** A0 approved 2026-12-18 and done (#16, #17).
-A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d approved 2026-12-18 (#24) and done (#25). A1 approved 2026-12-19 (#27) and done.
+A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d approved 2026-12-18 (#24) and done (#25). A1 approved 2026-12-19 (#27) and done (#28).
 Follows: [`2026-12-usage-review-and-roadmap.md`](2026-12-usage-review-and-roadmap.md) (Phases 1–3, F0–S4).
 That roadmap's prerequisite is met: its open items (S3 docs pass, Final check) are done and
 `feat/session-roadmap-dec2026` was merged and released as v1.0.0.
@@ -274,7 +274,7 @@ Work:
 record differ; the configuration spec's scenarios pass; CLI output is byte-identical for a valid config; pyright
 strict findings fall, and the ratchet records the new floor.
 
-**A1. Compressed raw archive (serves UC7).** *Approved 2026-12-19 (#27). Done. OpenSpec change: `openspec/changes/compressed-raw-archive/`.*
+**A1. Compressed raw archive (serves UC7).** *Approved 2026-12-19 (#27). Done: #28. OpenSpec change: `openspec/changes/archive/2026-12-19-compressed-raw-archive/`.*
 *As built* (the design there supersedes the sketch below where they differ): copies go under
 `<archive_dir>/<env>-<hash8>/<project-dir>/`, sidecar folders included (`memory/` isn't); gzip only (zstd needs
 3.14); a grown transcript gets its new bytes appended as one more gzip member, not a full recompress; one
