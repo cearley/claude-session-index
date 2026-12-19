@@ -180,3 +180,38 @@ for argv in (["stats"], ["search", "checkpoint", "--include-automated"]):
     assert "  Sessions:  1\n" in out.stdout
     assert "  Tools:     2 distinct\n" in out.stdout
     assert '    "' in out.stdout  # the search hit's snippet line
+
+
+def test_script_mode_analytics_and_context_read_their_records(tmp_path):
+    """In script mode analyzer.py builds its Analytics and Context records from the top-level
+    `records` package; `sessions analytics` and `sessions context` must still print real lines."""
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from tests.conftest import fixture_path
+
+    pkg_dir = Path(sql.__file__).parent.parent
+    project = tmp_path / "projects" / "-Users-testuser-work-demo-project"
+    project.mkdir(parents=True)
+    shutil.copy(fixture_path("agent-skill-session"), project / "agent-skill-session.jsonl")
+    db = tmp_path / "s.db"
+    code = f"""
+import sys
+sys.path.insert(0, {str(pkg_dir)!r})
+from pathlib import Path
+import cli, indexer
+idx = indexer.SessionIndexer(db_path=Path({str(db)!r}), projects_dirs=[Path({str(project.parent)!r})])
+idx.connect()
+idx.backfill_all()
+idx.close()
+for argv in (["analytics", "--include-automated"], ["context", "agent-skill"]):
+    sys.argv = ["sessions", "--db-path", {str(db)!r}, *argv]
+    cli.main()
+"""
+    env = {"HOME": str(tmp_path), "SESSION_INDEX_PROJECTS": str(project.parent), "PATH": "/usr/bin:/bin"}
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert out.returncode == 0, out.stderr
+    assert "  save-session                  1 sessions       1 uses\n" in out.stdout  # analytics' By skill
+    assert "│ → claude --resume agent-skill-session\n" in out.stdout  # the context header card

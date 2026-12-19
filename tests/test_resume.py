@@ -6,6 +6,7 @@ reply; `latest_compaction_summary()` reads the existing session_topics rows;
 `_resume_command()` builds the exact `claude --resume` invocation."""
 
 from session_index.analyzer import last_messages
+from session_index.records import LastMessages
 from session_index.cli import _resume_command
 from session_index.search import SessionSearch
 from tests.conftest import copy_fixture, find_session
@@ -48,30 +49,30 @@ def test_last_messages_returns_cleaned_user_prompts_in_chronological_order(proje
     path = copy_fixture("compaction-session", project_dir)
     result = last_messages(path, n_user=3)
 
-    assert result["user_prompts"] == [
+    assert result.user_prompts == (
         "Let's refactor the auth module.",
         "Great, now also add rate limiting.",
-    ]
+    )
 
 
 def test_last_messages_limits_to_n_most_recent_prompts(project_dir):
     path = copy_fixture("compaction-session", project_dir)
     result = last_messages(path, n_user=1)
 
-    assert result["user_prompts"] == ["Great, now also add rate limiting."]
+    assert result.user_prompts == ("Great, now also add rate limiting.",)
 
 
 def test_last_messages_returns_claudes_last_reply(project_dir):
     path = copy_fixture("compaction-session", project_dir)
     result = last_messages(path, n_user=3)
 
-    assert result["last_assistant"] == "Added rate limiting to the login endpoint."
+    assert result.last_assistant == "Added rate limiting to the login endpoint."
 
 
 def test_last_messages_on_missing_file_returns_empty(tmp_path):
     result = last_messages(tmp_path / "does-not-exist.jsonl")
 
-    assert result == {"user_prompts": [], "last_assistant": None}
+    assert result == LastMessages(user_prompts=(), last_assistant=None)
 
 
 def test_latest_compaction_summary_is_found(indexer, project_dir):

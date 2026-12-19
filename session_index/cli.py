@@ -199,14 +199,14 @@ def _format_resume_meta(r: FindSession) -> str:
 
 
 def _format_resume_messages(file_path: str | None) -> list[str]:
-    ctx = last_messages(file_path) if file_path else {"user_prompts": [], "last_assistant": None}
-    lines = []
-    if ctx["user_prompts"]:
+    ctx = last_messages(file_path) if file_path else records.LastMessages(user_prompts=(), last_assistant=None)
+    lines: list[str] = []
+    if ctx.user_prompts:
         lines.append("│")
-        lines.extend(f"│  🧑 {p[:200].replace(chr(10), ' ')}" for p in ctx["user_prompts"])
-    if ctx["last_assistant"]:
+        lines.extend(f"│  🧑 {p[:200].replace(chr(10), ' ')}" for p in ctx.user_prompts)
+    if ctx.last_assistant:
         lines.append("│")
-        lines.append(f"│  🤖 {ctx['last_assistant'][:400].replace(chr(10), ' ')}")
+        lines.append(f"│  🤖 {ctx.last_assistant[:400].replace(chr(10), ' ')}")
     return lines
 
 
@@ -471,16 +471,16 @@ def _print_search_context(session_id: str, query: str, db_path) -> None:
     given. Kept out of _cmd_search so its complexity doesn't pile back up
     the way main()'s dispatch did before the flatten."""
     ctx = get_context(session_id, query=query, limit=3, db_path=db_path)
-    for ex in ctx.get("exchanges") or []:
-        ts = ex["timestamp"][:16] if ex["timestamp"] else ""
+    for ex in ctx.exchanges if ctx.kind == "context" else ():
+        ts = ex.timestamp[:16] if ex.timestamp else ""
         try:
             dt = datetime.fromisoformat(ts)
             ts_display = dt.strftime("%b %d, %H:%M")
         except (ValueError, TypeError):
             ts_display = ts
         print(f"    ┌─ {ts_display} {'─' * max(1, 36 - len(ts_display))}")
-        user_preview = ex["user"][:250].replace("\n", " ")
-        asst_preview = ex["assistant"][:250].replace("\n", " ")
+        user_preview = ex.user[:250].replace("\n", " ")
+        asst_preview = ex.assistant[:250].replace("\n", " ")
         print(f"    │ 🧑 {user_preview}")
         print(f"    │ 🤖 {asst_preview}")
         print(f"    └{'─' * 42}")

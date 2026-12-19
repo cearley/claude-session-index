@@ -81,24 +81,24 @@ def populated(two_env_indexer):
 
 def test_breaks_down_by_environment(populated):
     idx, personal, work = populated
-    rows = {r["env"]: r for r in analytics(db_path=idx.db_path)["by_env"]}
+    rows = {r.row.env: r.row for r in analytics(db_path=idx.db_path).by_env}
     assert set(rows) == {str(personal.parent), str(work.parent)}
-    assert rows[str(personal.parent)]["sessions"] == 1
-    assert rows[str(work.parent)]["sessions"] == 1
+    assert rows[str(personal.parent)].sessions == 1
+    assert rows[str(work.parent)].sessions == 1
 
 
 def test_breaks_down_by_model(populated):
     idx, _, _ = populated
-    rows = {r["model"]: r for r in analytics(db_path=idx.db_path)["by_model"]}
+    rows = {r.row.model: r.row for r in analytics(db_path=idx.db_path).by_model}
     assert set(rows) == {SONNET, OPUS}
-    assert rows[SONNET]["sessions"] == 1
-    assert rows[SONNET]["total_tokens"] == 3000
+    assert rows[SONNET].sessions == 1
+    assert rows[SONNET].total_tokens == 3000
 
 
 def test_breaks_down_by_skill(populated):
     idx, _, _ = populated
-    rows = analytics(db_path=idx.db_path)["by_skill"]
-    assert [(r["skill_name"], r["sessions"]) for r in rows] == [("save-session", 1)]
+    rows = analytics(db_path=idx.db_path).by_skill
+    assert [(r.skill_name, r.sessions) for r in rows] == [("save-session", 1)]
 
 
 def test_breaks_down_by_mcp_server_parsed_from_tool_name(populated):
@@ -106,26 +106,26 @@ def test_breaks_down_by_mcp_server_parsed_from_tool_name(populated):
     plugin server's own single underscores/hyphens survive. Non-MCP tools
     (Read, Bash, Skill) are left out of this breakdown."""
     idx, _, _ = populated
-    rows = {r["server"]: r for r in analytics(db_path=idx.db_path)["by_mcp_server"]}
+    rows = {r.server: r for r in analytics(db_path=idx.db_path).by_mcp_server}
     assert set(rows) == {"basic-memory", "plugin_browser-tools_playwright"}
-    assert rows["basic-memory"]["calls"] == 3
-    assert rows["basic-memory"]["tools"] == 2
-    assert rows["basic-memory"]["sessions"] == 2
+    assert rows["basic-memory"].calls == 3
+    assert rows["basic-memory"].tools == 2
+    assert rows["basic-memory"].sessions == 2
 
 
 def test_breakdowns_include_automated_sessions_only_on_request(populated):
     idx, _, _ = populated
     result = analytics(db_path=idx.db_path, include_automated=True)
-    assert "freshbooks" in {r["server"] for r in result["by_mcp_server"]}
-    assert "scratch-skill" in {r["skill_name"] for r in result["by_skill"]}
-    assert {r["model"]: r["sessions"] for r in result["by_model"]}[OPUS] == 2
+    assert "freshbooks" in {r.server for r in result.by_mcp_server}
+    assert "scratch-skill" in {r.skill_name for r in result.by_skill}
+    assert {r.row.model: r.row.sessions for r in result.by_model}[OPUS] == 2
 
 
 def test_no_cost_without_price_table(populated):
     idx, _, _ = populated
     result = analytics(db_path=idx.db_path)
-    assert "estimated_cost" not in result
-    assert all("estimated_cost" not in r for r in result["by_model"] + result["by_env"])
+    assert result.estimated_cost is None
+    assert all(r.estimated_cost is None for r in result.by_model + result.by_env)
     assert "est_cost" not in format_analytics(result)
 
 
@@ -133,15 +133,15 @@ def test_cost_with_price_table_reuses_n4_pricing(populated):
     idx, personal, work = populated
     result = analytics(db_path=idx.db_path, price_table=PRICES)
     sonnet_cost = (1000 * 3.0 + 2000 * 15.0) / 1_000_000
-    by_model = {r["model"]: r for r in result["by_model"]}
-    assert by_model[SONNET]["estimated_cost"] == pytest.approx(sonnet_cost)
-    assert by_model[OPUS]["estimated_cost"] is None
-    assert by_model[OPUS]["unpriced_models"] == [OPUS]
-    by_env = {r["env"]: r for r in result["by_env"]}
-    assert by_env[str(personal.parent)]["estimated_cost"] == pytest.approx(sonnet_cost)
-    assert by_env[str(work.parent)]["estimated_cost"] is None
-    assert result["estimated_cost"] == pytest.approx(sonnet_cost)
-    assert result["unpriced_models"] == [OPUS]
+    by_model = {r.row.model: r for r in result.by_model}
+    assert by_model[SONNET].estimated_cost == pytest.approx(sonnet_cost)
+    assert by_model[OPUS].estimated_cost is None
+    assert by_model[OPUS].unpriced_models == (OPUS,)
+    by_env = {r.row.env: r for r in result.by_env}
+    assert by_env[str(personal.parent)].estimated_cost == pytest.approx(sonnet_cost)
+    assert by_env[str(work.parent)].estimated_cost is None
+    assert result.estimated_cost == pytest.approx(sonnet_cost)
+    assert result.unpriced_models == (OPUS,)
 
 
 def test_format_analytics_shows_breakdowns_and_cost_column(populated):

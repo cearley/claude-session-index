@@ -1,4 +1,4 @@
-"""records.py: the checked row mapping (D2) and TextEnum (D4) of the typed-records change.
+"""records: the checked row mapping (D2) and TextEnum (D4) of the typed-records change.
 
 The row-mapping tests use test-local dataclasses. The column check at the end runs each covered query
 (each template with every fill) on a fresh schema and checks its columns against its row record."""
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from session_index import records, sql
+from session_index import analyzer, records, sql
 from session_index.indexer import SessionIndexer
 from session_index.records import TextEnum, check_columns, row_as, rows_as
 from session_index.search import Filters, SessionSearch
@@ -143,6 +143,18 @@ _COVERED = [
     (sql.SearchSQL.cost, "CostRow"),
     (sql.SearchSQL.friction, "FrictionRow"),
     (sql.SearchSQL.activity, "ActivityRow"),
+    (sql.AnalyzerSQL.context_session, "ContextSession"),
+    (sql.AnalyzerSQL.time_per_client, "ClientTime"),
+    (sql.AnalyzerSQL.overview, "Overview"),
+    (sql.AnalyzerSQL.top_tools, "ToolTotal"),
+    (sql.AnalyzerSQL.top_topics, "TopicCount"),
+    (sql.AnalyzerSQL.by_project, "ProjectTime"),
+    (sql.AnalyzerSQL.daily_trend, "DayTrend"),
+    (sql.AnalyzerSQL.tool_trends, "ToolTrend"),
+    (sql.AnalyzerSQL.by_env, "EnvTime"),
+    (sql.AnalyzerSQL.by_model, "ModelTokens"),
+    (sql.AnalyzerSQL.by_skill, "SkillUse"),
+    (sql.AnalyzerSQL.by_mcp_server, "McpServerUse"),
 ]
 
 
@@ -294,13 +306,77 @@ def test_activity_dims_and_formats_keep_the_cli_order() -> None:
     assert [f.value for f in records.ActivityFormat] == ["table", "csv", "json", "md", "freshbooks"]
 
 
+# --- analyzer.py's results (D3, D7) -------------------------------------------
+
+
+@pytest.fixture
+def context_db(indexer: SessionIndexer, project_dir: Path) -> Path:
+    indexer.index_session(file_path=str(copy_fixture("compaction-session", project_dir)))
+    return indexer.db_path
+
+
+def test_analytics_is_an_analytics_record(skill_searcher: SessionSearch) -> None:
+    result = analyzer.analytics(db_path=skill_searcher.db_path, include_automated=True)
+    assert isinstance(result, records.Analytics)
+    assert isinstance(result.overview, records.Overview)
+    assert result.overview.total_sessions == 1
+    assert result.by_skill == (records.SkillUse(skill_name="save-session", uses=1, sessions=1),)
+    (by_model,) = result.by_model
+    assert isinstance(by_model.row, records.ModelTokens)
+    assert (by_model.estimated_cost, by_model.unpriced_models) == (None, None)
+    assert (result.estimated_cost, result.unpriced_models) == (None, None)
+
+
+def test_analytics_with_a_price_table_carries_costs(skill_searcher: SessionSearch) -> None:
+    result = analyzer.analytics(db_path=skill_searcher.db_path, include_automated=True, price_table={"x": {}})
+    (by_model,) = result.by_model
+    assert by_model.estimated_cost is None
+    assert by_model.unpriced_models == (by_model.row.model,)
+    assert result.estimated_cost == 0.0
+    assert result.unpriced_models == (by_model.row.model,)
+
+
+def test_get_context_is_a_tagged_context(context_db: Path) -> None:
+    result = analyzer.get_context("compaction", db_path=context_db)
+    assert result.kind == "context"
+    assert isinstance(result, records.Context)
+    assert isinstance(result.session, records.ContextSession)
+    assert result.session.session_id == "compaction-session"
+    assert result.total_matches == len(result.exchanges) == 3
+    assert all(isinstance(ex, records.Exchange) for ex in result.exchanges)
+
+
+def test_get_context_for_an_unknown_session_is_a_tagged_error(context_db: Path) -> None:
+    result = analyzer.get_context("zzznotasession", db_path=context_db)
+    assert result == records.ContextError(error="Session not found: zzznotasession")
+    assert result.kind == "error"
+
+
+def test_extract_exchanges_returns_exchange_records(project_dir: Path) -> None:
+    exchanges = analyzer.extract_exchanges(copy_fixture("compaction-session", project_dir), query="rate limiting")
+    assert isinstance(exchanges, tuple)
+    assert exchanges[0] == records.Exchange(
+        user="Great, now also add rate limiting.",
+        assistant="Added rate limiting to the login endpoint.",
+        timestamp=exchanges[0].timestamp,
+    )
+
+
+def test_last_messages_is_a_record(project_dir: Path) -> None:
+    result = analyzer.last_messages(copy_fixture("compaction-session", project_dir), n_user=1)
+    assert result == records.LastMessages(
+        user_prompts=("Great, now also add rate limiting.",),
+        last_assistant="Added rate limiting to the login endpoint.",
+    )
+
+
 # Every record built through row_as/rows_as in the package is one the column check covers.
 _ROW_MAPPED = re.compile(r"\brows?_as\(\s*(?:records\.)?(\w+)")
 
 
 def test_every_row_mapped_record_is_column_checked() -> None:
     pkg = Path(sql.__file__).parent.parent
-    used = {m for path in pkg.glob("*.py") for m in _ROW_MAPPED.findall(path.read_text())}
-    used -= {"cls"}  # records.py's own definitions
+    used = {m for path in pkg.rglob("*.py") for m in _ROW_MAPPED.findall(path.read_text())}
+    used -= {"cls"}  # the records package's own definitions
     assert used
     assert used <= {name for _, name in _COVERED}

@@ -76,7 +76,7 @@ def test_analytics_env_name_is_exact(three_envs, monkeypatch, capsys):
 
 def test_analytics_api_env_name_is_exact(three_envs):
     db, _ = three_envs
-    assert analytics(env="work", db_path=db)["overview"]["total_sessions"] == 1
+    assert analytics(env="work", db_path=db).overview.total_sessions == 1
 
 
 def test_unknown_env_name_lists_the_known_ones(three_envs, monkeypatch, capsys):

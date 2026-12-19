@@ -96,7 +96,7 @@ def test_analytics_overview_excludes_automated_sessions_by_default(indexer, proj
     indexer.index_session(file_path=str(copy_fixture("basic-session", project_dir)))
 
     result = analytics(db_path=indexer.db_path)
-    assert result["overview"]["total_sessions"] == 1
+    assert result.overview.total_sessions == 1
 
     result_all = analytics(db_path=indexer.db_path, include_automated=True)
-    assert result_all["overview"]["total_sessions"] == 2
+    assert result_all.overview.total_sessions == 2
