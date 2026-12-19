@@ -11,7 +11,7 @@ This document has four parts:
 1. [Decision](#1-decision): keep building this repo, and why
 2. [New use cases](#2-new-use-cases): what the user added on 2026-12-18
 3. [Comparison summary](#3-comparison-summary): the alternatives reviewed, with traction evidence
-4. [Phase 4 roadmap](#4-phase-4-roadmap): A0 (SQL out of Python modules), A0b (lint baseline, strict typing), A0c (typed records), A0d (typed CLI arguments and config), A1–A6, plus the companion browser (A7)
+4. [Phase 4 roadmap](#4-phase-4-roadmap): A0 (SQL out of Python modules), A0b (lint baseline, strict typing), A0c (typed records), A0d (typed CLI arguments and config), A1–A6, the companion browser (A7), and machine tagging (A8)
 
 ---
 
@@ -372,6 +372,32 @@ Used only for reading transcripts in a web page. This repo stays the engine.
   archive; two copies waste disk).
 - Drop it if it goes three months without commits, or if A2 and A3 make it unnecessary.
 
+**A8. Machine tagging for sessions synced between computers (serves multi-machine use; do after A0d).** *Proposed
+2026-12-19, not yet approved: the user syncs, or plans to sync, session folders between computers.* Rebuilds the
+unmerged `multi-machine-indexing` branch (6f96474, August 2026; its proposal, design and `machine-tagging` spec are
+the starting point) on A0d's types rather than merging it. The branch predates A0–A0d: it conflicts with the
+rewritten `config.py`, `cli.py` and `analyzer.py`, and adds its column with ad hoc `ALTER TABLE`s (one on
+`search.py`'s read path) where main now migrates only through `schema.STEPS`.
+- A synced peer folder is just another `projects_dirs` entry; the sync tool stays out of scope.
+- `machine_names` (projects dir → label) and `machine_name` (this computer) become checked `Config` fields.
+  `config.get_machine_name(dir)` resolves an explicit mapping first; a local default dir falls back to
+  `machine_name`, then the short hostname (as the branch and its tests expect); an unmapped peer dir gets a label
+  from its path (the folder above `projects`) and a warning, never the local name. The warning comes from
+  `sessions` only; the hook stays silent, as in A0d.
+- The `machine` column already exists (schema step 7, from F7), but every session gets this computer's full
+  hostname, including synced-in ones, so no row is NULL and the branch's NULL-only backfill would relabel nothing.
+  A8 resolves the name per projects dir and updates each dir's rows on every index pass, which also covers renames
+  in `machine_names` and moves existing rows to the short form.
+- `--machine` on `recent`, `find` and `analytics`: an exact name like `--env`, as a `Filters` condition and a field
+  on their arg records, with `current` for this computer. A `machine:<name>` label goes next to `env:<name>` when
+  results span more than one machine.
+- The local `verify-config-resolution` script's scenarios 10–13 test this resolution; they become pytest tests
+  beside `tests/test_config_resolution.py`, and the script drops them.
+
+*Acceptance:* the branch spec's scenarios pass as pytest tests, with its backfill scenario rewritten for rows that
+already hold a hostname; with a peer folder in `projects_dirs` and a `machine_names` entry, its sessions show and
+filter by that machine, and local sessions by this one.
+
 ### Suggested order
 
 1. ~~Finish Phases 1–3 (S3, Final check), merge, push.~~ Done (v1.0.0).
@@ -382,6 +408,7 @@ Used only for reading transcripts in a web page. This repo stays the engine.
 3. A1 (archive) → A5 (canary): protect the data and the maintenance budget first.
 4. A2 (subagents) → A3 (footprint) → A4 (post-mortems).
 5. A6 when needed.
+6. A8 (machine tagging) once a second computer's sessions are synced in; any time after A0d.
 
 ### Open questions for the user
 
