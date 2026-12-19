@@ -3,6 +3,7 @@
 The row-mapping tests use test-local dataclasses. The column check at the end runs each covered query
 (each template with every fill) on a fresh schema and checks its columns against its row record."""
 
+import dataclasses
 import json
 import re
 import sqlite3
@@ -14,6 +15,7 @@ import pytest
 
 from session_index import analyzer, records, sql
 from session_index.indexer import SessionIndexer
+from session_index.parsing import scan_transcript
 from session_index.records import TextEnum, check_columns, row_as, rows_as
 from session_index.search import Filters, SessionSearch
 from tests.conftest import copy_fixture
@@ -380,3 +382,46 @@ def test_every_row_mapped_record_is_column_checked() -> None:
     used -= {"cls"}  # the records package's own definitions
     assert used
     assert used <= {name for _, name in _COVERED}
+
+
+# --- parsing.py's TranscriptFacts (D8) ----------------------------------------
+
+
+def test_event_kinds_are_the_eight_in_docs_order() -> None:
+    assert issubclass(records.EventKind, TextEnum)
+    assert [k.value for k in records.EventKind] == [
+        "tool",
+        "agent",
+        "skill",
+        "user",
+        "slash",
+        "interrupt",
+        "error",
+        "compact",
+    ]
+
+
+def test_transcript_facts_is_frozen_and_holds_tuples_of_records() -> None:
+    entries = [
+        {"type": "user", "timestamp": "2026-05-01T10:00:00.000Z", "message": {"content": "Please read the file"}},
+        {
+            "type": "assistant",
+            "timestamp": "2026-05-01T10:00:05.000Z",
+            "message": {
+                "id": "m1",
+                "model": "claude-sonnet-5-20261001",
+                "content": [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "/a.py"}}],
+            },
+        },
+    ]
+    facts = scan_transcript(entries, idle_gap_minutes=15)
+    assert isinstance(facts, records.TranscriptFacts)
+    for name in ("user_prompts", "assistant_texts", "summaries", "models", "files", "events"):
+        assert isinstance(getattr(facts, name), tuple), name
+    assert all(isinstance(m, records.ModelUsage) for m in facts.models)
+    assert all(isinstance(f, records.FileTouch) for f in facts.files)
+    assert all(isinstance(e, records.Event) for e in facts.events)
+    assert [e.kind for e in facts.events] == [records.EventKind.USER, records.EventKind.TOOL]
+    assert all(type(e.kind) is records.EventKind for e in facts.events)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        facts.model = "x"  # type: ignore[misc]

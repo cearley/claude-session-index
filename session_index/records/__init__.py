@@ -1,6 +1,6 @@
 """Typed records for query results, the checked row mapping, and closed string sets (docs/TYPES.md).
 
-Split by area (base, search, analyzer); every name is re-exported here, so callers write `records.X`.
+Split by area (base, search, analyzer, transcript); every name is re-exported here, so callers write `records.X`.
 Standard library only, so the script-mode import fallbacks keep working."""
 
 from .analyzer import (
@@ -58,6 +58,7 @@ from .search import (
     TopicBrief,
     TopicEntry,
 )
+from .transcript import Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
 
 __all__ = [
     "ActivityDim",
@@ -77,8 +78,11 @@ __all__ = [
     "DayTrend",
     "DbStats",
     "EnvTime",
+    "Event",
+    "EventKind",
     "Exchange",
     "FileMatch",
+    "FileTouch",
     "FindSession",
     "FirstToolMiss",
     "FoundSession",
@@ -88,6 +92,7 @@ __all__ = [
     "McpServerUse",
     "MemoryUse",
     "ModelTokens",
+    "ModelUsage",
     "Overview",
     "Priced",
     "ProjectTime",
@@ -106,6 +111,7 @@ __all__ = [
     "TopicBrief",
     "TopicCount",
     "TopicEntry",
+    "TranscriptFacts",
     "check_columns",
     "row_as",
     "rows_as",

@@ -19,23 +19,23 @@ def test_model_skips_synthetic_in_favor_of_the_real_model():
 
 def test_session_models_breakdown_has_one_row_per_real_model():
     facts = parse("synthetic-model-session")
-    models = {m["model"]: m for m in facts.models}
+    models = {m.model: m for m in facts.models}
     assert "claude-sonnet-5-20261001" in models
-    assert models["claude-sonnet-5-20261001"]["messages"] == 2
-    assert models["claude-sonnet-5-20261001"]["output_tokens"] == 12
+    assert models["claude-sonnet-5-20261001"].messages == 2
+    assert models["claude-sonnet-5-20261001"].output_tokens == 12
 
 
 def test_session_models_dedupes_streamed_duplicates_by_message_id():
     facts = parse("streamed-duplicate-session")
-    models = {m["model"]: m for m in facts.models}
+    models = {m.model: m for m in facts.models}
     row = models["claude-sonnet-5-20261001"]
     # 3 streamed chunks of msg_dup001 (same usage each) + 1 msg_dup002 --
     # deduped by message.id, this is 2 messages, not 4.
-    assert row["messages"] == 2
-    assert row["input_tokens"] == 13
-    assert row["output_tokens"] == 54
-    assert row["cache_creation_input_tokens"] == 100
-    assert row["cache_read_input_tokens"] == 0
+    assert row.messages == 2
+    assert row.input_tokens == 13
+    assert row.output_tokens == 54
+    assert row.cache_creation_input_tokens == 100
+    assert row.cache_read_input_tokens == 0
 
 
 def test_exchange_count_means_real_user_turns_not_raw_entries():
