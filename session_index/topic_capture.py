@@ -129,13 +129,14 @@ def _user_entry(line: str) -> dict | None:
 
 
 def load_state() -> dict:
-    if STATE_FILE.exists():
-        try:
-            return json.loads(STATE_FILE.read_text())
-        # A corrupt or unreadable state file starts fresh: the hook must not fail the user's turn.
-        except Exception:  # noqa: S110
-            pass
-    return {}
+    # A missing, corrupt, unreadable or non-object state file starts fresh: the hook must not fail the user's turn.
+    try:
+        state: object = json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {}
+    except Exception:
+        state = None
+    if not isinstance(state, dict):
+        return {}
+    return cast("dict[str, object]", state)
 
 
 def _stamp(entry: dict) -> dict:

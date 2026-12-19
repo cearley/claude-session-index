@@ -38,6 +38,23 @@ def test_unreadable_state_file_reads_as_empty(monkeypatch):
     assert topic_capture.load_state() == {}
 
 
+class _UncheckableStateFile:
+    """Stands in for STATE_FILE: checking whether it exists raises OSError."""
+
+    def exists(self) -> bool:
+        raise PermissionError("denied")
+
+
+def test_non_object_state_file_reads_as_empty(tmp_path, monkeypatch):
+    state = tmp_path / "topic-capture-state.json"
+    monkeypatch.setattr(topic_capture, "STATE_FILE", state)
+    for text in ("[]", '["a"]', "3", '"text"', "null", "true"):
+        state.write_text(text)
+        assert topic_capture.load_state() == {}, text
+    monkeypatch.setattr(topic_capture, "STATE_FILE", _UncheckableStateFile())
+    assert topic_capture.load_state() == {}
+
+
 @pytest.mark.parametrize("exc", [KeyboardInterrupt(), SystemExit(3)])
 def test_state_read_does_not_swallow_interrupts(monkeypatch, exc):
     monkeypatch.setattr(topic_capture, "STATE_FILE", _StateFile(exc))
