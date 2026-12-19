@@ -167,12 +167,6 @@
       {
         "file": "session_index/indexer.py",
         "rule": "PLR0912",
-        "message": "Too many branches (12 > 8)",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "PLR0912",
         "message": "Too many branches (13 > 8)",
         "count": 1
       },
@@ -180,7 +174,7 @@
         "file": "session_index/indexer.py",
         "rule": "PLR0912",
         "message": "Too many branches (9 > 8)",
-        "count": 2
+        "count": 1
       },
       {
         "file": "session_index/indexer.py",
@@ -198,7 +192,7 @@
         "file": "session_index/indexer.py",
         "rule": "PLR1702",
         "message": "Too many nested blocks (4 > 3)",
-        "count": 4
+        "count": 2
       },
       {
         "file": "session_index/parsing.py",
@@ -636,18 +630,6 @@
       },
       {
         "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"backfill_all\" is partially unknown Type of \"backfill_all\" is \"(progress_interval: int = 100, force: bool = False) -> dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"index_incremental\" is partially unknown Type of \"index_incremental\" is \"(force: bool = False) -> dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
         "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"db_path\" is unknown",
         "count": 3
@@ -657,18 +639,6 @@
         "rule": "reportUnknownVariableType",
         "message": "Type of \"env_dirs\" is partially unknown Type of \"env_dirs\" is \"(conn: Unknown) -> list[str]\"",
         "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"stats\" is partially unknown Type of \"stats\" is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/config.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"backfill_all\" is partially unknown Type of \"backfill_all\" is \"(progress_interval: int = 100, force: bool = False) -> dict[Unknown, Unknown]\"",
-        "count": 1
       },
       {
         "file": "session_index/config.py",
@@ -692,7 +662,7 @@
         "file": "session_index/indexer.py",
         "rule": "reportMissingTypeArgument",
         "message": "Expected type arguments for generic class \"dict\"",
-        "count": 10
+        "count": 8
       },
       {
         "file": "session_index/indexer.py",
@@ -770,19 +740,19 @@
         "file": "session_index/indexer.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"_needs_reparse\" is partially unknown Type of \"_needs_reparse\" is \"(existing: Unknown, current_hash: str, force: bool, path: Path) -> bool\"",
-        "count": 2
+        "count": 1
       },
       {
         "file": "session_index/indexer.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"_parse_session\" is partially unknown Type of \"_parse_session\" is \"(session_path: Path, source_env: str | None = None) -> (dict[Unknown, Unknown] | None)\"",
-        "count": 3
+        "count": 2
       },
       {
         "file": "session_index/indexer.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"_upsert_session\" is partially unknown Type of \"_upsert_session\" is \"(data: dict[Unknown, Unknown]) -> bool\"",
-        "count": 3
+        "count": 2
       },
       {
         "file": "session_index/indexer.py",
@@ -817,12 +787,6 @@
       {
         "file": "session_index/indexer.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"backfill_all\" is partially unknown Type of \"backfill_all\" is \"(progress_interval: int = 100, force: bool = False) -> dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"commit\" is unknown",
         "count": 1
       },
@@ -843,12 +807,6 @@
         "rule": "reportUnknownMemberType",
         "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
         "count": 9
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"index_incremental\" is partially unknown Type of \"index_incremental\" is \"(force: bool = False) -> dict[Unknown, Unknown]\"",
-        "count": 1
       },
       {
         "file": "session_index/indexer.py",
@@ -890,7 +848,7 @@
         "file": "session_index/indexer.py",
         "rule": "reportUnknownParameterType",
         "message": "Return type, \"dict[Unknown, Unknown]\", is partially unknown",
-        "count": 3
+        "count": 1
       },
       {
         "file": "session_index/indexer.py",
@@ -962,7 +920,7 @@
         "file": "session_index/indexer.py",
         "rule": "reportUnknownVariableType",
         "message": "Type of \"data\" is partially unknown Type of \"data\" is \"dict[Unknown, Unknown] | None\"",
-        "count": 3
+        "count": 2
       },
       {
         "file": "session_index/indexer.py",
@@ -1016,12 +974,6 @@
         "file": "session_index/indexer.py",
         "rule": "reportUnknownVariableType",
         "message": "Type of \"source\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"stats\" is partially unknown Type of \"stats\" is \"dict[Unknown, Unknown]\"",
         "count": 1
       },
       {
@@ -2337,7 +2289,7 @@
       {
         "file": "session_index/indexer.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (818/500)",
+        "message": "Too many lines in module (789/500)",
         "count": 1
       },
       {
@@ -2384,16 +2336,6 @@
       "file": "session_index/indexer.py",
       "function": "SessionIndexer::_parse_session",
       "score": 27
-    },
-    {
-      "file": "session_index/indexer.py",
-      "function": "SessionIndexer::backfill_all",
-      "score": 24
-    },
-    {
-      "file": "session_index/indexer.py",
-      "function": "SessionIndexer::index_incremental",
-      "score": 24
     },
     {
       "file": "session_index/parsing.py",

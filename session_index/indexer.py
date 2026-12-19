@@ -19,13 +19,14 @@ import json
 import socket
 import sqlite3
 import sys
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import cast
 
 try:
     from . import config, parsing, schema
-    from .records import DateRange, DbStats, Event, FileTouch, ModelUsage
+    from .records import DateRange, DbStats, Event, FileTouch, ModelUsage, TextEnum
     from .schema import delete_orphan_projects
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from .sql import IndexerSQL
@@ -34,7 +35,7 @@ except ImportError:
     import config
     import parsing
     import schema
-    from records import DateRange, DbStats, Event, FileTouch, ModelUsage
+    from records import DateRange, DbStats, Event, FileTouch, ModelUsage, TextEnum
     from schema import delete_orphan_projects
     from search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from sql import IndexerSQL
@@ -45,6 +46,14 @@ except ImportError:
 # backfill_all/index_incremental re-parse a row when its stored parser_version is older
 # than this, even if the source file's hash hasn't changed (DOMAIN.md invariant 2).
 PARSER_VERSION = parsing.PARSER_VERSION
+
+
+class IndexOutcome(TextEnum):
+    """What one file's step in an index pass did; the values are index_incremental's stats keys."""
+
+    INDEXED = "indexed"
+    UNCHANGED = "unchanged"
+    ERROR = "errors"
 
 
 def resolve_project_identity(cwd_path: str | None, known_id: str | None = None) -> tuple[str | None, str | None]:
@@ -641,55 +650,44 @@ class SessionIndexer:
     def _was_moved(recorded: str | None, path: Path) -> bool:
         return bool(recorded) and recorded != str(path) and not Path(recorded).exists()
 
-    def backfill_all(self, progress_interval: int = 100, force: bool = False) -> dict:
+    def _session_files(self) -> Iterator[tuple[Path, str]]:
+        """Yield (path, source_env) for every transcript under the configured projects dirs."""
+        for projects_dir in self.projects_dirs:
+            if not projects_dir.exists():
+                continue
+            for project_dir in projects_dir.iterdir():
+                if project_dir.is_dir():
+                    for path in project_dir.glob("*.jsonl"):
+                        yield path, str(projects_dir)
+
+    def _index_file(self, path: Path, source_env: str, force: bool, existing: sqlite3.Row | None) -> IndexOutcome:
+        """The per-file step of a pass: `_needs_reparse`, then parse and upsert."""
+        if not self._needs_reparse(existing, self._file_hash(path), force, path):
+            return IndexOutcome.UNCHANGED
+        data = self._parse_session(path, source_env=source_env)
+        if data and self._upsert_session(data):
+            return IndexOutcome.INDEXED
+        return IndexOutcome.ERROR
+
+    def backfill_all(self, progress_interval: int = 100, force: bool = False) -> dict[str, int]:
         """Index all existing sessions. Returns stats dict.
 
         force=True re-parses every file regardless of file_hash or parser_version.
         """
-        stats = {"total": 0, "indexed": 0, "skipped": 0, "errors": 0}
-        # Collect (session_path, source_env) pairs across all configured dirs
-        session_files: list[tuple[Path, str]] = []
-
-        for projects_dir in self.projects_dirs:
-            if not projects_dir.exists():
-                continue
-            source_env = str(projects_dir)
-            for project_dir in projects_dir.iterdir():
-                if not project_dir.is_dir():
-                    continue
-                for f in project_dir.glob("*.jsonl"):
-                    session_files.append((f, source_env))
-
-        stats["total"] = len(session_files)
+        session_files = list(self._session_files())
+        stats = {"total": len(session_files), "indexed": 0, "skipped": 0, "errors": 0}
         print(f"Found {stats['total']} session files to index")
 
         for i, (session_path, source_env) in enumerate(session_files):
             if (i + 1) % progress_interval == 0:
                 print(f"  Progress: {i + 1}/{stats['total']} ({stats['indexed']} indexed, {stats['errors']} errors)")
-
-            session_id = session_path.stem
-            current_hash = self._file_hash(session_path)
-            existing = self.db.execute(
-                IndexerSQL.backfill_existing,
-                (session_id,),
-            ).fetchone()
-            if not self._needs_reparse(existing, current_hash, force, session_path):
-                # Backfill source_env for sessions that were indexed before this column existed
-                if existing["source_env"] is None:
-                    self.db.execute(IndexerSQL.set_source_env, (source_env, session_id))
-                    self.db.commit()
-                stats["skipped"] += 1
-                continue
-
-            data = self._parse_session(session_path, source_env=source_env)
-            if not data:
-                stats["errors"] += 1
-                continue
-
-            if self._upsert_session(data):
-                stats["indexed"] += 1
-            else:
-                stats["errors"] += 1
+            existing = self.db.execute(IndexerSQL.backfill_existing, (session_path.stem,)).fetchone()
+            outcome = self._index_file(session_path, source_env, force, existing)
+            # Backfill source_env for sessions that were indexed before this column existed
+            if outcome is IndexOutcome.UNCHANGED and existing is not None and existing["source_env"] is None:
+                self.db.execute(IndexerSQL.set_source_env, (source_env, session_path.stem))
+                self.db.commit()
+            stats["skipped" if outcome is IndexOutcome.UNCHANGED else outcome.value] += 1
 
         _prune_projects(self.db)
         print(
@@ -697,40 +695,13 @@ class SessionIndexer:
         )
         return stats
 
-    def index_incremental(self, force: bool = False) -> dict:
+    def index_incremental(self, force: bool = False) -> dict[str, int]:
         """Index new or modified sessions since last run."""
         stats = {"checked": 0, "indexed": 0, "unchanged": 0, "errors": 0}
-
-        for projects_dir in self.projects_dirs:
-            if not projects_dir.exists():
-                continue
-            source_env = str(projects_dir)
-            for project_dir in projects_dir.iterdir():
-                if not project_dir.is_dir():
-                    continue
-                for session_path in project_dir.glob("*.jsonl"):
-                    stats["checked"] += 1
-                    session_id = session_path.stem
-                    current_hash = self._file_hash(session_path)
-
-                    existing = self.db.execute(
-                        IndexerSQL.incremental_existing,
-                        (session_id,),
-                    ).fetchone()
-
-                    if not self._needs_reparse(existing, current_hash, force, session_path):
-                        stats["unchanged"] += 1
-                        continue
-
-                    data = self._parse_session(session_path, source_env=source_env)
-                    if not data:
-                        stats["errors"] += 1
-                        continue
-
-                    if self._upsert_session(data):
-                        stats["indexed"] += 1
-                    else:
-                        stats["errors"] += 1
+        for session_path, source_env in self._session_files():
+            stats["checked"] += 1
+            existing = self.db.execute(IndexerSQL.incremental_existing, (session_path.stem,)).fetchone()
+            stats[self._index_file(session_path, source_env, force, existing).value] += 1
 
         _prune_projects(self.db)
         return stats

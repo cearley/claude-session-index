@@ -25,13 +25,13 @@ complexity threshold needs changes, the work stops and the question goes back to
 
 ## 0. Index-pass refactor (commit 0, `refactor:`)
 
-- [ ] 0.1 Pin today's pass behavior with characterization tests, and verify they pass on the unchanged code:
+- [x] 0.1 Pin today's pass behavior with characterization tests, and verify they pass on the unchanged code:
   - `backfill_all` and `index_incremental` stats keys and totals for new, unchanged, modified, moved,
     parser-stale and forced files;
   - the progress and summary lines;
   - the `source_env` patch on skipped rows;
   - `_prune_projects` running once per pass.
-- [ ] 0.2 Extract `_session_files()` and `_index_file(...)` (D6), and rewrite both passes over them. Verify:
+- [x] 0.2 Extract `_session_files()` and `_index_file(...)` (D6), and rewrite both passes over them. Verify:
   - both passes are under complexipy's threshold;
   - `indexer.py` doesn't grow;
   - the comparison reports IDENTICAL.
