@@ -5,8 +5,8 @@ without line numbers: (file, rule, message) per checker, counted, and (file, fun
 complexipy functions over the threshold. `check` compares a run against the baseline; `baseline`
 rewrites the baseline and refuses to let it grow unless given --allow-growth.
 
-Standard library only; run with the project's Python. See openspec/changes/lint-baseline-ratchet
-(or openspec/specs/code-quality-checks once archived) for the rules.
+Standard library only; run with the project's Python. See openspec/specs/code-quality-checks/spec.md
+for the rules, and openspec/changes/archive/2026-12-18-lint-baseline-ratchet/design.md for the decisions.
 """
 
 from __future__ import annotations

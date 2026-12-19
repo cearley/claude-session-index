@@ -155,4 +155,4 @@ text or becomes a small type of its own.
 
 Either one would be the package's first runtime dependency, against roadmap §4.0's zero-dependency rule.
 Frozen dataclasses already map to Rust structs just as directly, and explicit `to_json`/`from_json` keep
-the JSON shape visible in review. (Decision D9, `openspec/changes/lint-baseline-ratchet/design.md`.)
+the JSON shape visible in review. (Decision D9, `openspec/changes/archive/2026-12-18-lint-baseline-ratchet/design.md`.)
