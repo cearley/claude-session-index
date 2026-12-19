@@ -1,15 +1,22 @@
 """records.py: the checked row mapping (D2) and TextEnum (D4) of the typed-records change.
 
-The row-mapping tests use test-local dataclasses; the real query records and their column checks
-arrive with the queries that return them."""
+The row-mapping tests use test-local dataclasses. The column check at the end runs each covered query
+(each template with every fill) on a fresh schema and checks its columns against its row record."""
 
 import json
+import re
 import sqlite3
+from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
-from session_index.records import TextEnum, row_as, rows_as
+from session_index import records, sql
+from session_index.indexer import SessionIndexer
+from session_index.records import TextEnum, check_columns, row_as, rows_as
+from session_index.search import Filters, SessionSearch
+from tests.conftest import copy_fixture
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -112,3 +119,155 @@ def test_text_enum_equals_plain_string() -> None:
 
 def test_text_enum_json_dumps_is_value() -> None:
     assert json.dumps([Colour.RED, {"k": Colour.DARK_BLUE}]) == '["red", {"k": "dark-blue"}]'
+
+
+# --- every covered query's columns match its row record (D2) -----------------
+
+# (query text, row record name). Names, not classes, so a missing record fails only its own case.
+_COVERED = [
+    (sql.SearchSQL.session_header, "SessionHeader"),
+    (sql.SearchSQL.topic_timeline, "TopicEntry"),
+    (sql.SearchSQL.topics_compact, "TopicBrief"),
+    (sql.SearchSQL.search_content, "ContentMatch"),
+    (sql.SearchSQL.search_result_session, "SearchSession"),
+    (sql.SearchSQL.find_sessions, "FindSession"),
+    (sql.SearchSQL.sessions_using_tool, "ToolSession"),
+    (sql.SearchSQL.top_tools, "ToolTotal"),
+    (sql.SearchSQL.sessions_using_skill, "SkillSession"),
+    (sql.SearchSQL.top_skills, "SkillTotal"),
+    (sql.SearchSQL.files_in_session, "SessionFile"),
+    (sql.SearchSQL.sessions_touching_path, "FileMatch"),
+    (sql.SearchSQL.first_tool_audit, "FirstToolMiss"),
+    (sql.SearchSQL.memory_report, "MemoryUse"),
+]
+
+
+@pytest.fixture(scope="module")
+def fresh_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[sqlite3.Connection]:
+    tmp: Path = tmp_path_factory.mktemp("record_columns")
+    (tmp / "projects").mkdir()
+    idx = SessionIndexer(db_path=tmp / "s.db", projects_dirs=[tmp / "projects"])
+    idx.connect()
+    yield idx.conn
+    idx.close()
+
+
+def _placeholders(text: str) -> int:
+    code = re.sub(r"'[^']*'", "", re.sub(r"(?m)^\s*--[^\n]*", "", text))
+    return code.count("?")
+
+
+def _fills(query: str) -> Iterator[str]:
+    """The query itself, or for a template every fill: each whitelisted choice, with `{where}` as each
+    Filters condition (as in test_sql_slots.py)."""
+    if not sql.slot_names(query):
+        yield query
+        return
+    (template,) = [t for t in sql.Template.registry if t.query == query]
+    for parts in template.variants():
+        has_where = "where" in sql.slot_names(query)
+        for where in ["1=1", *Filters.CONDITIONS.values()] if has_where else [None]:
+            yield sql.fill(query, dict(parts) if where is None else {**parts, "where": where})
+
+
+@pytest.mark.parametrize(("query", "record"), _COVERED, ids=[name for _, name in _COVERED])
+def test_query_columns_match_row_record(fresh_db: sqlite3.Connection, query: str, record: str) -> None:
+    cls = getattr(records, record)
+    checked = 0
+    for text in _fills(query):
+        cursor = fresh_db.execute(text, [0] * _placeholders(text))  # 0: LIMIT rejects NULL
+        check_columns(cls, [d[0] for d in cursor.description])
+        checked += 1
+    assert checked
+
+
+# --- query methods return their records (D3, D7) ------------------------------
+
+
+@pytest.fixture
+def skill_searcher(indexer: SessionIndexer, project_dir: Path) -> SessionSearch:
+    indexer.index_session(file_path=str(copy_fixture("agent-skill-session", project_dir)))
+    searcher = SessionSearch(db_path=indexer.db_path)
+    searcher.conn = indexer.conn
+    return searcher
+
+
+def test_tools_split_into_totals_and_sessions(skill_searcher: SessionSearch) -> None:
+    assert set(skill_searcher.top_tools()) == {
+        records.ToolTotal(tool_name="Agent", total=1, session_count=1),
+        records.ToolTotal(tool_name="Skill", total=1, session_count=1),
+    }
+    (hit,) = skill_searcher.sessions_using_tool("Skil")
+    assert (type(hit), hit.session_id, hit.tool_name, hit.use_count) == (
+        records.ToolSession,
+        "agent-skill-session",
+        "Skill",
+        1,
+    )
+
+
+def test_skills_split_into_totals_and_sessions(skill_searcher: SessionSearch) -> None:
+    assert skill_searcher.top_skills() == [
+        records.SkillTotal(skill_name="save-session", source="tool", total=1, session_count=1)
+    ]
+    (hit,) = skill_searcher.sessions_using_skill("save")
+    assert (type(hit), hit.skill_name, hit.source, hit.use_count) == (records.SkillSession, "save-session", "tool", 1)
+
+
+def test_stats_is_a_db_stats_record(skill_searcher: SessionSearch) -> None:
+    stats = skill_searcher.stats()
+    assert isinstance(stats, records.DbStats)
+    assert (stats.total_sessions, stats.total_tools, stats.total_agents) == (1, 2, 1)
+    assert stats.top_tools == {"Agent": 1, "Skill": 1}
+    assert stats.date_range == records.DateRange(earliest="2026-03-01", latest="2026-03-01")
+
+
+def test_db_stats_to_json_keeps_the_old_keys_in_order(skill_searcher: SessionSearch) -> None:
+    stats = skill_searcher.stats()
+    assert isinstance(stats, records.DbStats)
+    out = stats.to_json()
+    assert list(out) == [
+        "total_sessions",
+        "total_topics",
+        "total_tools",
+        "total_agents",
+        "by_project",
+        "by_client",
+        "top_tools",
+        "sessions_with_topics",
+        "date_range",
+    ]
+    assert out["date_range"] == {"earliest": "2026-03-01", "latest": "2026-03-01"}
+
+
+def test_find_wraps_the_row_with_its_topics(skill_searcher: SessionSearch) -> None:
+    (found,) = skill_searcher.find(include_automated=True)
+    assert isinstance(found, records.FoundSession)
+    assert isinstance(found.session, records.FindSession)
+    assert found.session.session_id == "agent-skill-session"
+    assert isinstance(found.topics, tuple)
+
+
+def test_search_hit_carries_snippet_role_and_topics(indexer: SessionIndexer, skill_searcher: SessionSearch) -> None:
+    indexer.add_topic("agent-skill-session", "audit the module", "hook")
+    (hit,) = skill_searcher.search("checkpoint", include_automated=True)
+    assert isinstance(hit.session, records.SearchSession)
+    assert hit.session.session_id == "agent-skill-session"
+    assert (
+        hit.snippet
+        == "Dispatching a review agent.\nNow saving a >>>checkpoint<<<.\nAudit complete and >>>checkpoint<<< saved."
+    )
+    assert hit.matched_in == "assistant"
+    assert hit.topics == (records.TopicBrief(topic="audit the module", source="hook"),)
+
+
+# Every record built through row_as/rows_as in the package is one the column check covers.
+_ROW_MAPPED = re.compile(r"\brows?_as\(\s*(?:records\.)?(\w+)")
+
+
+def test_every_row_mapped_record_is_column_checked() -> None:
+    pkg = Path(sql.__file__).parent.parent
+    used = {m for path in pkg.glob("*.py") for m in _ROW_MAPPED.findall(path.read_text())}
+    used -= {"cls"}  # records.py's own definitions
+    assert used
+    assert used <= {name for _, name in _COVERED}

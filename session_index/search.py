@@ -13,15 +13,20 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import MappingProxyType
+from typing import TYPE_CHECKING, cast
 
 try:
-    from . import config
+    from . import config, records
     from .sql import SearchSQL, Template
     from .sql import connect as sql_connect
 except ImportError:
     import config
+    import records
     from sql import SearchSQL, Template
     from sql import connect as sql_connect
+
+if TYPE_CHECKING:
+    from .indexer import SessionIndexer as Indexer
 
 
 # A session's last activity: the column every period filter (--week, --month,
@@ -420,7 +425,7 @@ class SessionSearch:
 
     def search(
         self, query: str, limit: int = 20, mine: bool = False, claude: bool = False, include_automated: bool = False
-    ) -> list[dict]:
+    ) -> list[records.SearchHit]:
         """Full-text search across session content.
 
         By default searches every role (user/assistant/summary -- N1, fixes G1).
@@ -438,29 +443,29 @@ class SessionSearch:
         # (best-ranked) is kept, so the candidate pool must be wider than `limit`.
         params = [fts_query, role, role, 1 if include_automated else 0, limit * 4]
 
-        matches = []
-        seen = set()
-        for row in self.db.execute(SearchSQL.search_content, params).fetchall():
-            if row["session_id"] in seen:
+        matches: list[records.ContentMatch] = []
+        seen: set[str] = set()
+        for match in records.rows_as(records.ContentMatch, self.db.execute(SearchSQL.search_content, params)):
+            if match.session_id in seen:
                 continue
-            seen.add(row["session_id"])
-            matches.append(row)
+            seen.add(match.session_id)
+            matches.append(match)
             if len(matches) >= limit:
                 break
 
-        results = []
+        results: list[records.SearchHit] = []
         for match in matches:
             srow = self.db.execute(
                 SearchSQL.search_result_session,
-                (match["session_id"],),
+                (match.session_id,),
             ).fetchone()
             if not srow:
                 continue
-            r = dict(srow)
-            r["snippet"] = match["snippet"]
-            r["matched_in"] = match["role"]
-            r["topics"] = self._get_topics(r["session_id"])
-            results.append(r)
+            session = records.row_as(records.SearchSession, srow)
+            topics = self._get_topics(session.session_id)
+            results.append(
+                records.SearchHit(session=session, snippet=match.snippet, matched_in=match.role, topics=topics)
+            )
         return results
 
     def find(
@@ -482,7 +487,7 @@ class SessionSearch:
         branch: str | None = None,
         include_automated: bool = False,
         limit: int = 20,
-    ) -> list[dict]:
+    ) -> list[records.FoundSession]:
         """Filter sessions by various criteria."""
         f = (
             Filters()
@@ -502,39 +507,31 @@ class SessionSearch:
             .env(self.db, env)
             .like("branch", branch)
         )
-        rows = self.db.execute(_FIND.render(f), [*f.params, limit]).fetchall()
-
-        results = []
-        for row in rows:
-            r = dict(row)
-            r["topics"] = self._get_topics(row["session_id"])
-            results.append(r)
-        return results
+        rows = records.rows_as(records.FindSession, self.db.execute(_FIND.render(f), [*f.params, limit]))
+        return [records.FoundSession(session=row, topics=self._get_topics(row.session_id)) for row in rows]
 
     def resolve_session_prefix(self, sid: str) -> str | None:
         """See `resolve_session_id`: prefix lookup used by every command that
         takes a session ID. Raises AmbiguousSessionId on several matches."""
         return resolve_session_id(self.db, sid)
 
-    def session_header(self, session_id: str) -> dict | None:
+    def session_header(self, session_id: str) -> records.SessionHeader | None:
         """title_display/start_time/project_name for one session's header
         banner (e.g. `sessions topics`'s box-drawing header)."""
         row = self.db.execute(SearchSQL.session_header, (session_id,)).fetchone()
-        return dict(row) if row else None
+        return records.row_as(records.SessionHeader, row) if row else None
 
-    def topics(self, session_id: str) -> list[dict]:
+    def topics(self, session_id: str) -> list[records.TopicEntry]:
         """Get topic timeline for a session."""
-        rows = self.db.execute(
-            SearchSQL.topic_timeline,
-            (session_id,),
-        ).fetchall()
-        return [dict(r) for r in rows]
+        return records.rows_as(records.TopicEntry, self.db.execute(SearchSQL.topic_timeline, (session_id,)))
 
-    def recent(self, n: int = 10, env: str | None = None, include_automated: bool = False) -> list[dict]:
+    def recent(
+        self, n: int = 10, env: str | None = None, include_automated: bool = False
+    ) -> list[records.FoundSession]:
         """Get N most recent sessions."""
         return self.find(limit=n, env=env, include_automated=include_automated)
 
-    def stats(self) -> dict:
+    def stats(self) -> records.DbStats | records.StatsUnavailable:
         """Get overall statistics."""
         try:
             from session_index.indexer import SessionIndexer
@@ -545,63 +542,47 @@ class SessionSearch:
                 try:
                     from session_indexer import SessionIndexer
                 except ImportError:
-                    return {"error": "SessionIndexer not available"}
-        indexer = SessionIndexer(self.db_path)
+                    return records.StatsUnavailable(error="SessionIndexer not available")
+        indexer = cast("Indexer", SessionIndexer(self.db_path))  # the last fallback may not resolve
         indexer.conn = self.db
         return indexer.get_stats()
 
-    def tools_usage(self, tool_name: str | None = None, limit: int = 20) -> list[dict]:
-        """Find sessions using a specific tool, or show top tools."""
-        if tool_name:
-            rows = self.db.execute(
-                SearchSQL.sessions_using_tool,
-                (f"%{tool_name}%", limit),
-            ).fetchall()
-        else:
-            rows = self.db.execute(
-                SearchSQL.top_tools,
-                (limit,),
-            ).fetchall()
-        return [dict(r) for r in rows]
+    def sessions_using_tool(self, tool_name: str, limit: int = 20) -> list[records.ToolSession]:
+        """Sessions using a tool whose name contains `tool_name`, most uses first."""
+        return records.rows_as(
+            records.ToolSession, self.db.execute(SearchSQL.sessions_using_tool, (f"%{tool_name}%", limit))
+        )
 
-    def skills_usage(self, skill_name: str | None = None, limit: int = 20) -> list[dict]:
-        """Find sessions using a specific skill/slash command, or show top skills."""
-        if skill_name:
-            rows = self.db.execute(
-                SearchSQL.sessions_using_skill,
-                (f"%{skill_name}%", limit),
-            ).fetchall()
-        else:
-            rows = self.db.execute(
-                SearchSQL.top_skills,
-                (limit,),
-            ).fetchall()
-        return [dict(r) for r in rows]
+    def top_tools(self, limit: int = 20) -> list[records.ToolTotal]:
+        """The most-used tools across all sessions."""
+        return records.rows_as(records.ToolTotal, self.db.execute(SearchSQL.top_tools, (limit,)))
 
-    def files_usage(
-        self,
-        path_substring: str | None = None,
-        session_id: str | None = None,
-        limit: int = 20,
-        include_automated: bool = False,
-    ) -> list[dict]:
-        """Sessions that touched a given file, newest first, or everything
-        touched in one session (N2, fixes G2, serves UC2). The path search
-        leaves automated sessions out unless `include_automated`; naming one
-        session lists its files whatever its flag."""
-        if session_id:
-            rows = self.db.execute(
-                SearchSQL.files_in_session,
-                (session_id,),
-            ).fetchall()
-            return [dict(r) for r in rows]
+    def sessions_using_skill(self, skill_name: str, limit: int = 20) -> list[records.SkillSession]:
+        """Sessions using a skill/slash command whose name contains `skill_name`, most uses first."""
+        return records.rows_as(
+            records.SkillSession, self.db.execute(SearchSQL.sessions_using_skill, (f"%{skill_name}%", limit))
+        )
 
+    def top_skills(self, limit: int = 20) -> list[records.SkillTotal]:
+        """The most-used skills/slash commands across all sessions."""
+        return records.rows_as(records.SkillTotal, self.db.execute(SearchSQL.top_skills, (limit,)))
+
+    def files_in_session(self, session_id: str) -> list[records.SessionFile]:
+        """Everything one session touched (N2, fixes G2, serves UC2), whatever
+        the session's automated flag."""
+        return records.rows_as(records.SessionFile, self.db.execute(SearchSQL.files_in_session, (session_id,)))
+
+    def sessions_touching_path(
+        self, path_substring: str | None = None, limit: int = 20, include_automated: bool = False
+    ) -> list[records.FileMatch]:
+        """Sessions that touched a path containing `path_substring` (every
+        path if None), newest first (N2, fixes G2, serves UC2). Automated
+        sessions are left out unless `include_automated`."""
         like = _like_contains(path_substring) if path_substring else "%"
-        rows = self.db.execute(
-            SearchSQL.sessions_touching_path,
-            (like, like, 1 if include_automated else 0, limit),
-        ).fetchall()
-        return [dict(r) for r in rows]
+        return records.rows_as(
+            records.FileMatch,
+            self.db.execute(SearchSQL.sessions_touching_path, (like, like, 1 if include_automated else 0, limit)),
+        )
 
     def activity(
         self,
@@ -703,7 +684,7 @@ class SessionSearch:
         project_id: str | None = None,
         include_automated: bool = False,
         limit: int = 50,
-    ) -> list[dict]:
+    ) -> list[records.FirstToolMiss]:
         """Sessions where no tool name matching `match` (substring) appears
         among their first `within` `kind='tool'` events (N7, AC-N7-1).
         `before_edit` narrows that window further to tool calls before the
@@ -712,11 +693,11 @@ class SessionSearch:
         rows not yet re-parsed since N7) are never listed."""
         f = Filters().like("project", project).value("project_id", project_id).automated(include_automated)
         edited = 1 if before_edit else 0
-        rows = self.db.execute(
+        cursor = self.db.execute(
             _FIRST_TOOL_AUDIT.render(f),
             [within, _like_contains(match), edited, edited, *f.params, limit],
-        ).fetchall()
-        return [dict(r) for r in rows]
+        )
+        return records.rows_as(records.FirstToolMiss, cursor)
 
     def memory_report(
         self,
@@ -724,7 +705,7 @@ class SessionSearch:
         within: int = 10,
         include_automated: bool = False,
         match: str = "basic-memory",
-    ) -> list[dict]:
+    ) -> list[records.MemoryUse]:
         """Per-session memory-workflow overhead (N9, AC-N9-1): `tool_calls`
         (`kind='tool'` events), `memory_calls` (those whose name contains
         `match`) and `memory_first_k` (memory calls among the first `within`
@@ -733,8 +714,9 @@ class SessionSearch:
         else start_time)."""
         f = Filters().since(since).automated(include_automated)
         pattern = _like_contains(match)
-        rows = self.db.execute(_MEMORY_REPORT.render(f), [pattern, pattern, within, *f.params]).fetchall()
-        return [dict(r) for r in rows]
+        return records.rows_as(
+            records.MemoryUse, self.db.execute(_MEMORY_REPORT.render(f), [pattern, pattern, within, *f.params])
+        )
 
     def latest_compaction_summary(self, session_id: str) -> str | None:
         """The most recent compaction-summary topic for a session, if any
@@ -747,10 +729,6 @@ class SessionSearch:
         ).fetchone()
         return row["topic"] if row else None
 
-    def _get_topics(self, session_id: str) -> list[dict]:
+    def _get_topics(self, session_id: str) -> tuple[records.TopicBrief, ...]:
         """Get topics for a session (compact)."""
-        rows = self.db.execute(
-            SearchSQL.topics_compact,
-            (session_id,),
-        ).fetchall()
-        return [dict(r) for r in rows]
+        return tuple(records.rows_as(records.TopicBrief, self.db.execute(SearchSQL.topics_compact, (session_id,))))

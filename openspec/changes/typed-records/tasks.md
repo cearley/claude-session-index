@@ -38,6 +38,12 @@ over the complexity threshold that needs changes stops the work, and the questio
   with `DateRange` (D3, D7). Verify: `test_stats` and the search and find characterization tests are unchanged.
   Then measure the pyright total and set A0c's target in this file before group 3.
 
+  Measured after group 2: pyright 1,385 (from 1,643 at A0b; group 2 removed 258). The findings left in the
+  code groups 3–5 retype come to roughly 300 (cost, friction and activity in `search.py` and `cli.py`, about 80;
+  `analyzer.py`'s result building and formatters, about 150; `TranscriptFacts` and its readers in `parsing.py`
+  and `indexer.py`, about 80). Most of the rest come from untyped `args`, JSONL entries and config, which A0c
+  doesn't touch. **Target: pyright ≤ 1,150 after group 6.**
+
 ## 3. Variable-shape queries and enums in use (commit 3)
 
 - [ ] 3.1 Split `_add_estimated_cost` into the pure `estimate_costs` (D3), and call it from `cost()` and from

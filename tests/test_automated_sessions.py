@@ -52,9 +52,7 @@ def test_is_automated_is_persisted(indexer, project_dir):
     path = copy_fixture("tmp-cwd-session", project_dir)
     indexer.index_session(file_path=str(path))
 
-    row = indexer.conn.execute(
-        "SELECT is_automated FROM sessions WHERE session_id=?", ("tmp-cwd-session",)
-    ).fetchone()
+    row = indexer.conn.execute("SELECT is_automated FROM sessions WHERE session_id=?", ("tmp-cwd-session",)).fetchone()
     assert row["is_automated"] == 1
 
 
@@ -64,7 +62,7 @@ def test_recent_excludes_automated_sessions_by_default(indexer, project_dir):
 
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.conn = indexer.conn
-    ids = {r["session_id"] for r in searcher.recent(10)}
+    ids = {r.session.session_id for r in searcher.recent(10)}
 
     assert ids == {"basic-session"}
 
@@ -75,7 +73,7 @@ def test_recent_include_automated_shows_everything(indexer, project_dir):
 
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.conn = indexer.conn
-    ids = {r["session_id"] for r in searcher.recent(10, include_automated=True)}
+    ids = {r.session.session_id for r in searcher.recent(10, include_automated=True)}
 
     assert ids == {"basic-session", "tmp-cwd-session"}
 
@@ -86,7 +84,7 @@ def test_find_excludes_automated_sessions_by_default(indexer, project_dir):
 
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.conn = indexer.conn
-    ids = {r["session_id"] for r in searcher.find(limit=10)}
+    ids = {r.session.session_id for r in searcher.find(limit=10)}
 
     assert ids == {"basic-session"}
 

@@ -88,11 +88,11 @@ def mixed(indexer, project_dir):
 
 
 def test_search_hides_automated_sessions_by_default(mixed):
-    assert [r["session_id"] for r in searcher_for(mixed).search("zebracorn")] == ["normal-sess"]
+    assert [r.session.session_id for r in searcher_for(mixed).search("zebracorn")] == ["normal-sess"]
 
 
 def test_search_include_automated_brings_them_back(mixed):
-    ids = {r["session_id"] for r in searcher_for(mixed).search("zebracorn", include_automated=True)}
+    ids = {r.session.session_id for r in searcher_for(mixed).search("zebracorn", include_automated=True)}
     assert ids == {"normal-sess", "scratch-sess"}
 
 
@@ -112,12 +112,12 @@ def test_bare_text_search_accepts_include_automated(mixed, monkeypatch, capsys):
 
 
 def test_files_hides_automated_sessions_by_default(mixed):
-    assert [r["session_id"] for r in searcher_for(mixed).files_usage(path_substring="zebra.py")] == ["normal-sess"]
+    assert [r.session_id for r in searcher_for(mixed).sessions_touching_path("zebra.py")] == ["normal-sess"]
 
 
 def test_files_include_automated_brings_them_back(mixed):
-    rows = searcher_for(mixed).files_usage(path_substring="zebra.py", include_automated=True)
-    assert {r["session_id"] for r in rows} == {"normal-sess", "scratch-sess"}
+    rows = searcher_for(mixed).sessions_touching_path("zebra.py", include_automated=True)
+    assert {r.session_id for r in rows} == {"normal-sess", "scratch-sess"}
 
 
 def test_cli_files_include_automated(mixed, monkeypatch, capsys):
@@ -396,11 +396,11 @@ def test_project_filter_matches_the_project_name_label(indexer, projects_root, m
     _index_in(indexer, projects_root, "api-a", "-x-clientA-api", "/x/clientA/api")
     _index_in(indexer, projects_root, "api-b", "-x-clientB-api", "/x/clientB/api")
     s = searcher_for(indexer)
-    assert [r["session_id"] for r in s.find(project="Acme API")] == ["api-a"]
-    assert [r["session_id"] for r in s.find(exclude_project="Acme API")] == ["api-b"]
+    assert [r.session.session_id for r in s.find(project="Acme API")] == ["api-a"]
+    assert [r.session.session_id for r in s.find(exclude_project="Acme API")] == ["api-b"]
     assert [r["session_ids"] for r in s.activity(by="project", project="Acme API")] == ["api-a"]
     assert analytics(db_path=indexer.db_path, project="Acme API")["overview"]["total_sessions"] == 1
-    assert [r["session_id"] for r in s.first_tool_audit("NoSuchTool", project="Acme API")] == []
+    assert [r.session_id for r in s.first_tool_audit("NoSuchTool", project="Acme API")] == []
     run(monkeypatch, indexer.db_path, ["resume", "--project", "Acme API"])
     assert "claude --resume api-a" in capsys.readouterr().out
 
@@ -671,7 +671,7 @@ def test_exclude_project_keeps_sessions_without_a_project_name(indexer, project_
     indexer.index_session(file_path=str(write_session(project_dir, "nameless", start)))
     indexer.conn.execute("UPDATE sessions SET project_name = NULL")
     indexer.conn.commit()
-    assert [r["session_id"] for r in searcher_for(indexer).find(exclude_project="zzz")] == ["nameless"]
+    assert [r.session.session_id for r in searcher_for(indexer).find(exclude_project="zzz")] == ["nameless"]
 
 
 def test_dot_project_from_a_subfolder_of_a_real_repo(indexer, projects_root, tmp_path, monkeypatch, capsys):

@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import shutil
 from pathlib import Path
@@ -5,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from session_index.indexer import SessionIndexer
+from session_index.records import FindSession
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -50,3 +52,9 @@ def copy_fixture(name: str, project_dir: Path) -> Path:
     dst = project_dir / f"{name}.jsonl"
     shutil.copy(fixture_path(name), dst)
     return dst
+
+
+def find_session(session_id: str, **fields: str | None) -> FindSession:
+    """A `find` row for tests of code that reads a few of its fields; the rest are None."""
+    row = dict.fromkeys(f.name for f in dataclasses.fields(FindSession))
+    return FindSession(**{**row, "session_id": session_id, "file_path": "", **fields})

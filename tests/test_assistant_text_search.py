@@ -61,8 +61,8 @@ def test_search_with_no_flags_finds_a_match_in_assistant_text(indexer, project_d
     results = searcher.search('"payload change" "schema change"', include_automated=True)
 
     assert len(results) == 1
-    assert results[0]["session_id"] == "assistant-options-session"
-    assert results[0]["matched_in"] == "assistant"
+    assert results[0].session.session_id == "assistant-options-session"
+    assert results[0].matched_in == "assistant"
 
 
 def test_mine_flag_limits_to_user_text(indexer, project_dir):

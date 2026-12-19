@@ -55,6 +55,7 @@ try:
         get_context,
         last_messages,
     )
+    from .records import FileMatch, FindSession, FoundSession, MemoryUse, SearchHit, SessionFile
     from .search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
 except ImportError:
     import config
@@ -65,6 +66,7 @@ except ImportError:
         get_context,
         last_messages,
     )
+    from records import FileMatch, FindSession, FoundSession, MemoryUse, SearchHit, SessionFile
     from search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
 
 
@@ -100,43 +102,43 @@ def _env_label(source_env: str) -> str:
     return f"env:{env_name(source_env)}"
 
 
-def _format_snippet_line(r: dict) -> str | None:
+def _format_snippet_line(r: SearchHit | FoundSession) -> str | None:
     """The quoted snippet line, tagged with which role matched when it isn't the
-    user's own text (N1, fixes G1)."""
-    if not r.get("snippet"):
+    user's own text (N1, fixes G1). find results have no snippet."""
+    if not isinstance(r, SearchHit) or not r.snippet:
         return None
-    snippet = r["snippet"].replace(">>>", "").replace("<<<", "").replace("\n", " ")[:120]
-    matched_in = r.get("matched_in")
+    snippet = r.snippet.replace(">>>", "").replace("<<<", "").replace("\n", " ")[:120]
+    matched_in = r.matched_in
     tag = f" ({matched_in})" if matched_in and matched_in != "user" else ""
     return f'    "{snippet}"{tag}'
 
 
-def format_result(r: dict, show_topics: bool = True) -> str:
+def format_result(r: SearchHit | FoundSession, show_topics: bool = True) -> str:
     """Format a single search result for CLI output."""
     lines = []
 
     # Title line with bullet
-    sid = r["session_id"][:8]
-    title = r.get("title_display") or r.get("title") or "(unnamed)"
+    sid = r.session.session_id[:8]
+    title = r.session.title_display or r.session.title or "(unnamed)"
     if len(title) > 70:
         title = title[:67] + "..."
     lines.append(f"  ◆ {sid} · {title}")
 
     # Metadata line
     meta = []
-    if r.get("start_time"):
-        meta.append(r["start_time"][:10])
-    if r.get("source_env"):
-        meta.append(_env_label(r["source_env"]))
-    if r.get("project_name"):
-        meta.append(r["project_name"])
-    if r.get("client"):
-        meta.append(r["client"])
-    if r.get("exchange_count"):
-        meta.append(f"{r['exchange_count']} exchanges")
-    if r.get("duration_minutes"):
-        meta.append(f"{r['duration_minutes']}min")
-    if r.get("has_compaction"):
+    if r.session.start_time:
+        meta.append(r.session.start_time[:10])
+    if r.session.source_env:
+        meta.append(_env_label(r.session.source_env))
+    if r.session.project_name:
+        meta.append(r.session.project_name)
+    if r.session.client:
+        meta.append(r.session.client)
+    if r.session.exchange_count:
+        meta.append(f"{r.session.exchange_count} exchanges")
+    if r.session.duration_minutes:
+        meta.append(f"{r.session.duration_minutes}min")
+    if r.session.has_compaction:
         meta.append("compacted")
     if meta:
         lines.append(f"    {' · '.join(meta)}")
@@ -147,49 +149,49 @@ def format_result(r: dict, show_topics: bool = True) -> str:
         lines.append(snippet_line)
 
     # Topics
-    if show_topics and r.get("topics"):
-        topic_strs = [t["topic"] for t in r["topics"][:5]]
+    if show_topics and r.topics:
+        topic_strs = [t.topic for t in r.topics[:5]]
         if topic_strs:
             lines.append(f"    topics: {' → '.join(topic_strs)}")
 
     # Tags
-    if r.get("tags"):
-        lines.append(f"    [{r['tags']}]")
+    if r.session.tags:
+        lines.append(f"    [{r.session.tags}]")
 
     # Resume command — visually distinct as an action
-    lines.append(f"    → claude --resume {r['session_id']}")
+    lines.append(f"    → claude --resume {r.session.session_id}")
 
     return "\n".join(lines)
 
 
-def _resume_command(r: dict) -> str:
+def _resume_command(r: FindSession) -> str:
     """The exact command to resume a session (N3, serves UC5): `cd <cwd> &&
     [CLAUDE_CONFIG_DIR=<env dir>] claude --resume <id>`. CLAUDE_CONFIG_DIR is
     left out for the default ~/.claude environment -- recognized by name, not
     by comparing against this machine's actual home directory, since the
     session being resumed may not be this machine's. Paths are shell-quoted,
     and the `cd` part is dropped when no cwd was recorded."""
-    cwd = r.get("cwd")
+    cwd = r.cwd
     cd = f"cd {shlex.quote(cwd)} && " if cwd else ""
     prefix = ""
-    source_env = r.get("source_env")
+    source_env = r.source_env
     if source_env:
         env_dir = source_env.rstrip("/")
         if env_dir.endswith("/projects"):
             env_dir = env_dir[: -len("/projects")]
         if not env_dir.endswith("/.claude"):
             prefix = f"CLAUDE_CONFIG_DIR={shlex.quote(env_dir)} "
-    return f"{cd}{prefix}claude --resume {r['session_id']}"
+    return f"{cd}{prefix}claude --resume {r.session_id}"
 
 
-def _format_resume_meta(r: dict) -> str:
-    meta = []
-    if r.get("start_time"):
-        meta.append(r["start_time"][:16])
-    if r.get("source_env"):
-        meta.append(_env_label(r["source_env"]))
-    if r.get("active_minutes") is not None:
-        meta.append(f"{r['active_minutes']}min active")
+def _format_resume_meta(r: FindSession) -> str:
+    meta: list[str] = []
+    if r.start_time:
+        meta.append(r.start_time[:16])
+    if r.source_env:
+        meta.append(_env_label(r.source_env))
+    if r.active_minutes is not None:
+        meta.append(f"{r.active_minutes}min active")
     return " · ".join(meta)
 
 
@@ -205,23 +207,24 @@ def _format_resume_messages(file_path: str | None) -> list[str]:
     return lines
 
 
-def _format_resume_files(files: list[dict]) -> list[str]:
+def _format_resume_files(files: list[SessionFile]) -> list[str]:
     if not files:
         return []
     lines = ["│", "│  Files touched:"]
-    lines.extend(f"│    {fr['op']:12s}  {fr['path']}" for fr in files[:8])
+    lines.extend(f"│    {fr.op:12s}  {fr.path}" for fr in files[:8])
     return lines
 
 
-def _format_resume_entry(r: dict, searcher: SessionSearch) -> str:
+def _format_resume_entry(found: FoundSession, searcher: SessionSearch) -> str:
     """One session's "where did we leave off" card for `sessions resume` (N3,
     serves UC5)."""
-    title = r.get("title_display") or r.get("title") or "(unnamed)"
+    r = found.session
+    title = r.title_display or r.title or "(unnamed)"
     lines = [f"\n╭─── {title} {'─' * max(1, 44 - len(title))}", f"│ {_format_resume_meta(r)}"]
-    lines.extend(_format_resume_messages(r.get("file_path")))
-    lines.extend(_format_resume_files(searcher.files_usage(session_id=r["session_id"])))
+    lines.extend(_format_resume_messages(r.file_path))
+    lines.extend(_format_resume_files(searcher.files_in_session(r.session_id)))
 
-    summary = searcher.latest_compaction_summary(r["session_id"])
+    summary = searcher.latest_compaction_summary(r.session_id)
     if summary:
         lines.append("│")
         lines.append(f"│  Last compaction summary: {summary.replace(chr(10), ' ')}")
@@ -384,25 +387,25 @@ def _print_friction_table(rows: list[dict], group: str) -> None:
     print("\n  Signal columns count sessions with at least one occurrence.")
 
 
-def _print_memory_report(rows: list[dict], within: int, limit: int) -> None:
+def _print_memory_report(rows: list[MemoryUse], within: int, limit: int) -> None:
     """Render `sessions report memory` (N9): window totals, then the
     sessions that used basic-memory, most calls first."""
-    used = [r for r in rows if r["memory_calls"]]
-    memory = sum(r["memory_calls"] for r in rows)
-    tools = sum(r["tool_calls"] for r in rows)
-    early = sum(r["memory_first_k"] for r in rows)
+    used = [r for r in rows if r.memory_calls]
+    memory = sum(r.memory_calls for r in rows)
+    tools = sum(r.tool_calls for r in rows)
+    early = sum(r.memory_first_k for r in rows)
     print(f"\n  {len(used)} of {len(rows)} sessions used basic-memory")
     print(f"  {memory} of {tools} tool calls ({memory / tools * 100:.1f}%) were basic-memory calls;")
     print(f"  {early} within the first {within} tool calls of their session\n")
     first_col = f"first {within}"
     print(f"  {'session':8s}  {'date':10s} {'memory':>6} {'tools':>6} {'share':>6} {first_col:>8}  title")
     for r in used[:limit]:
-        title = r.get("title_display") or r.get("title") or "(unnamed)"
-        date = r["start_time"][:10] if r.get("start_time") else ""
-        share = r["memory_calls"] / r["tool_calls"] * 100
+        title = r.title_display or r.title or "(unnamed)"
+        date = r.start_time[:10] if r.start_time else ""
+        share = r.memory_calls / r.tool_calls * 100
         print(
-            f"  {r['session_id'][:8]:8s}  {date:10s} {r['memory_calls']:>6} {r['tool_calls']:>6} "
-            f"{share:>5.1f}% {r['memory_first_k']:>8}  {title[:60]}"
+            f"  {r.session_id[:8]:8s}  {date:10s} {r.memory_calls:>6} {r.tool_calls:>6} "
+            f"{share:>5.1f}% {r.memory_first_k:>8}  {title[:60]}"
         )
     print("\n  Token cost per call isn't shown: tool-result sizes aren't indexed.")
 
@@ -499,7 +502,7 @@ def _cmd_search(args) -> None:
         for r in results:
             print(format_result(r))
             if args.context:
-                _print_search_context(r["session_id"], args.query, args.db_path)
+                _print_search_context(r.session.session_id, args.query, args.db_path)
             print()
     finally:
         searcher.close()
@@ -651,17 +654,16 @@ def _cmd_tools(args) -> None:
     searcher.connect()
     try:
         tool_name = getattr(args, "tool_name", None)
-        results = searcher.tools_usage(tool_name)
         if tool_name:
             print(f"\n🔧 Sessions using '{tool_name}'\n")
-            for r in results:
-                sid = r["session_id"][:8]
-                title = r.get("title_display") or r.get("title") or "(unnamed)"
-                print(f"  ◆ {sid} · {r['tool_name']} ×{r['use_count']}  {title}")
+            for r in searcher.sessions_using_tool(tool_name):
+                sid = r.session_id[:8]
+                title = r.title_display or r.title or "(unnamed)"
+                print(f"  ◆ {sid} · {r.tool_name} ×{r.use_count}  {title}")
         else:
             print("\n🔧 Top tools across all sessions\n")
-            for r in results:
-                print(f"  {r['tool_name']:25s}  {r['total']:>6d} uses  ({r['session_count']} sessions)")
+            for t in searcher.top_tools():
+                print(f"  {t.tool_name:25s}  {t.total:>6d} uses  ({t.session_count} sessions)")
     finally:
         searcher.close()
 
@@ -671,63 +673,61 @@ def _cmd_skills(args) -> None:
     searcher.connect()
     try:
         skill_name = getattr(args, "skill_name", None)
-        results = searcher.skills_usage(skill_name)
         if skill_name:
             print(f"\n🧩 Sessions using '{skill_name}'\n")
-            for r in results:
-                sid = r["session_id"][:8]
-                title = r.get("title_display") or r.get("title") or "(unnamed)"
-                print(f"  ◆ {sid} · {r['skill_name']} ({r['source']}) ×{r['use_count']}  {title}")
+            for r in searcher.sessions_using_skill(skill_name):
+                sid = r.session_id[:8]
+                title = r.title_display or r.title or "(unnamed)"
+                print(f"  ◆ {sid} · {r.skill_name} ({r.source}) ×{r.use_count}  {title}")
         else:
             print("\n🧩 Top skills/slash-commands across all sessions\n")
-            for r in results:
-                print(
-                    f"  {r['skill_name']:30s} ({r['source']:5s})  {r['total']:>5d} uses  "
-                    f"({r['session_count']} sessions)"
-                )
+            for t in searcher.top_skills():
+                print(f"  {t.skill_name:30s} ({t.source:5s})  {t.total:>5d} uses  ({t.session_count} sessions)")
     finally:
         searcher.close()
 
 
-def _cmd_files(args) -> None:
+def _cmd_files(args: argparse.Namespace) -> None:
     session_arg = getattr(args, "session", None)
     if not args.path and not session_arg:
         print("Give a path substring or --session <ID>.", file=sys.stderr)
         sys.exit(2)
     searcher = SessionSearch(db_path=args.db_path)
     searcher.connect()
+    session_id = None
+    files: list[SessionFile] = []
+    matches: list[FileMatch] = []
     try:
         if session_arg:
             session_id = searcher.resolve_session_prefix(session_arg)
-            results = searcher.files_usage(session_id=session_id, limit=args.limit) if session_id else []
+            files = searcher.files_in_session(session_id) if session_id else []
         else:
-            session_id = None
-            results = searcher.files_usage(
-                path_substring=args.path, limit=args.limit, include_automated=args.include_automated
+            matches = searcher.sessions_touching_path(
+                args.path, limit=args.limit, include_automated=args.include_automated
             )
     finally:
         searcher.close()
-    if not results:
+    if not files and not matches:
         print("No matching files.")
     elif session_id:
-        _print_session_files(session_id, results)
+        _print_session_files(session_id, files)
     else:
-        _print_file_matches(args.path, results)
+        _print_file_matches(args.path, matches)
 
 
-def _print_session_files(session_id: str, results: list[dict]) -> None:
+def _print_session_files(session_id: str, results: list[SessionFile]) -> None:
     print(f"\n📄 Files touched in {session_id[:8]}\n")
     for r in results:
-        print(f"  {r['op']:12s}  ×{r['count']:<3d}  {r['path']}")
+        print(f"  {r.op:12s}  ×{r.count:<3d}  {r.path}")
 
 
-def _print_file_matches(path: str, results: list[dict]) -> None:
+def _print_file_matches(path: str, results: list[FileMatch]) -> None:
     print(f"\n📄 {len(results)} matches for '{path}'\n")
     for r in results:
-        sid = r["session_id"][:8]
-        title = r.get("title_display") or r.get("title") or "(unnamed)"
-        date = r["start_time"][:10] if r.get("start_time") else ""
-        print(f"  ◆ {sid} · {date} · {r['op']} ×{r['count']}  {r['path']}")
+        sid = r.session_id[:8]
+        title = r.title_display or r.title or "(unnamed)"
+        date = r.start_time[:10] if r.start_time else ""
+        print(f"  ◆ {sid} · {date} · {r.op} ×{r.count}  {r.path}")
         print(f"    {title}")
 
 
@@ -750,10 +750,10 @@ def _cmd_audit_first_tool(args) -> None:
             return
         print(f"\n🔎 {len(results)} sessions without '{args.match}' in their {scope}\n")
         for r in results:
-            sid = r["session_id"][:8]
-            title = r.get("title_display") or r.get("title") or "(unnamed)"
-            date = r["start_time"][:10] if r.get("start_time") else ""
-            print(f"  ◆ {sid} · {date} · {r.get('project_name') or ''}  {title}")
+            sid = r.session_id[:8]
+            title = r.title_display or r.title or "(unnamed)"
+            date = r.start_time[:10] if r.start_time else ""
+            print(f"  ◆ {sid} · {date} · {r.project_name or ''}  {title}")
     finally:
         searcher.close()
 
@@ -790,23 +790,23 @@ def _cmd_topics(args) -> None:
         session = searcher.session_header(sid)
 
         if session:
-            title = session["title_display"] or "(unnamed)"
+            title = session.title_display or "(unnamed)"
             print(f"\n╭─── {title} {'─' * max(1, 44 - len(title))}")
-            meta = []
-            if session["start_time"]:
-                meta.append(session["start_time"][:16])
-            if session["project_name"]:
-                meta.append(session["project_name"])
+            meta: list[str] = []
+            if session.start_time:
+                meta.append(session.start_time[:16])
+            if session.project_name:
+                meta.append(session.project_name)
             print(f"│ {' · '.join(meta)}")
             print(f"╰{'─' * 48}")
 
         print(f"\n💬 Topic timeline ({len(topics)} entries)\n")
         for t in topics:
-            ts = t["captured_at"][:16] if t["captured_at"] else ""
-            ex = f" (exchange {t['exchange_number']})" if t["exchange_number"] else ""
-            src = t["source"]
+            ts = t.captured_at[:16] if t.captured_at else ""
+            ex = f" (exchange {t.exchange_number})" if t.exchange_number else ""
+            src = t.source
             print(f"  [{src:20s}] {ts}{ex}")
-            print(f"                       {t['topic']}")
+            print(f"                       {t.topic}")
             print()
     finally:
         searcher.close()
@@ -817,24 +817,24 @@ def _cmd_stats(args) -> None:
     searcher.connect()
     try:
         stats = searcher.stats()
+        db = stats if stats.kind == "db_stats" else None  # tag, not isinstance: script mode can mix classes
         print("\n📊 Database overview")
         print(f"{'═' * 40}")
-        print(f"  Sessions:  {stats.get('total_sessions', 0)}")
-        print(f"  Topics:    {stats.get('total_topics', 0)}")
-        print(f"  Tools:     {stats.get('total_tools', 0)} distinct")
-        print(f"  Agents:    {stats.get('total_agents', 0)} distinct")
-        dr = stats.get("date_range", {})
-        if dr.get("earliest"):
-            print(f"  Range:     {dr['earliest']} → {dr['latest']}")
-        if stats.get("by_project"):
+        print(f"  Sessions:  {db.total_sessions if db else 0}")
+        print(f"  Topics:    {db.total_topics if db else 0}")
+        print(f"  Tools:     {db.total_tools if db else 0} distinct")
+        print(f"  Agents:    {db.total_agents if db else 0} distinct")
+        if db and db.date_range.earliest:
+            print(f"  Range:     {db.date_range.earliest} → {db.date_range.latest}")
+        if db and db.by_project:
             print("\n  📁 By project")
             print(f"  {'─' * 36}")
-            for name, cnt in list(stats["by_project"].items())[:10]:
+            for name, cnt in list(db.by_project.items())[:10]:
                 print(f"  {name:25s}  {cnt:>5d}")
-        if stats.get("top_tools"):
+        if db and db.top_tools:
             print("\n  🔧 Top tools")
             print(f"  {'─' * 36}")
-            for name, cnt in list(stats["top_tools"].items())[:10]:
+            for name, cnt in list(db.top_tools.items())[:10]:
                 print(f"  {name:25s}  {cnt:>5d}")
         print()
     finally:

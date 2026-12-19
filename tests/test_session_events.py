@@ -216,7 +216,7 @@ def audit(indexer, **kwargs) -> set[str]:
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.connect()
     try:
-        return {r["session_id"] for r in searcher.first_tool_audit("basic-memory", **kwargs)}
+        return {r.session_id for r in searcher.first_tool_audit("basic-memory", **kwargs)}
     finally:
         searcher.close()
 

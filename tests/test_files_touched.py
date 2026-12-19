@@ -79,11 +79,11 @@ def test_files_cli_finds_a_session_by_path_substring(indexer, project_dir):
 
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.conn = indexer.conn
-    results = searcher.files_usage(path_substring="setup-memory-workflow")
+    results = searcher.sessions_touching_path("setup-memory-workflow")
 
     assert len(results) >= 1
-    assert all(r["session_id"] == "files-touched-session" for r in results)
-    ops = {r["op"] for r in results}
+    assert all(r.session_id == "files-touched-session" for r in results)
+    ops = {r.op for r in results}
     assert ops == {"Read", "Edit"}
 
 
@@ -93,9 +93,9 @@ def test_files_cli_for_one_session_lists_everything_touched(indexer, project_dir
 
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.conn = indexer.conn
-    results = searcher.files_usage(session_id="files-touched-session")
+    results = searcher.files_in_session("files-touched-session")
 
-    touched_paths = {r["path"] for r in results}
+    touched_paths = {r.path for r in results}
     assert touched_paths == {
         "/Users/testuser/work/demo-project/skills/setup-memory-workflow/SKILL.md",
         "/Users/testuser/work/demo-project/README.md",
@@ -112,4 +112,4 @@ def test_find_dash_dash_file_filters_sessions_by_touched_path(indexer, project_d
     results = searcher.find(file="setup-memory-workflow")
 
     assert len(results) == 1
-    assert results[0]["session_id"] == "files-touched-session"
+    assert results[0].session.session_id == "files-touched-session"

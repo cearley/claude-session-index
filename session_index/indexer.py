@@ -24,6 +24,7 @@ from pathlib import Path
 
 try:
     from . import config, parsing, schema
+    from .records import DateRange, DbStats
     from .schema import delete_orphan_projects
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from .sql import IndexerSQL
@@ -32,6 +33,7 @@ except ImportError:
     import config
     import parsing
     import schema
+    from records import DateRange, DbStats
     from schema import delete_orphan_projects
     from search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from sql import IndexerSQL
@@ -733,37 +735,27 @@ class SessionIndexer:
         _prune_projects(self.db)
         return stats
 
-    def get_stats(self) -> dict:
+    def get_stats(self) -> DbStats:
         """Get database statistics."""
-        stats = {}
-        stats["total_sessions"] = self.db.execute(IndexerSQL.count_sessions).fetchone()[0]
-        stats["total_topics"] = self.db.execute(IndexerSQL.count_topics).fetchone()[0]
-        stats["total_tools"] = self.db.execute(IndexerSQL.count_tools).fetchone()[0]
-        stats["total_agents"] = self.db.execute(IndexerSQL.count_agents).fetchone()[0]
 
-        # Sessions by project
-        rows = self.db.execute(IndexerSQL.sessions_by_project).fetchall()
-        stats["by_project"] = {r["project_name"]: r["cnt"] for r in rows}
+        def count(query: str) -> int:
+            return self.db.execute(query).fetchone()[0]
 
-        # Sessions by client
-        rows = self.db.execute(IndexerSQL.sessions_by_client).fetchall()
-        stats["by_client"] = {r["client"]: r["cnt"] for r in rows}
-
-        # Top tools
-        rows = self.db.execute(IndexerSQL.top_tools).fetchall()
-        stats["top_tools"] = {r["tool_name"]: r["total"] for r in rows}
-
-        # Sessions with topics
-        stats["sessions_with_topics"] = self.db.execute(IndexerSQL.sessions_with_topics).fetchone()[0]
-
-        # Date range
         row = self.db.execute(IndexerSQL.date_range).fetchone()
-        stats["date_range"] = {
-            "earliest": row["earliest"][:10] if row["earliest"] else None,
-            "latest": row["latest"][:10] if row["latest"] else None,
-        }
-
-        return stats
+        return DbStats(
+            total_sessions=count(IndexerSQL.count_sessions),
+            total_topics=count(IndexerSQL.count_topics),
+            total_tools=count(IndexerSQL.count_tools),
+            total_agents=count(IndexerSQL.count_agents),
+            by_project={r[0]: r[1] for r in self.db.execute(IndexerSQL.sessions_by_project)},
+            by_client={r[0]: r[1] for r in self.db.execute(IndexerSQL.sessions_by_client)},
+            top_tools={r[0]: r[1] for r in self.db.execute(IndexerSQL.top_tools)},
+            sessions_with_topics=count(IndexerSQL.sessions_with_topics),
+            date_range=DateRange(
+                earliest=row["earliest"][:10] if row["earliest"] else None,
+                latest=row["latest"][:10] if row["latest"] else None,
+            ),
+        )
 
     def add_topic(self, session_id: str, topic: str, source: str, exchange_number: int | None = None):
         """Add a topic entry for a session."""
@@ -815,8 +807,7 @@ def main():
                 print(f"Failed to index: {args.index}", file=sys.stderr)
                 sys.exit(1)
         elif args.stats:
-            stats = indexer.get_stats()
-            print(json.dumps(stats, indent=2))
+            print(json.dumps(indexer.get_stats().to_json(), indent=2))
         else:
             parser.print_help()
     finally:
