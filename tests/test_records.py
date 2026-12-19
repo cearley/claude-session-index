@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from session_index import analyzer, records, sql
+from session_index import analyzer, records, resume, sql
 from session_index.indexer import SessionIndexer
 from session_index.parsing import scan_transcript
 from session_index.records import TextEnum, check_columns, row_as, rows_as
@@ -157,6 +157,15 @@ _COVERED = [
     (sql.AnalyzerSQL.by_model, "ModelTokens"),
     (sql.AnalyzerSQL.by_skill, "SkillUse"),
     (sql.AnalyzerSQL.by_mcp_server, "McpServerUse"),
+    (sql.ArchiveSQL.file_row, "ArchiveFile"),
+    (sql.ArchiveSQL.rebuild_candidates, "RebuildCandidate"),
+    (sql.ArchiveSQL.indexed_archived_transcripts, "ArchivedTranscript"),
+    (sql.ArchiveSQL.unindexed_archived_transcripts, "ArchivedTranscript"),
+    (sql.ArchiveSQL.status_files, "StatusFile"),
+    (sql.ArchiveSQL.status_files_unarchived, "StatusFile"),
+    (sql.ArchiveSQL.all_files, "ArchiveFile"),
+    (sql.ArchiveSQL.prune_candidates, "PruneCandidate"),
+    (sql.ArchiveSQL.session_files, "ArchiveFile"),
 ]
 
 
@@ -365,7 +374,7 @@ def test_extract_exchanges_returns_exchange_records(project_dir: Path) -> None:
 
 
 def test_last_messages_is_a_record(project_dir: Path) -> None:
-    result = analyzer.last_messages(copy_fixture("compaction-session", project_dir), n_user=1)
+    result = resume.last_messages(copy_fixture("compaction-session", project_dir), n_user=1)
     assert result == records.LastMessages(
         user_prompts=("Great, now also add rate limiting.",),
         last_assistant="Added rate limiting to the login endpoint.",

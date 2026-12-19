@@ -3,7 +3,7 @@ usage: sessions "query" | sessions <command> [options]
 Search and analyze your Claude Code sessions
 
 positional arguments:
-  {search,context,analytics,recent,find,tools,skills,files,activity,cost,friction,resume,audit,report,topics,stats,index}
+  {search,context,analytics,recent,find,tools,skills,files,activity,cost,friction,resume,audit,report,topics,stats,index,archive}
     search              Full-text search
     context             Conversation context for a session
     analytics           Session analytics
@@ -22,6 +22,7 @@ positional arguments:
     topics              Topic timeline for a session
     stats               Database overview
     index               Index sessions
+    archive             The raw archive of session files
 
 options:
   -h, --help            show this help message and exit

@@ -84,6 +84,7 @@ Every answer includes `claude --resume` links so you can jump straight back into
 5. **Audits** tool-call order from an ordered event log — "did I search memory before editing?"
 6. **Synthesizes** across sessions — "What approaches have I tried for X?" via an in-session subagent on a small, fast model (no extra API key)
 7. **Tracks topics** live during sessions via Claude Code hooks
+8. **Archives** every session's files as byte-exact gzip copies, so they outlive Claude Code's cleanup (see [The raw archive](#the-raw-archive))
 
 ---
 
@@ -141,6 +142,10 @@ sessions index                            # index new/modified sessions
 sessions index --backfill                 # re-index everything
 sessions index --force                    # re-parse everything, ignoring hashes
 sessions index --session <id>             # re-index one session
+
+# The raw archive
+sessions archive status                   # sessions, files, sizes, and what needs attention
+sessions archive verify                   # check every copy (--recompress, --repair)
 ```
 
 Period flags (`--week`, `--month`, `--days N`) on `find`, `analytics`, `cost`, `friction` and `report memory` keep sessions *active* in the last 7, 30 or N days: a session counts if its last activity falls after a cutoff computed in UTC, even if it started earlier. `--days` must be at least 1, and `--week` can't be combined with `--month` or `--days`. `activity` is different: its `--week`/`--last-week`/`--from`/`--to` are local calendar days.
@@ -270,6 +275,31 @@ new or modified sessions. Re-run `./launchagent/install.sh` any time the
 
 ---
 
+## The raw archive
+
+Claude Code deletes old session files, and the index can only re-parse or show what's still on disk. So the index keeps its own copy: every session's transcript, plus every file in its `<session>/` sidecar folder (`subagents/`, `tool-results/` and the rest), each gzipped separately and byte for byte. The per-project `memory/` folders aren't copied. Copies live under `~/.session-index/archive/<env>-<hash>/<project-dir>/` (folders `0700`, files `0600`, since transcripts hold whatever you pasted). Source files are never changed or deleted.
+
+**When copies are made:**
+- **Every index pass** (`sessions index`, `--backfill`, `--force`, the first-run backfill and the LaunchAgent) copies any file that is new or whose size or modified time changed. A transcript that grew gets only its new bytes appended to its copy; a file that was rewritten gets a fresh copy; a transcript that shrank keeps its old copy.
+- **The SessionEnd and PreCompact hooks** start a copy of their own session in the background and return at once, in case no pass runs before Claude Code's cleanup. SessionEnd copies the transcript and its sidecar folder; PreCompact copies the transcript only. Failures go to `<archive_dir>/.copy-errors.log`, and the next pass retries.
+
+**Reads fall back to the archive.** Once a session's transcript is gone, `sessions context` and `sessions resume` read its copy, and a re-parse (`sessions index --force`, a new parser version, or `sessions index --session <id>`) rebuilds the session's rows from it. Search never needed the transcript. A session with neither a transcript nor a copy keeps the rows it last had.
+
+**Commands:**
+- `sessions archive status` — sessions and files archived, raw and compressed size, sessions with no source left, shrunk transcripts, sessions archived more than once, indexed sessions with neither a source nor a copy, and the copy-errors count with the latest line.
+- `sessions archive verify` — decompresses each copy, checks it against its recorded checksum, and compares it with its source when that is still there unchanged (a source that changed since is "pending", not a mismatch). Prints each problem and a summary, and exits 1 if any copy is mismatched, unreadable or missing (with `--repair`, only if one is still flagged afterwards; also if a `--recompress` fails). It doesn't change the archive unless you add:
+  - `--recompress` — rewrite each copy built from several appends as one, with identical bytes;
+  - `--repair` — make a fresh copy of each flagged file whose source is still there unchanged (the others stay flagged).
+
+Both work on a database the indexer hasn't upgraded yet (they report an empty archive), and neither changes the schema.
+
+**Disk use.** The archive grows with your sessions and is never trimmed unless you set `archive_keep_days` (below). `sessions archive status` shows its size; `archive_dir` moves it. The first index pass after upgrading copies every session file on disk, so it takes longer than usual; later passes only check sizes and times.
+
+Measured on one machine (December 2026, gzip level 6): the first pass copied 1.2 GB (1,972 files from 496 sessions)
+into 313 MB, 3.9× smaller, in about 30 seconds.
+
+---
+
 ## Configuration
 
 Works out of the box with sensible defaults. All paths are configurable.
@@ -277,7 +307,7 @@ Works out of the box with sensible defaults. All paths are configurable.
 ### Priority order
 
 1. CLI flags (`--db-path`, `--projects-dir` (repeatable))
-2. Environment variables (`SESSION_INDEX_DB`, `SESSION_INDEX_PROJECTS`, `SESSION_INDEX_TOPICS`)
+2. Environment variables (`SESSION_INDEX_DB`, `SESSION_INDEX_PROJECTS`, `SESSION_INDEX_TOPICS`, `SESSION_INDEX_ARCHIVE`)
 3. Config file (`~/.session-index/config.json`)
 4. `CLAUDE_CONFIG_DIR` (if set, derives default projects and topics paths)
 5. Defaults
@@ -289,6 +319,7 @@ Works out of the box with sensible defaults. All paths are configurable.
 | Database | `~/.session-index/sessions.db` |
 | Sessions | `$CLAUDE_CONFIG_DIR/projects/` or `~/.claude/projects/` |
 | Topics | `$CLAUDE_CONFIG_DIR/session-topics/` or `~/.claude/session-topics/` |
+| Archive | `~/.session-index/archive/` |
 | Config | `~/.session-index/config.json` |
 
 ### Multiple Claude environments
@@ -337,9 +368,18 @@ sessions analytics --month --env work
 
 Single-path `"projects_dir"` still works for backward compatibility.
 
-Each key has one type: `projects_dir`, `db_path`, `topics_dir` and `default_client` are strings; `projects_dirs` is a list of strings (or one string); `clients`, `exclude_projects` and `correction_patterns` are lists of strings; `project_names` maps strings to strings; `idle_gap_minutes` and `assistant_text_cap_chars` are whole numbers; `price_table` maps a model name or prefix to an object of rate names and numbers. A value of the wrong type is ignored, so the default applies, and `sessions` prints a line saying so, e.g. `sessions: ~/.session-index/config.json: ignoring "clients": expected a list of strings`. A file that can't be read, isn't valid JSON, or isn't a JSON object is ignored the same way. `null` counts as absent, and unknown keys are ignored. The topic-capture hook never prints these.
+Each key has one type: `projects_dir`, `db_path`, `topics_dir`, `archive_dir` and `default_client` are strings; `projects_dirs` is a list of strings (or one string); `clients`, `exclude_projects` and `correction_patterns` are lists of strings; `project_names` maps strings to strings; `idle_gap_minutes` and `assistant_text_cap_chars` are whole numbers; `archive_keep_days` is a whole number of 1 or more (`0`, a negative number or `true` is ignored, so copies are kept forever); `price_table` maps a model name or prefix to an object of rate names and numbers. A value of the wrong type is ignored, so the default applies, and `sessions` prints a line saying so, e.g. `sessions: ~/.session-index/config.json: ignoring "clients": expected a list of strings`. A file that can't be read, isn't valid JSON, or isn't a JSON object is ignored the same way. `null` counts as absent, and unknown keys are ignored. The topic-capture hook never prints these.
 
 - **`clients`** — Optional. If provided, sessions are auto-tagged with matching client names. If empty, client detection is skipped.
+- **`archive_dir`** — Optional. Where [the raw archive](#the-raw-archive) keeps its copies (default `~/.session-index/archive`; `SESSION_INDEX_ARCHIVE` overrides it). Copies are recorded relative to it, so a moved or emptied archive is refilled on the next index pass from the files still on disk.
+- **`archive_keep_days`** — Optional; by default copies are kept forever. When set, each index pass deletes the copies of a session whose transcript is gone and whose last activity (the later of its end time and its transcript's last modification) is more than that many days ago. Its index rows stay. Pruning errs on the side of keeping:
+  - a session with its transcript still on disk is never pruned, and each environment is judged on its own;
+  - a projects dir that can't be reached, or holds no transcripts at all (an unmounted volume, a sync gap), is skipped whole;
+  - a session whose whole project folder is gone is skipped (Claude Code's cleanup deletes transcripts and leaves the folder);
+  - a missing `archive_dir` skips pruning, and nothing outside `archive_dir` is ever deleted.
+
+  A missing `archive_dir` and a session whose transcript is still on disk are skipped silently; the other skips
+  are logged to `.copy-errors.log`, a line at a time, without repeating a line the log already holds.
 - **`project_names`** — Optional. Maps Claude's directory-based project names to friendly labels. If empty, auto-generates from directory names. A key can also be a project's full path (its `project_id`, any case) or, for older configs, its lowercased short name.
 
 ---
@@ -368,12 +408,13 @@ Each key has one type: `projects_dir`, `db_path`, `topics_dir` and `default_clie
                           │ session_files    │  files read/edited/written
                           │ session_activity │  active minutes per local day
                           │ session_events   │  ordered event log (prompts, tools, errors, compactions)
+                          │ archive_files    │  one row per gzip copy in the raw archive
                           └──────────────────┘
 ```
 
 See [`docs/DOMAIN.md`](docs/DOMAIN.md) for the full schema and its invariants.
 
-The indexer parses JSONL files once, extracts metadata (timestamps, tools, agents, skills, models, files, events, topics), and stores everything in SQLite. FTS5 handles the full-text search. Context retrieval reads JSONL on-demand — only the files you ask about.
+The indexer parses JSONL files once, extracts metadata (timestamps, tools, agents, skills, models, files, events, topics), and stores everything in SQLite. FTS5 handles the full-text search. Context retrieval reads JSONL on-demand — only the files you ask about — and falls back to the archive copy when a file is gone.
 
 ## Tech stack
 

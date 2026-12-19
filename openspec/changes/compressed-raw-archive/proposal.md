@@ -74,8 +74,11 @@ No change to search output, or to any existing option or config key. One schema 
 ## Impact
 
 - **Code:**
-  - a new `session_index/archive.py`, which copies, prunes, reports, verifies and picks rebuild candidates, and
-    `session_index/transcripts.py`, which opens a transcript from its source or its archive copy;
+  - four new archive modules: `session_index/archive_store.py` (the on-disk format, the one reader, the file lock
+    and the copy-errors log), `session_index/archive.py` (the copy engine), `session_index/archive_spawn.py` (the
+    hooks' background copier) and `session_index/archive_admin.py` (status, verify, pruning and the rebuild
+    candidates);
+  - `session_index/transcripts.py`, which opens a transcript from its source or its archive copy;
   - `session_index/resume.py`, the resume card moved out of `cli.py` and `analyzer.py`;
   - `indexer.py`: the pass refactor, then call sites for the sweep and the rebuild;
   - the hooks in `topic_capture.py`;

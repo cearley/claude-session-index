@@ -1,7 +1,7 @@
 # Tool comparison and Phase 4 roadmap (December 2026)
 
 Status: **proposed — awaiting the user's approval per item.** A0 approved 2026-12-18 and done (#16, #17).
-A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d approved 2026-12-18 (#24) and done (#25). A1 proposed 2026-12-19.
+A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d approved 2026-12-18 (#24) and done (#25). A1 approved 2026-12-19 (#27) and done.
 Follows: [`2026-12-usage-review-and-roadmap.md`](2026-12-usage-review-and-roadmap.md) (Phases 1–3, F0–S4).
 That roadmap's prerequisite is met: its open items (S3 docs pass, Final check) are done and
 `feat/session-roadmap-dec2026` was merged and released as v1.0.0.
@@ -274,7 +274,13 @@ Work:
 record differ; the configuration spec's scenarios pass; CLI output is byte-identical for a valid config; pyright
 strict findings fall, and the ratchet records the new floor.
 
-**A1. Compressed raw archive (serves UC7).** *Proposed 2026-12-19. OpenSpec change: `openspec/changes/compressed-raw-archive/`.*
+**A1. Compressed raw archive (serves UC7).** *Approved 2026-12-19 (#27). Done. OpenSpec change: `openspec/changes/compressed-raw-archive/`.*
+*As built* (the design there supersedes the sketch below where they differ): copies go under
+`<archive_dir>/<env>-<hash8>/<project-dir>/`, sidecar folders included (`memory/` isn't); gzip only (zstd needs
+3.14); a grown transcript gets its new bytes appended as one more gzip member, not a full recompress; one
+`archive_files` row per copied file (schema step 15); `sessions archive verify` also checks copies whose source is
+gone, against a hash chain, and takes `--recompress` and `--repair`; pruning is opt-in (`archive_keep_days`). See
+README § The raw archive and DOMAIN.md **Archived file**.
 Keep a compressed, byte-exact copy of every session JSONL, so the index survives Claude Code's
 cleanup and can always be re-parsed after a `PARSER_VERSION` bump.
 - Location: `archive_dir` in config, default `~/.session-index/archive/<env>/<project-dir>/<session>.jsonl.gz`.
@@ -405,7 +411,7 @@ filter by that machine, and local sessions by this one.
 2b. A0b (lint baseline, ratchet, strict typing checks), so A1 onward fails only on its own new findings.
 2c. A0c (typed records), so A1–A4's new tables and queries return dataclasses from the start.
 2d. A0d (typed CLI arguments and config), so A1's new flags and config key are typed from the start.
-3. A1 (archive) → A5 (canary): protect the data and the maintenance budget first.
+3. A1 (archive) → A5 (canary): protect the data and the maintenance budget first. A1 done.
 4. A2 (subagents) → A3 (footprint) → A4 (post-mortems).
 5. A6 when needed.
 6. A8 (machine tagging) once a second computer's sessions are synced in; any time after A0d.
@@ -416,5 +422,6 @@ filter by that machine, and local sessions by this one.
   sessions) or stay in basic-memory with this tool supplying evidence? Decide before designing a
   `sessions status` command.
 - **A2 time accounting:** confirm that subagent time is excluded from UC3 timesheets.
-- ~~**A1 retention:** keep archive copies forever, or prune with a separate setting?~~ Answered 2026-12-19: prune
-  by age with `archive_keep_days`, off by default (keep forever); only sessions whose source is gone are pruned.
+- ~~**A1 retention:** keep archive copies forever, or prune with a separate setting?~~ Answered 2026-12-19 and
+  built that way: copies are kept forever by default; setting `archive_keep_days` (a whole number of 1 or more)
+  opts in to pruning by age, and only sessions whose source is gone are pruned.

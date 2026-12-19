@@ -41,6 +41,8 @@ MINIMAL = {
     "topics": (["topics", "a5b111c6"], "TopicsArgs"),
     "stats": (["stats"], "StatsArgs"),
     "index": (["index"], "IndexArgs"),
+    "archive status": (["archive", "status"], "ArchiveStatusArgs"),
+    "archive verify": (["archive", "verify"], "ArchiveVerifyArgs"),
 }
 
 PROJECT_COMMANDS = ["find", "analytics", "activity", "resume", "audit first-tool"]
@@ -60,7 +62,9 @@ def test_args_as_builds_record_from_matching_namespace() -> None:
 
 
 def test_args_as_drops_the_dispatch_keys() -> None:
-    ns = argparse.Namespace(alpha="a", beta=None, command="x", func=print, audit_command="y", report_command="z")
+    ns = argparse.Namespace(
+        alpha="a", beta=None, command="x", func=print, archive_command="w", audit_command="y", report_command="z"
+    )
     assert records.args_as(_Pair, ns) == _Pair(alpha="a", beta=None)
 
 
@@ -200,6 +204,22 @@ def test_named_project_keeps_the_substring_filter(
     assert a.project_id is None
 
 
+@pytest.mark.parametrize(
+    ("flags", "expected"),
+    [([], (False, False)), (["--recompress"], (True, False)), (["--repair"], (False, True))],
+)
+def test_archive_verify_flags_map_to_the_record(
+    flags: list[str],
+    expected: tuple[bool, bool],
+    parser: argparse.ArgumentParser,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    a = records.args_as(records.ArchiveVerifyArgs, _prepared(parser, ["archive", "verify", *flags], tmp_path))
+    assert (a.recompress, a.repair) == expected
+
+
 # --- the scan: handlers read the record, never the namespace -------------------------------------------
 
 # The functions that prepare or route the namespace before any handler maps it.
@@ -331,6 +351,8 @@ FULL = {
     "topics": ["topics", "a5b111c6"],
     "stats": ["stats"],
     "index": ["index", "--backfill", "--force", "--session", "a5b111c6"],
+    "archive status": ["archive", "status"],
+    "archive verify": ["archive", "verify", "--recompress", "--repair"],
 }
 
 

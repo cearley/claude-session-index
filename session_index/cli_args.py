@@ -1,7 +1,7 @@
 """The `sessions` argument parser (typed-boundaries D4): `build_parser` and the argparse `type=` functions.
 
 `cli.main()` passes the handler for each subcommand, keyed by its name ("audit first-tool" and "report memory"
-for the nested ones).
+for the nested ones, and "archive status" and "archive verify").
 """
 
 import argparse
@@ -210,5 +210,15 @@ def build_parser(handlers: Mapping[str, Callable[[argparse.Namespace], None]]) -
     )
     sp.add_argument("--session", metavar="ID", help="Index a single session")
     sp.set_defaults(func=handlers["index"])
+
+    # archive (A1 D7)
+    sp = subparsers.add_parser("archive", help="The raw archive of session files")
+    archive_sub = sp.add_subparsers(dest="archive_command", required=True)
+    sp = archive_sub.add_parser("status", help="Sessions, files and sizes archived, and what needs attention")
+    sp.set_defaults(func=handlers["archive status"])
+    sp = archive_sub.add_parser("verify", help="Check every copy against its checksum and its unchanged source")
+    sp.add_argument("--recompress", action="store_true", help="Then rewrite each multi-member copy as one member")
+    sp.add_argument("--repair", action="store_true", help="Then recopy each flagged file whose source is unchanged")
+    sp.set_defaults(func=handlers["archive verify"])
 
     return parser

@@ -23,9 +23,9 @@ The system SHALL print, for each session, a card with its title, start time, env
 #### Scenario: Transcript file missing but archived
 - **WHEN** the session's transcript file no longer exists but has an archive copy
 - **THEN** the card SHALL show the same prompts and reply as it did from the transcript
-- Source: `tests/test_archive.py::test_resume_card_reads_the_archive_copy` (written in this change)
+- Source: `tests/test_archive_reads.py::test_resume_card_reads_the_archive_copy` (written in this change)
 
 #### Scenario: Card header
 - **WHEN** a session card is printed
 - **THEN** its first lines SHALL be `╭─── <title>` and a metadata line of start time (to the minute), `env:<name>` and `<N>min active`
-- Source: `tests/test_cli_characterization.py::test_resume_by_project` (title line); metadata line (untested) `session_index/resume.py` `_format_resume_meta`
+- Source: `tests/test_cli_characterization.py::test_resume_by_project` (title line); metadata line (untested) `session_index/resume.py` `format_resume_meta`

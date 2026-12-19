@@ -14,10 +14,11 @@ After each group:
 Tests use tmp projects dirs, a tmp DB and a tmp `archive_dir`:
 - an autouse fixture in `tests/conftest.py` sets `SESSION_INDEX_ARCHIVE`, `SESSION_INDEX_DB` and
   `SESSION_INDEX_PROJECTS` to tmp paths for every test (added in group 2);
-- `SessionIndexer` takes `archive_dir`, and `spawn_copy` passes `--db`, `--archive-dir` and `--source-env` to the
+- `SessionIndexer` takes `archive_dir`, and `archive_spawn.spawn_copy` passes `--db`, `--archive-dir` and `--source-env` to the
   child explicitly, so a background copier never resolves config on its own;
-- `test_real_archive_is_untouched` records whether `~/.session-index/archive` exists and its mtime at session
-  start and compares them at the end. It never writes there.
+- `test_real_archive_is_untouched` runs last and checks that nothing under `~/.session-index/archive` modified since
+  the run started names a fixture session id or sits in an env folder named for a pytest tmp dir, so live A1
+  activity during the run can't make it flaky. It never writes there.
 
 Fixtures come from `tests/fixtures/`, with sidecar files added under a fixture session's folder. No test touches
 the real DB, the real config, the real archive or a real projects dir. Under D9, if any function over the
@@ -25,20 +26,20 @@ complexity threshold needs changes, the work stops and the question goes back to
 
 ## 0. Index-pass refactor (commit 0, `refactor:`)
 
-- [ ] 0.1 Pin today's pass behavior with characterization tests, and verify they pass on the unchanged code:
+- [x] 0.1 Pin today's pass behavior with characterization tests, and verify they pass on the unchanged code:
   - `backfill_all` and `index_incremental` stats keys and totals for new, unchanged, modified, moved,
     parser-stale and forced files;
   - the progress and summary lines;
   - the `source_env` patch on skipped rows;
   - `_prune_projects` running once per pass.
-- [ ] 0.2 Extract `_session_files()` and `_index_file(...)` (D6), and rewrite both passes over them. Verify:
+- [x] 0.2 Extract `_session_files()` and `_index_file(...)` (D6), and rewrite both passes over them. Verify:
   - both passes are under complexipy's threshold;
   - `indexer.py` doesn't grow;
   - the comparison reports IDENTICAL.
 
 ## 1. Resume card moves out of `cli.py` (commit 1, `refactor:`)
 
-- [ ] 1.1 Move into `session_index/resume.py`, bodies unchanged and names made public (D7), with the script-mode
+- [x] 1.1 Move into `session_index/resume.py`, bodies unchanged and names made public (D7), with the script-mode
   import pattern:
   - `_resume_command` and the `_format_resume_*` helpers from `cli.py`;
   - `last_messages` from `analyzer.py`, used only by the card.
@@ -55,7 +56,7 @@ complexity threshold needs changes, the work stops and the question goes back to
 
 ## 2. The archive and its copies (commit 2, `feat:`)
 
-- [ ] 2.1 Write the copy tests and watch them fail:
+- [x] 2.1 Write the copy tests and watch them fail:
   - the autouse conftest fixture and `test_real_archive_is_untouched` first;
   - `test_index_pass_archives_transcript_and_sidecar_files`;
   - `test_project_memory_is_not_archived`;
@@ -109,16 +110,16 @@ complexity threshold needs changes, the work stops and the question goes back to
   - config tests for `archive_dir`, `SESSION_INDEX_ARCHIVE` and `archive_keep_days`: a wrong type, and
     `tests/test_config_records.py::test_keep_days_rejects_zero_negative_and_bool` (0, -1, true each fall back to keep-forever with a problem
     line).
-- [ ] 2.2 Implement:
+- [x] 2.2 Implement:
   - schema step 15 and `schema.sql` (D2);
   - `sql/archive.sql` and the `ArchiveFile` record, with the `archive_ino`, `members`, `tail_offset` and
     `tail_sha256` columns (D2);
   - the `Config` fields and getters (D4);
   - `archive.sweep_session` (D1, D3): full copies, appends with the tail and inode checks and hash chain,
     recompression, the file lock and the started-from check;
-  - `archive.open_copy`, the bounded reader (D3);
-  - `archive.spawn_copy`, returning the `Popen`, and `archive.py`'s `copy` script entry with `--db`,
-    `--archive-dir` and `--source-env` (D4);
+  - `archive_store.open_copy`, the bounded reader (D3);
+  - `archive_spawn.start_copy` and `spawn_copy`, returning the `Popen`, and `archive_spawn.py`'s `copy` script
+    entry with `--db=`, `--archive-dir=` and `--source-env=` (D4);
   - `SessionIndexer`'s `archive_dir` parameter, and the call in `_index_file`, the only `indexer.py` changes;
   - the hook calls (D4), with `topic_capture.py` under 500 lines.
 
@@ -128,7 +129,7 @@ complexity threshold needs changes, the work stops and the question goes back to
 
 ## 3. Reads and rebuilds from the archive (commit 3, `feat:`)
 
-- [ ] 3.1 Write these tests and watch them fail:
+- [x] 3.1 Write these tests (in `tests/test_archive_reads.py`) and watch them fail:
   - `test_reads_fall_back_to_the_archive`: search, context and resume output equal before and after moving the
     source away;
   - `test_resume_card_reads_the_archive_copy`;
@@ -145,8 +146,12 @@ complexity threshold needs changes, the work stops and the question goes back to
   - `test_index_session_rebuilds_an_archived_session` (resolved through `sessions`);
   - `test_index_session_finds_a_hook_archived_session` (resolved through `archive_files`, never indexed);
   - `test_index_session_archived_prefix_is_ambiguous`;
-  - `test_unarchived_row_without_source_stays_frozen`.
-- [ ] 3.2 Implement `transcripts.readable(db_path, file_path)` (D5), `archive.rebuild_candidates` (D6), and the
+  - `test_unarchived_row_without_source_stays_frozen`;
+  - from review: `test_rebuild_skips_a_session_the_walk_visited`, `test_rebuild_skips_a_row_whose_source_exists`,
+    `test_rebuild_fills_a_missing_source_env`, `test_unreadable_copy_is_reported_on_reads_only`,
+    `test_index_session_indexed_prefix_without_copies_is_not_found`, `test_index_session_never_uses_another_envs_copy`
+    and `test_index_session_picks_a_copy_by_projects_dir_order`.
+- [x] 3.2 Implement `transcripts.readable(db_path, file_path)` (D5), `archive.rebuild_candidates` (D6), and the
   wrapped calls in `get_context`, `resume.py`, `index_session` and the rebuild loop's call site. `find_sessions`
   and `context_session` and their records don't change. Verify:
   - `extract_exchanges`, `last_messages` and `_parse_session` are unchanged (`git diff` shows none);
@@ -155,7 +160,7 @@ complexity threshold needs changes, the work stops and the question goes back to
 
 ## 4. `archive status`, `archive verify` and pruning (commit 4, `feat:`)
 
-- [ ] 4.1 Write these tests and watch them fail:
+- [x] 4.1 Write these tests and watch them fail:
   - `test_archive_status_counts`, including the copy-errors count and latest line;
   - `test_status_counts_duplicate_copies` (a projects dir configured twice);
   - `test_status_and_verify_ignore_temp_files` (and `.lock` files and the copy-errors log);
@@ -178,12 +183,12 @@ complexity threshold needs changes, the work stops and the question goes back to
   - `test_prune_uses_the_transcript_mtime_without_an_end_time`;
   - `test_prune_is_per_environment` (same id in two environments, only one source gone);
   - `test_prune_never_deletes_outside_the_archive_dir` (a row whose `archive_path` resolves outside it);
-  - `test_prune_commits_rows_before_unlinking` (a crash between them leaves only orphan files, which the next
-    sweep removes);
+  - `test_prune_retries_after_a_crash` (files unlinked first; a crash before the row deletes leaves rows the next
+    prune retries);
   - `test_no_pruning_without_the_setting`;
   - `test_sources_are_never_changed`, extended to `verify` and a prune;
   - the A0d mapping tests extended to the two new subcommands, `--recompress` and `--repair`.
-- [ ] 4.2 Run the comparison first, then implement the subparser, records and handlers (D7, with
+- [x] 4.2 Run the comparison first, then implement the subparser, records and handlers (D7, with
   `--recompress` and `--repair`) and pruning (D8), and
   add both `archive` commands to `scripts/cli_compare.sh`, so later comparisons include them. Verify:
   - `cli.py` hasn't grown past its size before group 1;
@@ -191,7 +196,7 @@ complexity threshold needs changes, the work stops and the question goes back to
 
 ## 5. Live check and wrap-up (commit 5, `docs:`)
 
-- [ ] 5.1 On a tmp copy of the live DB, with a tmp `archive_dir` (`SESSION_INDEX_DB` and `SESSION_INDEX_ARCHIVE`
+- [x] 5.1 On a tmp copy of the live DB, with a tmp `archive_dir` (`SESSION_INDEX_DB` and `SESSION_INDEX_ARCHIVE`
   pointing at them):
   - record every source file's mtime and SHA-256;
   - run one index pass, and record its time and the archive's raw and compressed size;
@@ -200,7 +205,7 @@ complexity threshold needs changes, the work stops and the question goes back to
   - record every source file's mtime and SHA-256 again, and check none changed. No `chmod` is used.
 
   Delete the tmp DB and the tmp archive afterwards.
-- [ ] 5.2 Update the docs:
+- [x] 5.2 Update the docs:
   - `docs/DOMAIN.md`: the `archive_files` entity, invariant 2's archive exception, and invariant 4's readers,
     with a note that `archive.py` copies raw bytes but doesn't parse, so invariant 4 holds;
   - README: the archive, its config keys and the commands;

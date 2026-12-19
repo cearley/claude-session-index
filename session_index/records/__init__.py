@@ -1,6 +1,6 @@
 """Typed records for query results, the checked row mapping, and closed string sets (docs/TYPES.md).
 
-Split by area (args, base, search, analyzer, transcript, settings); every name is re-exported here, so callers
+Split by area (archive, args, base, search, analyzer, transcript, settings); every name is re-exported here, so callers
 write `records.X`.
 Standard library only, so the script-mode import fallbacks keep working."""
 
@@ -23,10 +23,13 @@ from .analyzer import (
     ToolTrend,
     TopicCount,
 )
+from .archive import ArchivedTranscript, ArchiveFile, CopyState, PruneCandidate, RebuildCandidate, StatusFile
 from .args import (
     DISPATCH_KEYS,
     ActivityArgs,
     AnalyticsArgs,
+    ArchiveStatusArgs,
+    ArchiveVerifyArgs,
     AuditFirstToolArgs,
     ContextArgs,
     CostArgs,
@@ -90,6 +93,10 @@ __all__ = [
     "ActivityRow",
     "Analytics",
     "AnalyticsArgs",
+    "ArchiveFile",
+    "ArchiveStatusArgs",
+    "ArchiveVerifyArgs",
+    "ArchivedTranscript",
     "AuditFirstToolArgs",
     "BucketModelUsage",
     "ClientTime",
@@ -99,6 +106,7 @@ __all__ = [
     "ContextArgs",
     "ContextError",
     "ContextSession",
+    "CopyState",
     "CostArgs",
     "CostGrouping",
     "CostLine",
@@ -129,7 +137,9 @@ __all__ = [
     "ModelUsage",
     "Overview",
     "Priced",
+    "PruneCandidate",
     "ProjectTime",
+    "RebuildCandidate",
     "RecentArgs",
     "ReportMemoryArgs",
     "ResumeArgs",
@@ -144,6 +154,7 @@ __all__ = [
     "SkillsArgs",
     "StatsArgs",
     "StatsUnavailable",
+    "StatusFile",
     "TextEnum",
     "ToolSession",
     "ToolTotal",

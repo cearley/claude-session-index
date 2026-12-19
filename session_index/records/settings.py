@@ -15,6 +15,10 @@ def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _is_positive_int(value: object) -> bool:
+    return _is_int(value) and cast("int", value) >= 1
+
+
 def _is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
@@ -76,6 +80,8 @@ _CHECKS: dict[str, _Check] = {
     "exclude_projects": _Check("exclude_projects", _is_str_list, _STR_LIST, _as_tuple),
     "price_table": _Check("price_table", _is_price_table, "an object of objects of numbers"),
     "correction_patterns": _Check("correction_patterns", _is_str_list, _STR_LIST, _as_tuple),
+    "archive_dir": _Check("archive_dir", _is_str, _STR),
+    "archive_keep_days": _Check("archive_keep_days", _is_positive_int, "an integer of 1 or more"),
 }
 
 
@@ -95,6 +101,8 @@ class Config:
     exclude_projects: tuple[str, ...]
     price_table: dict[str, dict[str, float]]  # model prefix -> rate name -> USD/Mtok, ints kept as given
     correction_patterns: tuple[str, ...]
+    archive_dir: str
+    archive_keep_days: int | None  # None keeps copies forever
     file_projects_dir: str | None = None  # None when the file doesn't set it
     file_projects_dirs: tuple[str, ...] | None = None  # None when the file doesn't set it; a string is a 1-tuple
 
@@ -134,4 +142,6 @@ class Config:
             "exclude_projects": list(self.exclude_projects),
             "price_table": self.price_table,
             "correction_patterns": list(self.correction_patterns),
+            "archive_dir": self.archive_dir,
+            "archive_keep_days": self.archive_keep_days,
         }

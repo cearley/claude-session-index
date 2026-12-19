@@ -167,10 +167,11 @@ class Template:
             yield {**self.fixed, **parts}
 
 
-def connect(db_path: Path | str, *, wal: bool = False) -> sqlite3.Connection:
+def connect(db_path: Path | str, *, wal: bool = False, uri: bool = False) -> sqlite3.Connection:
     """A connection with `sqlite3.Row` rows and a 5 s busy timeout. `wal`
-    (writers) also switches the DB to WAL with synchronous=NORMAL."""
-    conn = sqlite3.connect(str(db_path), timeout=BUSY_TIMEOUT_MS / 1000)
+    (writers) also switches the DB to WAL with synchronous=NORMAL; `uri`
+    reads db_path as a `file:` URI (the hook copier's `mode=rw`)."""
+    conn = sqlite3.connect(str(db_path), timeout=BUSY_TIMEOUT_MS / 1000, uri=uri)
     conn.row_factory = sqlite3.Row
     if wal:
         conn.execute("PRAGMA journal_mode=WAL")
@@ -271,3 +272,23 @@ class AnalyzerSQL(Queries, file="analyzer.sql"):
     by_model: str
     by_skill: str
     by_mcp_server: str
+
+
+class ArchiveSQL(Queries, file="archive.sql"):
+    """session_index/archive.py's, transcripts.py's and archive_admin.py's queries."""
+
+    has_archive_table: str
+    file_row: str
+    has_copy_at: str
+    upsert_file: str
+    rebuild_candidates: str
+    indexed_ids_with_prefix: str
+    indexed_archived_transcripts: str
+    unindexed_archived_transcripts: str
+    status_files: str
+    status_files_unarchived: str
+    all_files: str
+    prune_candidates: str
+    indexed_path: str
+    session_files: str
+    delete_file: str

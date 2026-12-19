@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from session_index import config, topic_capture
-from session_index.cli import _resume_command
+from session_index.resume import resume_command
 from tests.conftest import copy_fixture, find_session
 from tests.test_cli_characterization import FIXTURE_NAMES, run_cli
 
@@ -20,15 +20,15 @@ from tests.test_cli_characterization import FIXTURE_NAMES, run_cli
 
 def test_resume_command_quotes_paths():
     row = find_session("abc123", cwd="/Users/test user/it's here", source_env="/Users/test user/.claude-work/projects")
-    assert _resume_command(row) == (
+    assert resume_command(row) == (
         "cd '/Users/test user/it'\"'\"'s here' && "
         "CLAUDE_CONFIG_DIR='/Users/test user/.claude-work' claude --resume abc123"
     )
 
 
 def test_resume_command_without_cwd_has_no_cd():
-    assert _resume_command(find_session("abc123", source_env="/u/.claude/projects")) == "claude --resume abc123"
-    assert _resume_command(find_session("abc123", cwd="", source_env="/u/.claude-work/projects")) == (
+    assert resume_command(find_session("abc123", source_env="/u/.claude/projects")) == "claude --resume abc123"
+    assert resume_command(find_session("abc123", cwd="", source_env="/u/.claude-work/projects")) == (
         "CLAUDE_CONFIG_DIR=/u/.claude-work claude --resume abc123"
     )
 
