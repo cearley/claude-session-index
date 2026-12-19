@@ -1,7 +1,7 @@
 # Tool comparison and Phase 4 roadmap (December 2026)
 
 Status: **proposed — awaiting the user's approval per item.** A0 approved 2026-12-18 and done (#16, #17).
-A0b and A0c proposed 2026-12-18.
+A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d proposed 2026-12-18.
 Follows: [`2026-12-usage-review-and-roadmap.md`](2026-12-usage-review-and-roadmap.md) (Phases 1–3, F0–S4).
 That roadmap's prerequisite is met: its open items (S3 docs pass, Final check) are done and
 `feat/session-roadmap-dec2026` was merged and released as v1.0.0.
@@ -11,7 +11,7 @@ This document has four parts:
 1. [Decision](#1-decision): keep building this repo, and why
 2. [New use cases](#2-new-use-cases): what the user added on 2026-12-18
 3. [Comparison summary](#3-comparison-summary): the alternatives reviewed, with traction evidence
-4. [Phase 4 roadmap](#4-phase-4-roadmap): A0 (SQL out of Python modules), A0b (lint baseline, strict typing), A0c (typed records), A1–A6, plus the companion browser (A7)
+4. [Phase 4 roadmap](#4-phase-4-roadmap): A0 (SQL out of Python modules), A0b (lint baseline, strict typing), A0c (typed records), A0d (typed CLI arguments and config), A1–A6, plus the companion browser (A7)
 
 ---
 
@@ -255,6 +255,25 @@ Work:
 characterization tests and an old-vs-new CLI comparison on a DB copy show byte-identical output; pyright strict
 findings drop well below A0b's baseline (the ratchet records the new floor).
 
+**A0d. Typed CLI arguments and config (code health; do after A0c, before A1).** *Proposed 2026-12-18. OpenSpec change: `openspec/changes/typed-boundaries/`.*
+After A0c, a third of the remaining pyright strict findings sit at two input boundaries that no later item owns:
+`cli.py`'s handlers read an untyped argparse namespace (267 findings), and `config.py` returns `config.json` as a
+plain dict (42). A malformed config isn't handled either: a file holding `[]` crashes every command that reads a setting, and the
+hook, and a wrongly typed value (`"clients": "Acme"`) goes through silently.
+
+Work:
+- Each subcommand gets a frozen record of its arguments. A handler maps argparse's namespace to it once, through a
+  checked mapping, so an option and its field can't drift apart. The parser moves to its own module, so `cli.py`
+  doesn't grow.
+- `config.json`, the env vars and the defaults resolve once into a frozen `Config` record. The getters keep their
+  signatures. An unreadable or non-object file reads as absent, and a wrongly typed value falls back to its
+  default, each with one stderr line from `sessions` (the hook stays silent).
+- A1 adds `archive_dir` and new flags on top of these types.
+
+*Acceptance:* no handler or helper in `cli.py` reads the namespace except to map it; a test fails when a subcommand's options and its
+record differ; the configuration spec's scenarios pass; CLI output is byte-identical for a valid config; pyright
+strict findings fall, and the ratchet records the new floor.
+
 **A1. Compressed raw archive (serves UC7).**
 Keep a compressed, byte-exact copy of every session JSONL, so the index survives Claude Code's
 cleanup and can always be re-parsed after a `PARSER_VERSION` bump.
@@ -359,6 +378,7 @@ Used only for reading transcripts in a web page. This repo stays the engine.
 2. A0 (SQL out of Python), so A1–A4 write their SQL the new way from the start. Done.
 2b. A0b (lint baseline, ratchet, strict typing checks), so A1 onward fails only on its own new findings.
 2c. A0c (typed records), so A1–A4's new tables and queries return dataclasses from the start.
+2d. A0d (typed CLI arguments and config), so A1's new flags and config key are typed from the start.
 3. A1 (archive) → A5 (canary): protect the data and the maintenance budget first.
 4. A2 (subagents) → A3 (footprint) → A4 (post-mortems).
 5. A6 when needed.
