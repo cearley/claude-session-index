@@ -57,7 +57,7 @@ See proposal.md for the motivation. Current shapes:
 
   | Kind | Value | From |
   |---|---|---|
-  | `type` | `<type>` | each entry's `type`, or `(missing)` when it isn't a string |
+  | `type` | `<type>` | each entry's `type`, or `(missing)` when it isn't a non-empty string |
   | `subtype` | `<type>/<subtype>` | an entry's string `subtype` (today only `system`); for `attachment`, its `attachment.type` |
   | `block` | `<type>:<block type>` | each dict in a list `message.content`, keyed by the entry's type |
   | `field` | `<type>.<key>`, `<type>.message.<key>`, `<type>.message.usage.<key>` | an entry's top-level keys, and the keys of its `message` and `message.usage` dicts |

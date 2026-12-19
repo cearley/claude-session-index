@@ -1,7 +1,7 @@
 """Typed records for query results, the checked row mapping, and closed string sets (docs/TYPES.md).
 
-Split by area (archive, args, base, search, analyzer, transcript, settings); every name is re-exported here, so callers
-write `records.X`.
+Split by area (archive, args, base, format, search, analyzer, transcript, settings); every name is re-exported
+here, so callers write `records.X`.
 Standard library only, so the script-mode import fallbacks keep working."""
 
 from .analyzer import (
@@ -57,6 +57,7 @@ from .base import (
     row_as,
     rows_as,
 )
+from .format import FormatKind, FormatSighting
 from .search import (
     ActivityRow,
     BucketModelUsage,
@@ -125,6 +126,8 @@ __all__ = [
     "FindArgs",
     "FindSession",
     "FirstToolMiss",
+    "FormatKind",
+    "FormatSighting",
     "FoundSession",
     "FrictionArgs",
     "FrictionGrouping",

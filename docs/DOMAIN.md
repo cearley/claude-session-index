@@ -594,7 +594,10 @@ Session 1 ··* Archived file   (via file_path = source_path, no FK; written by 
    re-index, and deleted only by opt-in pruning.
 4. **Raw-JSONL parsing is (mostly) boundary-isolated.** Only `SessionIndexer._parse_session`
    and `topic_capture.py`'s own tail-reader touch transcript format assumptions
-   directly. `search.py`, `analyzer.py`, `resume.py` and `cli.py` only ever query
+   directly. `_parse_session` hands its entries to two pure modules: `parsing.py`
+   (`scan_transcript`, the facts) and, since A5, `format_shape.py` (`observe`, which
+   entry types, subtypes, block types and field names the entries hold, for the
+   format-drift canary). Both import only `records`, `text.py` and the stdlib. `search.py`, `analyzer.py`, `resume.py` and `cli.py` only ever query
    SQLite — except two display readers, `analyzer.extract_exchanges` (through
    `get_context`) and `resume.last_messages` (the resume card), which re-read a JSONL
    file, but only for display of an already-identified session, never to establish

@@ -50,20 +50,21 @@ threshold other than `_parse_session` needs changes, the work stops and the ques
 
 ## 2. The observing pass and the known list (commit 2, `feat:`)
 
-- [ ] 2.1 Write `tests/test_format_shape.py` and watch it fail. It covers the format-canary scenarios "Subtypes,
+- [x] 2.1 Write `tests/test_format_shape.py` and watch it fail. It covers the format-canary scenarios "Subtypes,
   blocks, message and usage keys", "Malformed entries", "Oversized values" and "Entry without a version", plus:
   - an entry with `version: ""` or a non-string version takes the fallback, and no sighting has `""` as its
     version;
   - `observe` returns the same sightings for the same entries on every call (no shared state);
   - `format_shape.py` imports only `records` and the stdlib (an import scan, like the parsing boundary's).
-- [ ] 2.2 Add `records/format.py` (`FormatKind`, `FormatSighting`) and `session_index/format_shape.py` (D1, D2).
+- [x] 2.2 Add `records/format.py` (`FormatKind`, `FormatSighting`) and `session_index/format_shape.py` (D1, D2).
   Verify that the tests pass, every new function is under complexipy's threshold, and strict pyright is clean.
-- [ ] 2.3 Generate `session_index/format_known.txt` once (D4), by running `format_shape.observe` over a read-only
+- [x] 2.3 Generate `session_index/format_known.txt` once (D4), by running `format_shape.observe` over a read-only
   walk of the live transcripts from a throwaway script outside the repo. Add the file to `pyproject.toml`'s
   package data. Write and pass `test_known_list_is_sorted_unique_and_typed` and
   `test_fixture_values_are_all_known`, putting synthetic-fixture-only values in a test-side allowlist, never in
-  the shipped file. Check that a built wheel (`uv build`, then list the wheel) contains the file.
-- [ ] 2.4 Update `docs/DOMAIN.md` invariant 4: `format_shape.py` joins `parsing.py` as the parsing boundary.
+  the shipped file. (`custom-title` and the legacy `summary` type, which the parser reads but the live sample
+  lacks, are listed by hand with the fields the parser reads.) Check that a built wheel (`uv build`, then list the wheel) contains the file.
+- [x] 2.4 Update `docs/DOMAIN.md` invariant 4: `format_shape.py` joins `parsing.py` as the parsing boundary.
 
 ## 3. Recording observations during parses (commit 3, `feat:`)
 
