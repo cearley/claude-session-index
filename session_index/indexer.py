@@ -21,9 +21,11 @@ import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import cast
 
 try:
     from . import config, parsing, schema
+    from .records import DateRange, DbStats, Event, FileTouch, ModelUsage
     from .schema import delete_orphan_projects
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from .sql import IndexerSQL
@@ -32,6 +34,7 @@ except ImportError:
     import config
     import parsing
     import schema
+    from records import DateRange, DbStats, Event, FileTouch, ModelUsage
     from schema import delete_orphan_projects
     from search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from sql import IndexerSQL
@@ -170,7 +173,7 @@ class SessionIndexer:
 
     @staticmethod
     def _is_automated_session(
-        context: dict, real_user_turns: int, file_rows: list[dict], exclude_projects: list[str]
+        context: dict[str, str | None], real_user_turns: int, file_rows: tuple[object, ...], exclude_projects: list[str]
     ) -> bool:
         """True when a session looks automated rather than real interactive
         work (N6, fixes G5): a scratch/plugin-test run, an SDK/headless
@@ -530,17 +533,17 @@ class SessionIndexer:
 
             # Upsert models (snapshot, like tools/agents/skills -- F6)
             self.db.execute(IndexerSQL.delete_models, (data["session_id"],))
-            for m in data["models"]:
+            for m in cast("tuple[ModelUsage, ...]", data["models"]):
                 self.db.execute(
                     IndexerSQL.insert_model,
                     (
-                        data["session_id"],
-                        m["model"],
-                        m["messages"],
-                        m["input_tokens"],
-                        m["output_tokens"],
-                        m["cache_creation_input_tokens"],
-                        m["cache_read_input_tokens"],
+                        cast("str", data["session_id"]),
+                        m.model,
+                        m.messages,
+                        m.input_tokens,
+                        m.output_tokens,
+                        m.cache_creation_input_tokens,
+                        m.cache_read_input_tokens,
                     ),
                 )
 
@@ -595,10 +598,10 @@ class SessionIndexer:
         """Upsert the files-touched rows (N2, fixes G2). Snapshot lifecycle,
         same as tools/agents/skills/models/content."""
         self.db.execute(IndexerSQL.delete_files, (data["session_id"],))
-        for f in data["files"]:
+        for f in cast("tuple[FileTouch, ...]", data["files"]):
             self.db.execute(
                 IndexerSQL.insert_file,
-                (data["session_id"], f["path"], f["rel_path"], f["op"], f["count"], f["first_ts"], f["last_ts"]),
+                (cast("str", data["session_id"]), f.path, f.rel_path, f.op, f.count, f.first_ts, f.last_ts),
             )
 
     def _upsert_session_activity(self, data: dict) -> None:
@@ -616,10 +619,9 @@ class SessionIndexer:
         the other derived per-session tables -- every row is rederivable
         from the transcript, unlike hook_* topics."""
         self.db.execute(IndexerSQL.delete_events, (data["session_id"],))
-        self.db.executemany(
-            IndexerSQL.insert_event,
-            [(data["session_id"], e["seq"], e["ts"], e["kind"], e["name"], e["detail"]) for e in data["events"]],
-        )
+        events = cast("tuple[Event, ...]", data["events"])
+        rows = [(cast("str", data["session_id"]), e.seq, e.ts, e.kind.value, e.name, e.detail) for e in events]
+        self.db.executemany(IndexerSQL.insert_event, rows)
 
     def _needs_reparse(self, existing, current_hash: str, force: bool, path: Path) -> bool:
         """True if a session row must be (re)parsed: forced, missing, hash-changed,
@@ -733,37 +735,27 @@ class SessionIndexer:
         _prune_projects(self.db)
         return stats
 
-    def get_stats(self) -> dict:
+    def get_stats(self) -> DbStats:
         """Get database statistics."""
-        stats = {}
-        stats["total_sessions"] = self.db.execute(IndexerSQL.count_sessions).fetchone()[0]
-        stats["total_topics"] = self.db.execute(IndexerSQL.count_topics).fetchone()[0]
-        stats["total_tools"] = self.db.execute(IndexerSQL.count_tools).fetchone()[0]
-        stats["total_agents"] = self.db.execute(IndexerSQL.count_agents).fetchone()[0]
 
-        # Sessions by project
-        rows = self.db.execute(IndexerSQL.sessions_by_project).fetchall()
-        stats["by_project"] = {r["project_name"]: r["cnt"] for r in rows}
+        def count(query: str) -> int:
+            return self.db.execute(query).fetchone()[0]
 
-        # Sessions by client
-        rows = self.db.execute(IndexerSQL.sessions_by_client).fetchall()
-        stats["by_client"] = {r["client"]: r["cnt"] for r in rows}
-
-        # Top tools
-        rows = self.db.execute(IndexerSQL.top_tools).fetchall()
-        stats["top_tools"] = {r["tool_name"]: r["total"] for r in rows}
-
-        # Sessions with topics
-        stats["sessions_with_topics"] = self.db.execute(IndexerSQL.sessions_with_topics).fetchone()[0]
-
-        # Date range
         row = self.db.execute(IndexerSQL.date_range).fetchone()
-        stats["date_range"] = {
-            "earliest": row["earliest"][:10] if row["earliest"] else None,
-            "latest": row["latest"][:10] if row["latest"] else None,
-        }
-
-        return stats
+        return DbStats(
+            total_sessions=count(IndexerSQL.count_sessions),
+            total_topics=count(IndexerSQL.count_topics),
+            total_tools=count(IndexerSQL.count_tools),
+            total_agents=count(IndexerSQL.count_agents),
+            by_project={r[0]: r[1] for r in self.db.execute(IndexerSQL.sessions_by_project)},
+            by_client={r[0]: r[1] for r in self.db.execute(IndexerSQL.sessions_by_client)},
+            top_tools={r[0]: r[1] for r in self.db.execute(IndexerSQL.top_tools)},
+            sessions_with_topics=count(IndexerSQL.sessions_with_topics),
+            date_range=DateRange(
+                earliest=row["earliest"][:10] if row["earliest"] else None,
+                latest=row["latest"][:10] if row["latest"] else None,
+            ),
+        )
 
     def add_topic(self, session_id: str, topic: str, source: str, exchange_number: int | None = None):
         """Add a topic entry for a session."""
@@ -815,8 +807,7 @@ def main():
                 print(f"Failed to index: {args.index}", file=sys.stderr)
                 sys.exit(1)
         elif args.stats:
-            stats = indexer.get_stats()
-            print(json.dumps(stats, indent=2))
+            print(json.dumps(indexer.get_stats().to_json(), indent=2))
         else:
             parser.print_help()
     finally:

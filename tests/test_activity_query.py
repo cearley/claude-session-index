@@ -5,6 +5,7 @@ by default, matching recent/find/analytics."""
 import sys
 
 from session_index import cli
+from session_index.records import ActivityDim
 from session_index.search import SessionSearch
 from tests.conftest import copy_fixture
 
@@ -15,12 +16,12 @@ def test_activity_by_day_includes_evidence_session_ids(indexer, project_dir):
 
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.conn = indexer.conn
-    rows = searcher.activity(by="day")
+    rows = searcher.activity(by=(ActivityDim.DAY,))
 
     assert len(rows) == 1
-    assert rows[0]["session_ids"] == "basic-session"
-    assert rows[0]["active_minutes"] >= 0
-    assert rows[0]["session_count"] == 1
+    assert rows[0].session_ids == "basic-session"
+    assert rows[0].active_minutes >= 0
+    assert rows[0].session_count == 1
 
 
 def test_activity_excludes_automated_sessions_by_default(indexer, project_dir):
@@ -29,9 +30,9 @@ def test_activity_excludes_automated_sessions_by_default(indexer, project_dir):
 
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.conn = indexer.conn
-    rows = searcher.activity(by="day")
+    rows = searcher.activity(by=(ActivityDim.DAY,))
 
-    all_ids = {sid for r in rows for sid in r["session_ids"].split(",")}
+    all_ids = {sid for r in rows for sid in r.session_ids.split(",")}
     assert all_ids == {"basic-session"}
 
 
@@ -41,9 +42,9 @@ def test_activity_include_automated_shows_everything(indexer, project_dir):
 
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.conn = indexer.conn
-    rows = searcher.activity(by="day", include_automated=True)
+    rows = searcher.activity(by=(ActivityDim.DAY,), include_automated=True)
 
-    all_ids = {sid for r in rows for sid in r["session_ids"].split(",")}
+    all_ids = {sid for r in rows for sid in r.session_ids.split(",")}
     assert all_ids == {"basic-session", "tmp-cwd-session"}
 
 
@@ -53,11 +54,11 @@ def test_activity_by_project_groups_across_days(indexer, project_dir):
 
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.conn = indexer.conn
-    rows = searcher.activity(by="project")
+    rows = searcher.activity(by=(ActivityDim.PROJECT,))
 
     assert len(rows) == 1
-    assert "project" in rows[0]
-    assert "day" not in rows[0]
+    assert rows[0].project is not None
+    assert rows[0].day is None
 
 
 def test_cli_activity_dash_project_filters_by_cwds_project(indexer, project_dir, monkeypatch, capsys):
@@ -121,7 +122,7 @@ def test_activity_date_range_uses_the_date_index(indexer):
     searcher.conn = Spy()  # pyright: ignore[reportAttributeAccessIssue] -- records each plan
     for start, end in (("2026-11-01", ""), ("", "2026-12-31"), ("2026-11-01", "2026-12-31")):  # "" is unset
         plans.clear()
-        searcher.activity(by="project", start=start, end=end, include_automated=True)
+        searcher.activity(by=(ActivityDim.PROJECT,), start=start, end=end, include_automated=True)
         assert any(p.startswith("SEARCH sa USING INDEX idx_activity_date") for p in plans), (start, end, plans)
 
 
@@ -129,5 +130,5 @@ def test_activity_with_a_range_lists_sessions_in_date_order(indexer):
     _two_days_inserted_late_first(indexer.conn)
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.conn = indexer.conn
-    rows = searcher.activity(by="project", start="2026-11-01", end="2026-12-31", include_automated=True)
-    assert rows[0]["session_ids"] == "early,late"
+    rows = searcher.activity(by=(ActivityDim.PROJECT,), start="2026-11-01", end="2026-12-31", include_automated=True)
+    assert rows[0].session_ids == "early,late"

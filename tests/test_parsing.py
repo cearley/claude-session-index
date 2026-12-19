@@ -11,6 +11,7 @@ from session_index.parsing import (
     _split_gap_across_days,
     scan_transcript,
 )
+from session_index.records import ModelUsage
 
 
 def _user(text, ts=None):
@@ -47,7 +48,7 @@ def _assistant(text, ts=None, msg_id="msg_1", model="claude-sonnet-5-20261001", 
 def test_scan_transcript_on_empty_entries_returns_zeroed_facts():
     facts = scan_transcript([], idle_gap_minutes=15)
     assert isinstance(facts, TranscriptFacts)
-    assert facts.user_prompts == []
+    assert facts.user_prompts == ()
     assert facts.tools == {}
     assert facts.real_user_turns == 0
     assert facts.start_time is None
@@ -61,8 +62,8 @@ def test_scan_transcript_counts_real_user_turns_and_prompts():
     ]
     facts = scan_transcript(entries, idle_gap_minutes=15)
     assert facts.real_user_turns == 1
-    assert facts.user_prompts == ["Please refactor the auth module end to end."]
-    assert facts.assistant_texts == ["Sure, starting now."]
+    assert facts.user_prompts == ("Please refactor the auth module end to end.",)
+    assert facts.assistant_texts == ("Sure, starting now.",)
     assert facts.start_time == "2026-05-01T10:00:00.000Z"
     assert facts.end_time == "2026-05-01T10:00:05.000Z"
 
@@ -83,8 +84,8 @@ def test_scan_transcript_extracts_tool_agent_and_skill_usage():
     assert facts.tools == {"Read": 1, "Agent": 1, "Skill": 1}
     assert facts.agents == {"reviewer": 1}
     assert facts.skills == {("ship", "tool"): 1}
-    assert facts.files[0]["path"] == "/a.py"
-    assert facts.files[0]["op"] == "Read"
+    assert facts.files[0].path == "/a.py"
+    assert facts.files[0].op == "Read"
 
 
 def test_scan_transcript_dedupes_streamed_model_usage_by_message_id():
@@ -95,17 +96,17 @@ def test_scan_transcript_dedupes_streamed_model_usage_by_message_id():
     facts = scan_transcript(entries, idle_gap_minutes=15)
     # Only the first chunk's reply text is kept; the model-usage tally for
     # that message.id isn't double-counted either.
-    assert facts.assistant_texts == ["partial"]
-    assert facts.models == [
-        {
-            "model": "claude-sonnet-5-20261001",
-            "messages": 1,
-            "input_tokens": 10,
-            "output_tokens": 5,
-            "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 0,
-        }
-    ]
+    assert facts.assistant_texts == ("partial",)
+    assert facts.models == (
+        ModelUsage(
+            model="claude-sonnet-5-20261001",
+            messages=1,
+            input_tokens=10,
+            output_tokens=5,
+            cache_creation_input_tokens=0,
+            cache_read_input_tokens=0,
+        ),
+    )
 
 
 def test_scan_transcript_detects_compact_boundary_compaction():
@@ -128,7 +129,7 @@ def test_scan_transcript_derives_title_from_summary_when_no_custom_title():
         },
     ]
     facts = scan_transcript(entries, idle_gap_minutes=15)
-    assert facts.summaries == ["Summary: refactored the auth module end to end."]
+    assert facts.summaries == ("Summary: refactored the auth module end to end.",)
     assert facts.title_display == facts.summaries[0][:80]
 
 

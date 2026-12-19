@@ -6,9 +6,10 @@ reply; `latest_compaction_summary()` reads the existing session_topics rows;
 `_resume_command()` builds the exact `claude --resume` invocation."""
 
 from session_index.analyzer import last_messages
+from session_index.records import LastMessages
 from session_index.cli import _resume_command
 from session_index.search import SessionSearch
-from tests.conftest import copy_fixture
+from tests.conftest import copy_fixture, find_session
 
 
 def test_find_filters_by_branch(indexer, project_dir):
@@ -27,7 +28,7 @@ def test_find_filters_by_branch(indexer, project_dir):
     results = searcher.find(branch="oauth")
 
     assert len(results) == 1
-    assert results[0]["session_id"] == "compaction-session"
+    assert results[0].session.session_id == "compaction-session"
 
 
 def test_find_results_carry_the_fields_resume_needs(indexer, project_dir):
@@ -38,40 +39,40 @@ def test_find_results_carry_the_fields_resume_needs(indexer, project_dir):
     searcher.conn = indexer.conn
     results = searcher.find(limit=5)
 
-    r = next(res for res in results if res["session_id"] == "compaction-session")
-    assert r["cwd"] == "/Users/testuser/work/demo-project"
-    assert r["git_branch"] == "main"
-    assert r["file_path"].endswith("compaction-session.jsonl")
+    r = next(res.session for res in results if res.session.session_id == "compaction-session")
+    assert r.cwd == "/Users/testuser/work/demo-project"
+    assert r.git_branch == "main"
+    assert r.file_path.endswith("compaction-session.jsonl")
 
 
 def test_last_messages_returns_cleaned_user_prompts_in_chronological_order(project_dir):
     path = copy_fixture("compaction-session", project_dir)
     result = last_messages(path, n_user=3)
 
-    assert result["user_prompts"] == [
+    assert result.user_prompts == (
         "Let's refactor the auth module.",
         "Great, now also add rate limiting.",
-    ]
+    )
 
 
 def test_last_messages_limits_to_n_most_recent_prompts(project_dir):
     path = copy_fixture("compaction-session", project_dir)
     result = last_messages(path, n_user=1)
 
-    assert result["user_prompts"] == ["Great, now also add rate limiting."]
+    assert result.user_prompts == ("Great, now also add rate limiting.",)
 
 
 def test_last_messages_returns_claudes_last_reply(project_dir):
     path = copy_fixture("compaction-session", project_dir)
     result = last_messages(path, n_user=3)
 
-    assert result["last_assistant"] == "Added rate limiting to the login endpoint."
+    assert result.last_assistant == "Added rate limiting to the login endpoint."
 
 
 def test_last_messages_on_missing_file_returns_empty(tmp_path):
     result = last_messages(tmp_path / "does-not-exist.jsonl")
 
-    assert result == {"user_prompts": [], "last_assistant": None}
+    assert result == LastMessages(user_prompts=(), last_assistant=None)
 
 
 def test_latest_compaction_summary_is_found(indexer, project_dir):
@@ -98,21 +99,14 @@ def test_latest_compaction_summary_is_none_without_compaction(indexer, project_d
 
 
 def test_resume_command_omits_claude_config_dir_for_the_default_environment():
-    row = {
-        "session_id": "abc123",
-        "cwd": "/Users/testuser/work/demo-project",
-        "source_env": "/Users/testuser/.claude/projects",
-    }
+    row = find_session("abc123", cwd="/Users/testuser/work/demo-project", source_env="/Users/testuser/.claude/projects")
     assert _resume_command(row) == "cd /Users/testuser/work/demo-project && claude --resume abc123"
 
 
 def test_resume_command_includes_claude_config_dir_for_a_named_environment():
-    row = {
-        "session_id": "abc123",
-        "cwd": "/Users/testuser/work/demo-project",
-        "source_env": "/Users/testuser/.claude-work/projects",
-    }
+    row = find_session(
+        "abc123", cwd="/Users/testuser/work/demo-project", source_env="/Users/testuser/.claude-work/projects"
+    )
     assert _resume_command(row) == (
-        "cd /Users/testuser/work/demo-project && "
-        "CLAUDE_CONFIG_DIR=/Users/testuser/.claude-work claude --resume abc123"
+        "cd /Users/testuser/work/demo-project && CLAUDE_CONFIG_DIR=/Users/testuser/.claude-work claude --resume abc123"
     )

@@ -6,18 +6,19 @@ import sys
 
 from session_index import cli
 from session_index.parsing import scan_transcript
+from session_index.records import Event
 from session_index.search import SessionSearch
 from tests.conftest import copy_fixture, fixture_path, read_entries
 
 IDLE_GAP_MINUTES = 15
 
 
-def events_of(name: str) -> list[dict]:
+def events_of(name: str) -> tuple[Event, ...]:
     return scan_transcript(read_entries(fixture_path(name)), IDLE_GAP_MINUTES).events
 
 
-def by_kind(events: list[dict], kind: str) -> list[dict]:
-    return [e for e in events if e["kind"] == kind]
+def by_kind(events: tuple[Event, ...], kind: str) -> list[Event]:
+    return [e for e in events if e.kind == kind]
 
 
 # -- extraction, one test per kind ---------------------------------------------
@@ -25,44 +26,44 @@ def by_kind(events: list[dict], kind: str) -> list[dict]:
 
 def test_real_user_prompt_is_a_user_event():
     [event] = by_kind(events_of("events-session"), "user")
-    assert event["name"] is None
-    assert event["detail"] == "Please fix the login redirect bug in the demo app."
-    assert event["ts"] == "2026-07-01T09:01:00.000Z"
+    assert event.name is None
+    assert event.detail == "Please fix the login redirect bug in the demo app."
+    assert event.ts == "2026-07-01T09:01:00.000Z"
 
 
 def test_slash_command_is_a_slash_event_named_by_command():
     [event] = by_kind(events_of("events-session"), "slash")
-    assert event["name"] == "/review"
-    assert event["detail"] == "login flow"
+    assert event.name == "/review"
+    assert event.detail == "login flow"
 
 
 def test_plain_tool_use_is_a_tool_event_with_short_detail():
     tools = by_kind(events_of("events-session"), "tool")
-    assert [e["name"] for e in tools] == ["Read", "mcp__basic-memory__bm_search", "Edit"]
-    assert tools[0]["detail"] == "/Users/testuser/work/demo-project/login.py"
-    assert tools[1]["detail"] == "login redirect"
+    assert [e.name for e in tools] == ["Read", "mcp__basic-memory__bm_search", "Edit"]
+    assert tools[0].detail == "/Users/testuser/work/demo-project/login.py"
+    assert tools[1].detail == "login redirect"
 
 
 def test_agent_tool_use_is_an_agent_event_named_by_subagent_type():
     [event] = by_kind(events_of("events-session"), "agent")
-    assert event["name"] == "Explore"
-    assert event["detail"] == "Locate login code"
+    assert event.name == "Explore"
+    assert event.detail == "Locate login code"
 
 
 def test_skill_tool_use_is_a_skill_event_named_by_skill():
     [event] = by_kind(events_of("events-session"), "skill")
-    assert event["name"] == "save-session"
-    assert event["detail"] == "midpoint"
+    assert event.name == "save-session"
+    assert event.detail == "midpoint"
 
 
 def test_interrupt_marker_is_an_interrupt_event():
     [event] = by_kind(events_of("events-session"), "interrupt")
-    assert event["detail"] == "[Request interrupted by user]"
+    assert event.detail == "[Request interrupted by user]"
 
 
 def test_compact_boundary_is_a_compact_event_named_by_trigger():
     [event] = by_kind(events_of("events-session"), "compact")
-    assert event["name"] == "manual"
+    assert event.name == "manual"
 
 
 def test_legacy_summary_entry_is_a_compact_event():
@@ -71,7 +72,7 @@ def test_legacy_summary_entry_is_a_compact_event():
 
 def test_failed_tool_result_and_api_error_are_error_events():
     errors = by_kind(events_of("events-session"), "error")
-    assert [(e["name"], e["detail"]) for e in errors] == [
+    assert [(e.name, e.detail) for e in errors] == [
         ("Read", "File does not exist."),
         ("api_error", "overloaded"),
     ]
@@ -85,7 +86,7 @@ def test_noise_successful_tool_results_and_compaction_summaries_emit_nothing():
 def test_detail_is_capped():
     entries = [{"type": "user", "timestamp": "t", "message": {"role": "user", "content": "x" * 500}}]
     [event] = scan_transcript(entries, IDLE_GAP_MINUTES).events
-    assert len(event["detail"]) == 100
+    assert len(event.detail) == 100
 
 
 # -- ordering ----------------------------------------------------------------------
@@ -93,8 +94,8 @@ def test_detail_is_capped():
 
 def test_events_are_in_transcript_order_with_strictly_increasing_seq():
     events = events_of("events-session")
-    assert [e["seq"] for e in events] == list(range(len(events)))
-    assert [e["kind"] for e in events] == [
+    assert [e.seq for e in events] == list(range(len(events)))
+    assert [e.kind for e in events] == [
         "user",
         "slash",
         "tool",
@@ -125,7 +126,7 @@ def test_seq_orders_events_that_share_a_timestamp():
         }
     ]
     events = scan_transcript(entries, IDLE_GAP_MINUTES).events
-    assert [(e["seq"], e["name"]) for e in events] == [(0, "Grep"), (1, "Glob")]
+    assert [(e.seq, e.name) for e in events] == [(0, "Grep"), (1, "Glob")]
 
 
 # -- persistence: snapshot lifecycle ---------------------------------------------
@@ -216,7 +217,7 @@ def audit(indexer, **kwargs) -> set[str]:
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.connect()
     try:
-        return {r["session_id"] for r in searcher.first_tool_audit("basic-memory", **kwargs)}
+        return {r.session_id for r in searcher.first_tool_audit("basic-memory", **kwargs)}
     finally:
         searcher.close()
 

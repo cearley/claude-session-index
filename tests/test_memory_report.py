@@ -5,6 +5,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 from session_index import cli
+from session_index.records import MemoryUse
 from session_index.search import SessionSearch
 
 BM = "mcp__basic-memory__bm_search"
@@ -49,11 +50,11 @@ def index(indexer, project_dir, session_id, tools, when=RECENT, **kwargs):
     indexer.index_session(file_path=str(write_session(project_dir, session_id, tools, when, **kwargs)))
 
 
-def report(indexer, **kwargs) -> dict[str, dict]:
+def report(indexer, **kwargs) -> dict[str, MemoryUse]:
     searcher = SessionSearch(db_path=indexer.db_path)
     searcher.connect()
     try:
-        return {r["session_id"]: r for r in searcher.memory_report(**kwargs)}
+        return {r.session_id: r for r in searcher.memory_report(**kwargs)}
     finally:
         searcher.close()
 
@@ -61,29 +62,29 @@ def report(indexer, **kwargs) -> dict[str, dict]:
 def test_counts_memory_calls_and_total_tool_calls(indexer, project_dir):
     index(indexer, project_dir, "mixed", ["Read", BM, "Grep", BM_WRITE])
     row = report(indexer)["mixed"]
-    assert row["tool_calls"] == 4
-    assert row["memory_calls"] == 2
+    assert row.tool_calls == 4
+    assert row.memory_calls == 2
 
 
 def test_only_basic_memory_tools_match_not_other_memory_tools(indexer, project_dir):
     index(indexer, project_dir, "omc", ["Read", OMC_MEMORY])
-    assert report(indexer)["omc"]["memory_calls"] == 0
+    assert report(indexer)["omc"].memory_calls == 0
 
 
 def test_agent_and_skill_calls_are_not_tool_calls(indexer, project_dir):
     # Agent/Skill are their own event kinds, so they're neither in the total nor the window.
     index(indexer, project_dir, "delegating", ["Agent", "Skill", "Read", BM])
     row = report(indexer, within=2)["delegating"]
-    assert row["tool_calls"] == 2
-    assert row["memory_first_k"] == 1
+    assert row.tool_calls == 2
+    assert row.memory_first_k == 1
 
 
 def test_first_k_vs_later_classification(indexer, project_dir):
     index(indexer, project_dir, "split", [BM, "Read", "Grep", BM, BM])
     row = report(indexer, within=2)["split"]
-    assert row["memory_calls"] == 3
-    assert row["memory_first_k"] == 1
-    assert report(indexer, within=4)["split"]["memory_first_k"] == 2
+    assert row.memory_calls == 3
+    assert row.memory_first_k == 1
+    assert report(indexer, within=4)["split"].memory_first_k == 2
 
 
 def test_sessions_outside_the_window_are_excluded(indexer, project_dir):

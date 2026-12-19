@@ -10,9 +10,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from session_index import cli
+from session_index import cli, records
 from session_index.analyzer import analytics, format_analytics
 from session_index.indexer import SessionIndexer, resolve_project_identity
+from session_index.records import ActivityDim
 from session_index.search import SessionSearch
 
 NOW = datetime.now(timezone.utc)
@@ -88,11 +89,11 @@ def mixed(indexer, project_dir):
 
 
 def test_search_hides_automated_sessions_by_default(mixed):
-    assert [r["session_id"] for r in searcher_for(mixed).search("zebracorn")] == ["normal-sess"]
+    assert [r.session.session_id for r in searcher_for(mixed).search("zebracorn")] == ["normal-sess"]
 
 
 def test_search_include_automated_brings_them_back(mixed):
-    ids = {r["session_id"] for r in searcher_for(mixed).search("zebracorn", include_automated=True)}
+    ids = {r.session.session_id for r in searcher_for(mixed).search("zebracorn", include_automated=True)}
     assert ids == {"normal-sess", "scratch-sess"}
 
 
@@ -112,12 +113,12 @@ def test_bare_text_search_accepts_include_automated(mixed, monkeypatch, capsys):
 
 
 def test_files_hides_automated_sessions_by_default(mixed):
-    assert [r["session_id"] for r in searcher_for(mixed).files_usage(path_substring="zebra.py")] == ["normal-sess"]
+    assert [r.session_id for r in searcher_for(mixed).sessions_touching_path("zebra.py")] == ["normal-sess"]
 
 
 def test_files_include_automated_brings_them_back(mixed):
-    rows = searcher_for(mixed).files_usage(path_substring="zebra.py", include_automated=True)
-    assert {r["session_id"] for r in rows} == {"normal-sess", "scratch-sess"}
+    rows = searcher_for(mixed).sessions_touching_path("zebra.py", include_automated=True)
+    assert {r.session_id for r in rows} == {"normal-sess", "scratch-sess"}
 
 
 def test_cli_files_include_automated(mixed, monkeypatch, capsys):
@@ -170,21 +171,21 @@ def test_fixture_session_has_3_active_and_62_wall_clock_minutes(recent_pair):
 
 def test_analytics_sums_active_minutes_alongside_wall_clock(recent_pair):
     r = analytics(db_path=recent_pair.db_path)
-    assert r["overview"]["total_active_minutes"] == 6
-    assert r["overview"]["avg_active_minutes"] == 3.0
-    assert r["overview"]["total_minutes"] == 124
-    assert [(x["active_minutes"], x["total_minutes"]) for x in r["time_per_client"]] == [(6, 124)]
-    assert [(x["active_minutes"], x["total_minutes"]) for x in r["by_project"]] == [(6, 124)]
-    assert [(x["active_minutes"], x["total_minutes"]) for x in r["by_env"]] == [(6, 124)]
-    assert [(x["active_minutes"], x["minutes"]) for x in r["daily_trend"]] == [(6, 124)]
+    assert r.overview.total_active_minutes == 6
+    assert r.overview.avg_active_minutes == 3.0
+    assert r.overview.total_minutes == 124
+    assert [(x.active_minutes, x.total_minutes) for x in r.time_per_client] == [(6, 124)]
+    assert [(x.active_minutes, x.total_minutes) for x in r.by_project] == [(6, 124)]
+    assert [(x.row.active_minutes, x.row.total_minutes) for x in r.by_env] == [(6, 124)]
+    assert [(x.active_minutes, x.minutes) for x in r.daily_trend] == [(6, 124)]
 
 
 def test_analytics_treats_missing_active_minutes_as_zero(recent_pair):
     recent_pair.conn.execute("UPDATE sessions SET active_minutes = NULL WHERE session_id='acct-b'")
     recent_pair.conn.commit()
     r = analytics(db_path=recent_pair.db_path)
-    assert r["overview"]["total_active_minutes"] == 3
-    assert r["overview"]["avg_active_minutes"] == 1.5
+    assert r.overview.total_active_minutes == 3
+    assert r.overview.avg_active_minutes == 1.5
 
 
 def test_format_analytics_leads_with_active_time(recent_pair):
@@ -222,11 +223,11 @@ def trend_db(indexer, projects_root):
 
 
 def _trend_tools(result):
-    return {r["tool_name"] for r in result["tool_trends"]}
+    return {r.tool_name for r in result.tool_trends}
 
 
 def _trend_sessions(result):
-    return sum(r["sessions"] for r in result["daily_trend"])
+    return sum(r.sessions for r in result.daily_trend)
 
 
 def test_trends_leave_out_automated_sessions_by_default(trend_db):
@@ -261,7 +262,7 @@ def test_trends_keep_their_own_window_under_a_period_flag(trend_db):
     old = (NOW - timedelta(days=10)).replace(microsecond=0)
     trend_db.index_session(file_path=str(write_session(d, "alpha-old", old, cwd="/Users/testuser/work/alpha")))
     r = analytics(db_path=trend_db.db_path, week=True)
-    assert r["overview"]["total_sessions"] == 2
+    assert r.overview.total_sessions == 2
     assert _trend_sessions(r) == 3
 
 
@@ -275,8 +276,8 @@ def test_tool_trends_count_a_session_by_last_activity(indexer, project_dir):
     path.write_text("".join(json.dumps(e) + "\n" for e in [*entries, late]))
     indexer.index_session(file_path=str(path))
 
-    trends = {r["tool_name"]: r for r in analytics(db_path=indexer.db_path)["tool_trends"]}
-    assert (trends["LongTool"]["this_week"], trends["LongTool"]["last_week"]) == (1, 0)
+    trends = {r.tool_name: r for r in analytics(db_path=indexer.db_path).tool_trends}
+    assert (trends["LongTool"].this_week, trends["LongTool"].last_week) == (1, 0)
 
 
 # -- D. group by project identity ----------------------------------------------
@@ -311,7 +312,7 @@ def same_project(indexer, projects_root):
 def test_cost_by_project_groups_by_project_identity(same_project):
     idx, name = same_project
     rows = searcher_for(idx).cost(by="project")
-    assert [(r["project"], r["session_count"]) for r in rows] == [(name, 2)]
+    assert [(r.row.label, r.row.session_count) for r in rows] == [(name, 2)]
 
 
 def test_cost_by_project_prices_the_identity_bucket(indexer, projects_root):
@@ -325,26 +326,26 @@ def test_cost_by_project_prices_the_identity_bucket(indexer, projects_root):
         indexer, projects_root, "tt-b", "-Users-testuser-work-time-tracking", "/Users/testuser/work/time-tracking"
     )
     rows = searcher_for(indexer).cost(by="project", price_table={"claude-test": {"input": 1.0, "output": 1.0}})
-    assert [(r["project"], r["estimated_cost"]) for r in rows] == [("Timesheets", pytest.approx(440 / 1_000_000))]
-    assert "_key" not in rows[0]
+    assert [(r.row.label, r.estimated_cost) for r in rows] == [("Timesheets", pytest.approx(440 / 1_000_000))]
+    assert rows[0].row.group_key == TT_ID
 
 
 def test_friction_by_project_groups_by_project_identity(same_project):
     idx, name = same_project
     rows = searcher_for(idx).friction(by="project")
-    assert [(r["project"], r["session_count"]) for r in rows] == [(name, 2)]
+    assert [(r.label, r.session_count) for r in rows] == [(name, 2)]
 
 
 def test_activity_by_project_groups_by_project_identity(same_project):
     idx, name = same_project
-    rows = searcher_for(idx).activity(by="project")
-    assert [(r["project"], r["session_count"]) for r in rows] == [(name, 2)]
+    rows = searcher_for(idx).activity(by=(ActivityDim.PROJECT,))
+    assert [(r.project, r.session_count) for r in rows] == [(name, 2)]
 
 
 def test_analytics_by_project_groups_by_project_identity(same_project):
     idx, name = same_project
-    rows = analytics(db_path=idx.db_path)["by_project"]
-    assert [(r["project_name"], r["sessions"]) for r in rows] == [(name, 2)]
+    rows = analytics(db_path=idx.db_path).by_project
+    assert [(r.project_name, r.sessions) for r in rows] == [(name, 2)]
 
 
 def test_cli_cost_by_project_shows_the_project_name(same_project, monkeypatch, capsys):
@@ -360,7 +361,7 @@ def test_project_label_falls_back_to_project_name_without_identity(indexer, proj
     indexer.conn.execute("UPDATE sessions SET project_id = NULL")
     indexer.conn.commit()
     legacy = indexer.conn.execute("SELECT project_name FROM sessions").fetchone()["project_name"]
-    assert [r["project"] for r in searcher_for(indexer).cost(by="project")] == [legacy]
+    assert [r.row.label for r in searcher_for(indexer).cost(by="project")] == [legacy]
 
 
 @pytest.fixture
@@ -375,10 +376,10 @@ def test_same_folder_name_under_different_parents_stays_two_projects(two_apis):
     ids = {r["project_id"] for r in two_apis.conn.execute("SELECT project_id FROM sessions")}
     assert ids == {"/x/clienta/api", "/x/clientb/api"}
     s = searcher_for(two_apis)
-    assert [(r["project"], r["session_count"]) for r in s.cost(by="project")] == [("api", 1), ("api", 1)]
-    assert [(r["project"], r["session_count"]) for r in s.activity(by="project")] == [("api", 1), ("api", 1)]
-    by_project = analytics(db_path=two_apis.db_path)["by_project"]
-    assert [(r["project_name"], r["sessions"]) for r in by_project] == [("api", 1), ("api", 1)]
+    assert [(r.row.label, r.row.session_count) for r in s.cost(by="project")] == [("api", 1), ("api", 1)]
+    assert [(r.project, r.session_count) for r in s.activity(by=(ActivityDim.PROJECT,))] == [("api", 1), ("api", 1)]
+    by_project = analytics(db_path=two_apis.db_path).by_project
+    assert [(r.project_name, r.sessions) for r in by_project] == [("api", 1), ("api", 1)]
 
 
 def test_project_label_is_the_ids_last_segment_when_projects_row_is_missing(two_apis):
@@ -386,7 +387,7 @@ def test_project_label_is_the_ids_last_segment_when_projects_row_is_missing(two_
     two_apis.conn.commit()
     """Missing projects row: the label is the id's last path segment, not a
     full path that would end up in exports."""
-    labels = sorted(r["project"] for r in searcher_for(two_apis).cost(by="project"))
+    labels = sorted(r.row.label for r in searcher_for(two_apis).cost(by="project"))
     assert labels == ["api", "api"]
 
 
@@ -396,11 +397,11 @@ def test_project_filter_matches_the_project_name_label(indexer, projects_root, m
     _index_in(indexer, projects_root, "api-a", "-x-clientA-api", "/x/clientA/api")
     _index_in(indexer, projects_root, "api-b", "-x-clientB-api", "/x/clientB/api")
     s = searcher_for(indexer)
-    assert [r["session_id"] for r in s.find(project="Acme API")] == ["api-a"]
-    assert [r["session_id"] for r in s.find(exclude_project="Acme API")] == ["api-b"]
-    assert [r["session_ids"] for r in s.activity(by="project", project="Acme API")] == ["api-a"]
-    assert analytics(db_path=indexer.db_path, project="Acme API")["overview"]["total_sessions"] == 1
-    assert [r["session_id"] for r in s.first_tool_audit("NoSuchTool", project="Acme API")] == []
+    assert [r.session.session_id for r in s.find(project="Acme API")] == ["api-a"]
+    assert [r.session.session_id for r in s.find(exclude_project="Acme API")] == ["api-b"]
+    assert [r.session_ids for r in s.activity(by=(ActivityDim.PROJECT,), project="Acme API")] == ["api-a"]
+    assert analytics(db_path=indexer.db_path, project="Acme API").overview.total_sessions == 1
+    assert [r.session_id for r in s.first_tool_audit("NoSuchTool", project="Acme API")] == []
     run(monkeypatch, indexer.db_path, ["resume", "--project", "Acme API"])
     assert "claude --resume api-a" in capsys.readouterr().out
 
@@ -408,7 +409,7 @@ def test_project_filter_matches_the_project_name_label(indexer, projects_root, m
 def test_activity_projects_column_carries_the_label(indexer, projects_root):
     indexer.project_name_map = {"/x/clienta/api": "Acme API"}
     _index_in(indexer, projects_root, "api-a", "-x-clientA-api", "/x/clientA/api")
-    assert [r["projects"] for r in searcher_for(indexer).activity(by="day")] == ["Acme API"]
+    assert [r.projects for r in searcher_for(indexer).activity(by=(ActivityDim.DAY,))] == ["Acme API"]
 
 
 def test_daily_trend_counts_a_session_started_before_the_window_but_active_in_it(indexer, project_dir):
@@ -420,16 +421,36 @@ def test_daily_trend_counts_a_session_started_before_the_window_but_active_in_it
     indexer.index_session(file_path=str(path))
 
     r = analytics(db_path=indexer.db_path, week=True)
-    assert r["overview"]["total_sessions"] == 1
-    assert [(d["day"], d["sessions"]) for d in r["daily_trend"]] == [(start.strftime("%Y-%m-%d"), 1)]
-    assert [(t["tool_name"], t["this_week"], t["last_week"]) for t in r["tool_trends"]] == [("LateTool", 1, 0)]
+    assert r.overview.total_sessions == 1
+    assert [(d.day, d.sessions) for d in r.daily_trend] == [(start.strftime("%Y-%m-%d"), 1)]
+    assert [(t.tool_name, t.this_week, t.last_week) for t in r.tool_trends] == [("LateTool", 1, 0)]
 
 
 def test_format_analytics_tolerates_rows_without_active_minutes():
-    data = {
-        "overview": {"total_sessions": 1},
-        "by_project": [{"project_name": "x", "sessions": 1, "total_minutes": 60}],
-    }
+    data = records.Analytics(
+        period="all time",
+        overview=records.Overview(
+            total_sessions=1,
+            total_active_minutes=None,
+            avg_active_minutes=None,
+            total_minutes=None,
+            avg_duration=None,
+            avg_exchanges=None,
+            compacted_sessions=None,
+        ),
+        time_per_client=(),
+        by_project=(records.ProjectTime(project_name="x", sessions=1, active_minutes=0, total_minutes=60),),
+        daily_trend=(),
+        tool_trends=(),
+        top_tools=(),
+        top_topics=(),
+        by_env=(),
+        by_model=(),
+        by_skill=(),
+        by_mcp_server=(),
+        estimated_cost=None,
+        unpriced_models=None,
+    )
     assert "0.0h active (1.0h wall-clock)" in format_analytics(data)
 
 
@@ -671,7 +692,7 @@ def test_exclude_project_keeps_sessions_without_a_project_name(indexer, project_
     indexer.index_session(file_path=str(write_session(project_dir, "nameless", start)))
     indexer.conn.execute("UPDATE sessions SET project_name = NULL")
     indexer.conn.commit()
-    assert [r["session_id"] for r in searcher_for(indexer).find(exclude_project="zzz")] == ["nameless"]
+    assert [r.session.session_id for r in searcher_for(indexer).find(exclude_project="zzz")] == ["nameless"]
 
 
 def test_dot_project_from_a_subfolder_of_a_real_repo(indexer, projects_root, tmp_path, monkeypatch, capsys):

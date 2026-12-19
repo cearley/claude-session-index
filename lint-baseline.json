@@ -5,32 +5,8 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "ANN001",
-        "message": "Missing type annotation for function argument `cells`",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "ANN001",
-        "message": "Missing type annotation for function argument `conn`",
-        "count": 4
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "ANN001",
         "message": "Missing type annotation for function argument `content`",
         "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "ANN001",
-        "message": "Missing type annotation for function argument `cost_cell`",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "ANN001",
-        "message": "Missing type annotation for function argument `minutes`",
-        "count": 1
       },
       {
         "file": "session_index/analyzer.py",
@@ -108,7 +84,7 @@
         "file": "session_index/cli.py",
         "rule": "ANN001",
         "message": "Missing type annotation for function argument `args`",
-        "count": 20
+        "count": 19
       },
       {
         "file": "session_index/cli.py",
@@ -227,7 +203,7 @@
       {
         "file": "session_index/indexer.py",
         "rule": "PLR0915",
-        "message": "Too many statements (39 > 35)",
+        "message": "Too many statements (38 > 35)",
         "count": 1
       },
       {
@@ -287,12 +263,6 @@
       {
         "file": "session_index/search.py",
         "rule": "ANN001",
-        "message": "Missing type annotation for function argument `row`",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "ANN001",
         "message": "Missing type annotation for function argument `value`",
         "count": 1
       },
@@ -323,7 +293,7 @@
       {
         "file": "session_index/search.py",
         "rule": "PLR0904",
-        "message": "Too many public methods (20 > 12)",
+        "message": "Too many public methods (23 > 12)",
         "count": 1
       },
       {
@@ -450,57 +420,15 @@
     "pyright": [
       {
         "file": "session_index/analyzer.py",
-        "rule": "reportArgumentType",
-        "message": "Argument of type \"Literal[':memory:']\" cannot be assigned to parameter \"db_path\" of type \"Path | None\" in function \"__init__\" Type \"Literal[':memory:']\" is not assignable to type \"Path | None\" \"Literal[':memory:']\" is not assignable to \"Path\" \"Literal[':memory:']\" is not assignable to \"None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportMissingParameterType",
-        "message": "Type annotation is missing for parameter \"cells\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportMissingParameterType",
-        "message": "Type annotation is missing for parameter \"conn\"",
-        "count": 4
-      },
-      {
-        "file": "session_index/analyzer.py",
         "rule": "reportMissingParameterType",
         "message": "Type annotation is missing for parameter \"content\"",
         "count": 2
       },
       {
         "file": "session_index/analyzer.py",
-        "rule": "reportMissingParameterType",
-        "message": "Type annotation is missing for parameter \"cost_cell\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportMissingParameterType",
-        "message": "Type annotation is missing for parameter \"minutes\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
         "rule": "reportMissingTypeArgument",
         "message": "Expected type arguments for generic class \"dict\"",
-        "count": 18
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportMissingTypeArgument",
-        "message": "Expected type arguments for generic class \"tuple\"",
         "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportPrivateUsage",
-        "message": "\"_add_estimated_cost\" is protected and used outside of the class in which it is declared",
-        "count": 2
       },
       {
         "file": "session_index/analyzer.py",
@@ -517,115 +445,13 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"date_string\" in function \"fromisoformat\" Argument type is \"Unknown | Literal['']\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"join\" Argument type is \"list[Unknown]\"",
-        "count": 6
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"sorted\" Argument type is \"set[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"sum\" Argument type is \"Generator[Unknown | float, None, None]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"number\" in function \"round\" Argument type is \"Unknown | float\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"obj\" in function \"len\" Argument type is \"Unknown | Literal['(unnamed)']\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"obj\" in function \"len\" Argument type is \"list[Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"obj\" in function \"len\" Argument type is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"obj\" in function \"len\" Argument type is \"str | Unknown\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"parameters\" in function \"execute\" Argument type is \"list[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"source_env\" in function \"_env_label\" Argument type is \"Unknown | Literal['(none)']\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"x\" in function \"__new__\" Argument type is \"Unknown | float\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"conn\" in function \"_add_cost\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"conn\" in function \"_rows\"",
-        "count": 6
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"iterable\" in function \"__new__\"",
         "count": 3
       },
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"map\" in function \"__init__\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"minutes\" in function \"_hours\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"number\" in function \"round\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"obj\" in function \"len\"",
+        "message": "Argument type is partially unknown Argument corresponds to parameter \"obj\" in function \"len\" Argument type is \"list[Unknown]\"",
         "count": 2
       },
       {
@@ -638,49 +464,13 @@
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"object\" in function \"append\"",
-        "count": 6
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"row\" in function \"_active_wall\"",
-        "count": 4
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"rows\" in function \"_add_estimated_cost\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"rows\" in function \"_format_section\"",
-        "count": 4
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"string\" in function \"search\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownLambdaType",
-        "message": "Type of parameter \"r\" is unknown",
-        "count": 4
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"_add_estimated_cost\" is partially unknown Type of \"_add_estimated_cost\" is \"(rows: list[dict[Unknown, Unknown]], group: str, filters: Filters, price_table: dict[Unknown, Unknown]) -> None\"",
-        "count": 2
+        "count": 3
       },
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"append\" is partially unknown Type of \"append\" is \"(object: Unknown, /) -> None\"",
-        "count": 49
+        "count": 6
       },
       {
         "file": "session_index/analyzer.py",
@@ -697,25 +487,7 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"execute\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"extend\" is partially unknown Type of \"extend\" is \"(iterable: Iterable[Unknown], /) -> None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"extract_text_from_content\" is partially unknown Type of \"extract_text_from_content\" is \"(content: Unknown) -> str\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"fetchall\" is unknown",
         "count": 1
       },
       {
@@ -728,37 +500,19 @@
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
-        "count": 20
+        "count": 7
       },
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"get\" is unknown",
-        "count": 21
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"lower\" is unknown",
-        "count": 4
+        "count": 11
       },
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"params\" is partially unknown Type of \"params\" is \"list[Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"split\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"update\" is partially unknown Type of \"update\" is \"Overload[(m: SupportsKeysAndGetItem[Unknown, Unknown], /) -> None, (m: SupportsKeysAndGetItem[str, Unknown], /, **kwargs: Unknown) -> None, (m: Iterable[tuple[Unknown, Unknown]], /) -> None, (m: Iterable[tuple[str, Unknown]], /, **kwargs: Unknown) -> None, (**kwargs: Unknown) -> None]\"",
-        "count": 2
+        "count": 1
       },
       {
         "file": "session_index/analyzer.py",
@@ -769,151 +523,13 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownParameterType",
-        "message": "Return type, \"dict[Unknown, Unknown]\", is partially unknown",
-        "count": 5
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Return type, \"list[dict[Unknown, Unknown]]\", is partially unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"cells\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"conn\" is unknown",
-        "count": 4
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"content\" is unknown",
         "count": 2
       },
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"cost_cell\" is partially unknown Parameter type is \"Unknown | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"data\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"item\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"minutes\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"out\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"params_before\" is partially unknown Parameter type is \"tuple[Unknown, ...]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"price_table\" is partially unknown Parameter type is \"dict[Unknown, Unknown] | None\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"price_table\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"result\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"row\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"rows\" is partially unknown Parameter type is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"dict[Unknown, Unknown]\", is partially unknown",
-        "count": 6
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"dict[str, list[dict[Unknown, Unknown]]]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"list[Unknown]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"list[dict[Unknown, Unknown]]\", is partially unknown",
-        "count": 3
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"_format_cost\" is partially unknown Type of \"_format_cost\" is \"(r: dict[Unknown, Unknown]) -> str\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"active\" is partially unknown Type of \"active\" is \"Unknown | float\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"al\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"asst_lines\" is unknown",
         "count": 1
       },
       {
@@ -931,49 +547,13 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"bp\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"cmd\" is partially unknown Type of \"cmd\" is \"Unknown | LiteralString\"",
         "count": 1
       },
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"cost_cell\" is partially unknown Type of \"cost_cell\" is \"((r: dict[Unknown, Unknown]) -> str) | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"desc\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"dt\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"ex\" is unknown",
-        "count": 5
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"exchanges\" is partially unknown Type of \"exchanges\" is \"list[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"exchanges\" is partially unknown Type of \"exchanges\" is \"list[dict[Unknown, Unknown]]\"",
         "count": 1
       },
       {
@@ -997,24 +577,6 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"lw\" is partially unknown Type of \"lw\" is \"Unknown | Literal[0]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"m\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"matched\" is partially unknown Type of \"matched\" is \"list[Unknown]\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"msg\" is partially unknown Type of \"msg\" is \"Any | dict[Unknown, Unknown]\"",
         "count": 1
       },
@@ -1033,115 +595,7 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"out\" is partially unknown Type of \"out\" is \"dict[str, list[dict[Unknown, Unknown]]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"ov\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"period\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"r\" is partially unknown Type of \"r\" is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"r\" is unknown",
-        "count": 9
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"results\" is partially unknown Type of \"results\" is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"s\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"text\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"title\" is partially unknown Type of \"title\" is \"Unknown | Literal['(unnamed)']\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"topics\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"total\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"tpc\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"trends\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"ts\" is partially unknown Type of \"ts\" is \"Unknown | Literal['']\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"ts_display\" is partially unknown Type of \"ts_display\" is \"Unknown | Literal['']\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"tt\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"tw\" is partially unknown Type of \"tw\" is \"Unknown | Literal[0]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"ul\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"user_lines\" is unknown",
         "count": 1
       },
       {
@@ -1158,45 +612,21 @@
       },
       {
         "file": "session_index/analyzer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"wall\" is partially unknown Type of \"wall\" is \"Unknown | float\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
         "rule": "reportUnusedVariable",
         "message": "Variable \"i\" is not accessed",
         "count": 1
       },
       {
         "file": "session_index/cli.py",
-        "rule": "reportAttributeAccessIssue",
-        "message": "Cannot access attribute \"replace\" for class \"list[Unknown]\" Attribute \"replace\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
         "rule": "reportMissingParameterType",
         "message": "Type annotation is missing for parameter \"args\"",
-        "count": 20
+        "count": 19
       },
       {
         "file": "session_index/cli.py",
         "rule": "reportMissingParameterType",
         "message": "Type annotation is missing for parameter \"db_path\"",
         "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportMissingTypeArgument",
-        "message": "Expected type arguments for generic class \"dict\"",
-        "count": 17
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"date_string\" in function \"fromisoformat\" Argument type is \"Unknown | Literal['']\"",
-        "count": 1
       },
       {
         "file": "session_index/cli.py",
@@ -1207,68 +637,8 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"file_path\" in function \"_format_resume_messages\" Argument type is \"Unknown | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"any\" Argument type is \"Generator[Unknown | None, None, None]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"join\" Argument type is \"list[Unknown]\"",
-        "count": 6
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"sum\" Argument type is \"Generator[Unknown, None, None]\"",
         "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"minutes\" in function \"_minutes_to_hhmm\" Argument type is \"Unknown | Literal[0]\"",
-        "count": 4
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"obj\" in function \"len\" Argument type is \"Unknown | Literal['(unnamed)']\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"obj\" in function \"len\" Argument type is \"list[dict[Unknown, Unknown]]\"",
-        "count": 8
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"obj\" in function \"len\" Argument type is \"str | Unknown\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"object\" in function \"__new__\" Argument type is \"Unknown | Literal[0]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"rows\" in function \"_write_csv_rows\" Argument type is \"list[Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"source_env\" in function \"_env_label\" Argument type is \"Unknown | Literal['(none)']\"",
-        "count": 1
       },
       {
         "file": "session_index/cli.py",
@@ -1298,24 +668,6 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"branch\" in function \"find\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"by\" in function \"activity\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"by\" in function \"cost\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"by\" in function \"friction\"",
         "count": 1
       },
       {
@@ -1352,7 +704,7 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"db_path\" in function \"__init__\"",
-        "count": 16
+        "count": 15
       },
       {
         "file": "session_index/cli.py",
@@ -1399,12 +751,6 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"fmt\" in function \"_print_activity\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"force\" in function \"backfill_all\"",
         "count": 1
       },
@@ -1412,24 +758,6 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"force\" in function \"index_incremental\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"group\" in function \"_print_cost_table\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"group\" in function \"_print_friction_table\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"group_cols\" in function \"_print_activity\"",
         "count": 1
       },
       {
@@ -1448,12 +776,6 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"include_automated\" in function \"cost\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"include_automated\" in function \"files_usage\"",
         "count": 1
       },
       {
@@ -1495,20 +817,8 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"iterable\" in function \"__init__\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"limit\" in function \"_print_memory_report\"",
         "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"limit\" in function \"files_usage\"",
-        "count": 2
       },
       {
         "file": "session_index/cli.py",
@@ -1562,31 +872,7 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"o\" in function \"getattr\"",
-        "count": 14
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"object\" in function \"__new__\"",
-        "count": 5
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"object\" in function \"append\"",
-        "count": 6
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"path\" in function \"_print_file_matches\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"path_substring\" in function \"files_usage\"",
-        "count": 1
+        "count": 13
       },
       {
         "file": "session_index/cli.py",
@@ -1639,24 +925,6 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"s\" in function \"quote\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"session_id\" in function \"_print_search_context\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"session_id\" in function \"files_usage\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"session_id\" in function \"get_context\"",
         "count": 1
       },
@@ -1664,12 +932,6 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"session_id\" in function \"index_session\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"session_id\" in function \"latest_compaction_summary\"",
         "count": 1
       },
       {
@@ -1683,12 +945,6 @@
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"skill\" in function \"find\"",
         "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"source_env\" in function \"_env_label\"",
-        "count": 2
       },
       {
         "file": "session_index/cli.py",
@@ -1735,12 +991,6 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"activity\" is partially unknown Type of \"activity\" is \"(by: str = \"day\", start: str | None = None, end: str | None = None, project: str | None = None, project_id: str | None = None, client: str | None = None, include_automated: bool = False, limit: int = 200) -> list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"agent\" is unknown",
         "count": 1
       },
@@ -1748,7 +998,7 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"append\" is partially unknown Type of \"append\" is \"(object: Unknown, /) -> None\"",
-        "count": 25
+        "count": 15
       },
       {
         "file": "session_index/cli.py",
@@ -1778,7 +1028,7 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"by\" is unknown",
-        "count": 6
+        "count": 3
       },
       {
         "file": "session_index/cli.py",
@@ -1807,12 +1057,6 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"cost\" is partially unknown Type of \"cost\" is \"(by: str = \"model\", since: str | None = None, include_automated: bool = False, price_table: dict[Unknown, Unknown] | None = None, limit: int = 200) -> list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"date\" is unknown",
         "count": 1
       },
@@ -1826,13 +1070,7 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"db_path\" is unknown",
-        "count": 21
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"endswith\" is unknown",
-        "count": 2
+        "count": 20
       },
       {
         "file": "session_index/cli.py",
@@ -1843,31 +1081,7 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"extend\" is partially unknown Type of \"extend\" is \"(iterable: Iterable[Unknown], /) -> None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"file\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"files_usage\" is partially unknown Type of \"files_usage\" is \"(path_substring: str | None = None, session_id: str | None = None, limit: int = 20, include_automated: bool = False) -> list[dict[Unknown, Unknown]]\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"find\" is partially unknown Type of \"find\" is \"(client: str | None = None, tag: str | None = None, tool: str | None = None, agent: str | None = None, skill: str | None = None, file: str | None = None, date: str | None = None, week: bool = False, days: int | None = None, project: str | None = None, project_id: str | None = None, exclude_project: str | None = None, has_compaction: bool | None = None, env: str | None = None, branch: str | None = None, include_automated: bool = False, limit: int = 20) -> list[dict[Unknown, Unknown]]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"first_tool_audit\" is partially unknown Type of \"first_tool_audit\" is \"(match: str, within: int = 10, before_edit: bool = False, project: str | None = None, project_id: str | None = None, include_automated: bool = False, limit: int = 50) -> list[dict[Unknown, Unknown]]\"",
         "count": 1
       },
       {
@@ -1885,44 +1099,20 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"friction\" is partially unknown Type of \"friction\" is \"(by: str = \"project\", since: str | None = None, include_automated: bool = False, limit: int = 200) -> list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"from_date\" is unknown",
         "count": 2
       },
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
-        "count": 52
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"get\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"include_automated\" is unknown",
-        "count": 11
+        "count": 10
       },
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"index_incremental\" is partially unknown Type of \"index_incremental\" is \"(force: bool = False) -> dict[Unknown, Unknown]\"",
         "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"items\" is unknown",
-        "count": 2
       },
       {
         "file": "session_index/cli.py",
@@ -1934,19 +1124,13 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"limit\" is unknown",
-        "count": 8
+        "count": 6
       },
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"match\" is unknown",
         "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"memory_report\" is partially unknown Type of \"memory_report\" is \"(since: str | None = None, within: int = 10, include_automated: bool = False, match: str = \"basic-memory\") -> list[dict[Unknown, Unknown]]\"",
-        "count": 1
       },
       {
         "file": "session_index/cli.py",
@@ -1969,12 +1153,6 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"path\" is unknown",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"project\" is unknown",
         "count": 5
       },
@@ -1993,38 +1171,8 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"recent\" is partially unknown Type of \"recent\" is \"(n: int = 10, env: str | None = None, include_automated: bool = False) -> list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"replace\" is unknown",
-        "count": 7
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"rstrip\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"search\" is partially unknown Type of \"search\" is \"(query: str, limit: int = 20, mine: bool = False, claude: bool = False, include_automated: bool = False) -> list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"session\" is unknown",
         "count": 4
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"session_header\" is partially unknown Type of \"session_header\" is \"(session_id: str) -> (dict[Unknown, Unknown] | None)\"",
-        "count": 1
       },
       {
         "file": "session_index/cli.py",
@@ -2036,24 +1184,6 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"skill\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"skills_usage\" is partially unknown Type of \"skills_usage\" is \"(skill_name: str | None = None, limit: int = 20) -> list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"split\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"stats\" is partially unknown Type of \"stats\" is \"() -> dict[Unknown, Unknown]\"",
         "count": 1
       },
       {
@@ -2083,18 +1213,6 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"tools_usage\" is partially unknown Type of \"tools_usage\" is \"(tool_name: str | None = None, limit: int = 20) -> list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"topics\" is partially unknown Type of \"topics\" is \"(session_id: str) -> list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"week\" is unknown",
         "count": 4
       },
@@ -2108,7 +1226,7 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"args\" is unknown",
-        "count": 20
+        "count": 19
       },
       {
         "file": "session_index/cli.py",
@@ -2118,98 +1236,8 @@
       },
       {
         "file": "session_index/cli.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"files\" is partially unknown Parameter type is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"r\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 6
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"results\" is partially unknown Parameter type is \"list[dict[Unknown, Unknown]]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"rows\" is partially unknown Parameter type is \"list[dict[Unknown, Unknown]]\"",
-        "count": 8
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"list[Unknown]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
         "rule": "reportUnknownVariableType",
         "message": "Return type, \"tuple[Unknown, Unknown]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"analytics\" is partially unknown Type of \"analytics\" is \"(client: str | None = None, project: str | None = None, project_id: str | None = None, week: bool = False, month: bool = False, env: str | None = None, include_automated: bool = False, db_path: Path | None = None, price_table: dict[Unknown, Unknown] | None = None) -> dict[Unknown, Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"asst_preview\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"client_project\" is partially unknown Type of \"client_project\" is \"Unknown | Literal['']\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"cnt\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"cost\" is partially unknown Type of \"cost\" is \"Unknown | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"ctx\" is partially unknown Type of \"ctx\" is \"dict[Unknown, Unknown] | dict[str, list[Unknown] | None]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"ctx\" is partially unknown Type of \"ctx\" is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"cwd\" is partially unknown Type of \"cwd\" is \"Unknown | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"date\" is partially unknown Type of \"date\" is \"Unknown | Literal['']\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"date\" is unknown",
         "count": 1
       },
       {
@@ -2221,223 +1249,13 @@
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"description\" is partially unknown Type of \"description\" is \"Unknown | Literal['']\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"dr\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"env_dir\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"env_dirs\" is partially unknown Type of \"env_dirs\" is \"(conn: Unknown) -> list[str]\"",
         "count": 2
       },
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"ex\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"format_analytics\" is partially unknown Type of \"format_analytics\" is \"(data: dict[Unknown, Unknown]) -> str\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"format_context\" is partially unknown Type of \"format_context\" is \"(result: dict[Unknown, Unknown]) -> str\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"fr\" is partially unknown Type of \"fr\" is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"get_context\" is partially unknown Type of \"get_context\" is \"(session_id: str, query: str | None = None, limit: int = 10, db_path: Path | None = None) -> dict[Unknown, Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"group_cols\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"label\" is partially unknown Type of \"label\" is \"Unknown | Literal['(none)']\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"last_messages\" is partially unknown Type of \"last_messages\" is \"(session_path: str | Path, n_user: int = 3) -> dict[Unknown, Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"matched_in\" is partially unknown Type of \"matched_in\" is \"Unknown | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"name\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"p\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"r\" is partially unknown Type of \"r\" is \"dict[Unknown, Unknown]\"",
-        "count": 23
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"rate\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"result\" is partially unknown Type of \"result\" is \"dict[Unknown, Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"results\" is partially unknown Type of \"results\" is \"list[dict[Unknown, Unknown]]\"",
-        "count": 9
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"rows\" is partially unknown Type of \"rows\" is \"list[dict[Unknown, Unknown]]\"",
-        "count": 4
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"session\" is partially unknown Type of \"session\" is \"dict[Unknown, Unknown] | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"share\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"sid\" is unknown",
-        "count": 5
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"snippet\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"source_env\" is partially unknown Type of \"source_env\" is \"Unknown | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"src\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"stats\" is partially unknown Type of \"stats\" is \"dict[Unknown, Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"t\" is partially unknown Type of \"t\" is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"t\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"title\" is partially unknown Type of \"title\" is \"Unknown | LiteralString\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"title\" is partially unknown Type of \"title\" is \"Unknown | Literal['(unnamed)']\"",
-        "count": 8
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"topic_strs\" is partially unknown Type of \"topic_strs\" is \"list[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"topics\" is partially unknown Type of \"topics\" is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"ts\" is partially unknown Type of \"ts\" is \"Unknown | Literal['']\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"ts_display\" is partially unknown Type of \"ts_display\" is \"Unknown | Literal['']\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"used\" is partially unknown Type of \"used\" is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"user_preview\" is unknown",
         "count": 1
       },
       {
@@ -2564,7 +1382,7 @@
         "file": "session_index/indexer.py",
         "rule": "reportMissingTypeArgument",
         "message": "Expected type arguments for generic class \"dict\"",
-        "count": 13
+        "count": 10
       },
       {
         "file": "session_index/indexer.py",
@@ -2583,12 +1401,6 @@
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is partially unknown Argument corresponds to parameter \"parameters\" in function \"execute\" Argument type is \"tuple[Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown | None, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, str, str, Unknown]\"",
         "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"parameters\" in function \"execute\" Argument type is \"tuple[Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown]\"",
-        "count": 2
       },
       {
         "file": "session_index/indexer.py",
@@ -2623,12 +1435,6 @@
       {
         "file": "session_index/indexer.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"parameters\" in function \"executemany\" Argument type is \"list[tuple[Unknown, Unknown, Unknown, Unknown, Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is partially unknown Argument corresponds to parameter \"project_id\" in function \"_upsert_project\" Argument type is \"Unknown | None\"",
         "count": 1
       },
@@ -2641,12 +1447,6 @@
       {
         "file": "session_index/indexer.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"cwd\" in function \"_is_under_scratch_dir\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"recorded\" in function \"_was_moved\"",
         "count": 1
       },
@@ -2654,12 +1454,6 @@
         "file": "session_index/indexer.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"session_id\" in function \"_warn_if_env_collision\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"_is_automated_session\" is partially unknown Type of \"_is_automated_session\" is \"(context: dict[Unknown, Unknown], real_user_turns: int, file_rows: list[dict[Unknown, Unknown]], exclude_projects: list[str]) -> bool\"",
         "count": 1
       },
       {
@@ -2725,12 +1519,6 @@
       {
         "file": "session_index/indexer.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"events\" is partially unknown Type of \"events\" is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"execute\" is unknown",
         "count": 1
       },
@@ -2743,20 +1531,8 @@
       {
         "file": "session_index/indexer.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"files\" is partially unknown Type of \"files\" is \"list[dict[Unknown, Unknown]]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
-        "count": 13
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"get_stats\" is partially unknown Type of \"get_stats\" is \"() -> dict[Unknown, Unknown]\"",
-        "count": 1
+        "count": 9
       },
       {
         "file": "session_index/indexer.py",
@@ -2775,12 +1551,6 @@
         "rule": "reportUnknownMemberType",
         "message": "Type of \"lower\" is unknown",
         "count": 2
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"models\" is partially unknown Type of \"models\" is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
       },
       {
         "file": "session_index/indexer.py",
@@ -2810,19 +1580,13 @@
         "file": "session_index/indexer.py",
         "rule": "reportUnknownParameterType",
         "message": "Return type, \"dict[Unknown, Unknown]\", is partially unknown",
-        "count": 4
+        "count": 3
       },
       {
         "file": "session_index/indexer.py",
         "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"conn\" is unknown",
         "count": 2
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"context\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 1
       },
       {
         "file": "session_index/indexer.py",
@@ -2834,12 +1598,6 @@
         "file": "session_index/indexer.py",
         "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"existing\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"file_rows\" is partially unknown Parameter type is \"list[dict[Unknown, Unknown]]\"",
         "count": 1
       },
       {
@@ -2864,7 +1622,7 @@
         "file": "session_index/indexer.py",
         "rule": "reportUnknownVariableType",
         "message": "Return type, \"dict[Unknown, Unknown]\", is partially unknown",
-        "count": 3
+        "count": 2
       },
       {
         "file": "session_index/indexer.py",
@@ -2893,26 +1651,8 @@
       {
         "file": "session_index/indexer.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"cwd\" is partially unknown Type of \"cwd\" is \"Unknown | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"data\" is partially unknown Type of \"data\" is \"dict[Unknown, Unknown] | None\"",
         "count": 3
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"e\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"f\" is unknown",
-        "count": 1
       },
       {
         "file": "session_index/indexer.py",
@@ -2924,12 +1664,6 @@
         "file": "session_index/indexer.py",
         "rule": "reportUnknownVariableType",
         "message": "Type of \"local_date\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"m\" is unknown",
         "count": 1
       },
       {
@@ -2978,7 +1712,7 @@
         "file": "session_index/indexer.py",
         "rule": "reportUnknownVariableType",
         "message": "Type of \"stats\" is partially unknown Type of \"stats\" is \"dict[Unknown, Unknown]\"",
-        "count": 2
+        "count": 1
       },
       {
         "file": "session_index/indexer.py",
@@ -3032,13 +1766,7 @@
         "file": "session_index/parsing.py",
         "rule": "reportMissingTypeArgument",
         "message": "Expected type arguments for generic class \"dict\"",
-        "count": 45
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportMissingTypeArgument",
-        "message": "Expected type arguments for generic class \"list\"",
-        "count": 4
+        "count": 38
       },
       {
         "file": "session_index/parsing.py",
@@ -3079,19 +1807,7 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"i\" in function \"next\" Argument type is \"Generator[Unknown, None, None]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"__new__\" Argument type is \"list[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"max\" Argument type is \"list[dict[str | Unknown, Unknown]]\"",
         "count": 1
       },
       {
@@ -3109,20 +1825,8 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"key\" in function \"max\" Argument type is \"(m: dict[str | Unknown, Unknown]) -> Unknown\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is partially unknown Argument corresponds to parameter \"name\" in function \"_add_event\" Argument type is \"Unknown | None\"",
         "count": 2
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"obj\" in function \"len\" Argument type is \"list[Unknown]\"",
-        "count": 1
       },
       {
         "file": "session_index/parsing.py",
@@ -3200,12 +1904,6 @@
         "file": "session_index/parsing.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is partially unknown Argument corresponds to parameter \"ts\" in function \"_extract_user_events\" Argument type is \"Unknown | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"args\" in function \"__new__\"",
         "count": 1
       },
       {
@@ -3306,18 +2004,6 @@
       },
       {
         "file": "session_index/parsing.py",
-        "rule": "reportUnknownLambdaType",
-        "message": "Return type of lambda is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownLambdaType",
-        "message": "Type of parameter \"m\" is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"add\" is partially unknown Type of \"add\" is \"(element: Unknown, /) -> None\"",
         "count": 2
@@ -3326,7 +2012,7 @@
         "file": "session_index/parsing.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"append\" is partially unknown Type of \"append\" is \"(object: Unknown, /) -> None\"",
-        "count": 3
+        "count": 2
       },
       {
         "file": "session_index/parsing.py",
@@ -3350,7 +2036,7 @@
         "file": "session_index/parsing.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Unknown | Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
-        "count": 10
+        "count": 5
       },
       {
         "file": "session_index/parsing.py",
@@ -3398,7 +2084,7 @@
         "file": "session_index/parsing.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"startswith\" is unknown",
-        "count": 3
+        "count": 2
       },
       {
         "file": "session_index/parsing.py",
@@ -3421,19 +2107,7 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownParameterType",
-        "message": "Return type, \"list[dict[Unknown, Unknown]]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownParameterType",
         "message": "Return type, \"tuple[Unknown, ...]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Return type, \"tuple[str | None, list[dict[Unknown, Unknown]]]\", is partially unknown",
         "count": 1
       },
       {
@@ -3471,18 +2145,6 @@
         "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"entrypoint_counts\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
         "count": 2
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"events\" is partially unknown Parameter type is \"list[Unknown]\"",
-        "count": 4
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"events\" is partially unknown Parameter type is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
       },
       {
         "file": "session_index/parsing.py",
@@ -3553,37 +2215,7 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownVariableType",
-        "message": "Return type, \"tuple[Literal['agent'], Unknown | Literal['general-purpose'], Unknown | None]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"tuple[Literal['skill'], Unknown, Unknown | None]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"tuple[Literal['tool'], Unknown | Literal['Skill'], Unknown | None]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"tuple[None, list[dict[str | Unknown, Unknown]]]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
         "message": "Return type, \"tuple[Unknown | None, Unknown | None, Unknown | None]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"tuple[Unknown, list[dict[str | Unknown, Unknown]]]\", is partially unknown",
         "count": 1
       },
       {
@@ -3619,19 +2251,7 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"best\" is partially unknown Type of \"best\" is \"dict[str | Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"by_day_minutes\" is partially unknown Type of \"by_day_minutes\" is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"candidates\" is partially unknown Type of \"candidates\" is \"list[dict[str | Unknown, Unknown]]\"",
         "count": 1
       },
       {
@@ -3691,18 +2311,6 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"detail\" is partially unknown Type of \"detail\" is \"Unknown | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"e\" is partially unknown Type of \"e\" is \"dict[Unknown, Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"end_time\" is unknown",
         "count": 1
       },
@@ -3739,18 +2347,6 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"events\" is partially unknown Type of \"events\" is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"file_rows\" is partially unknown Type of \"file_rows\" is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"files\" is partially unknown Type of \"files\" is \"dict[Unknown, Unknown]\"",
         "count": 1
       },
@@ -3781,18 +2377,6 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"m\" is partially unknown Type of \"m\" is \"dict[str | Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"m\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"model\" is unknown",
         "count": 1
       },
@@ -3800,18 +2384,6 @@
         "file": "session_index/parsing.py",
         "rule": "reportUnknownVariableType",
         "message": "Type of \"model_usage\" is partially unknown Type of \"model_usage\" is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"models\" is partially unknown Type of \"models\" is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"models\" is partially unknown Type of \"models\" is \"list[dict[str | Unknown, Unknown]]\"",
         "count": 1
       },
       {
@@ -3847,12 +2419,6 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"op\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"parts\" is unknown",
         "count": 1
       },
@@ -3865,19 +2431,7 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"path\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"prev\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"real\" is partially unknown Type of \"real\" is \"list[dict[str | Unknown, Unknown]]\"",
         "count": 1
       },
       {
@@ -3962,13 +2516,13 @@
         "file": "session_index/parsing.py",
         "rule": "reportUnknownVariableType",
         "message": "Type of \"tool\" is unknown",
-        "count": 3
+        "count": 2
       },
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownVariableType",
         "message": "Type of \"tool_input\" is partially unknown Type of \"tool_input\" is \"Unknown | dict[Unknown, Unknown]\"",
-        "count": 2
+        "count": 1
       },
       {
         "file": "session_index/parsing.py",
@@ -3993,12 +2547,6 @@
         "rule": "reportUnknownVariableType",
         "message": "Type of \"usage\" is partially unknown Type of \"usage\" is \"Unknown | dict[Unknown, Unknown]\"",
         "count": 1
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"usage\" is unknown",
-        "count": 2
       },
       {
         "file": "session_index/parsing.py",
@@ -4039,20 +2587,8 @@
       {
         "file": "session_index/search.py",
         "rule": "reportMissingParameterType",
-        "message": "Type annotation is missing for parameter \"row\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportMissingParameterType",
         "message": "Type annotation is missing for parameter \"value\"",
         "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportMissingTypeArgument",
-        "message": "Expected type arguments for generic class \"dict\"",
-        "count": 23
       },
       {
         "file": "session_index/search.py",
@@ -4075,19 +2611,7 @@
       {
         "file": "session_index/search.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"max\" Argument type is \"list[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"sorted\" Argument type is \"Generator[Unknown, None, None]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"obj\" in function \"len\" Argument type is \"list[Unknown]\"",
         "count": 1
       },
       {
@@ -4129,12 +2653,6 @@
       {
         "file": "session_index/search.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"parameters\" in function \"execute\" Argument type is \"tuple[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"conn\" in function \"env_condition\"",
         "count": 1
       },
@@ -4147,56 +2665,14 @@
       {
         "file": "session_index/search.py",
         "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"default\" in function \"get\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"iterable\" in function \"sorted\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"key\" in function \"get\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"params\" in function \"add\"",
         "count": 3
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"prefix\" in function \"startswith\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"_add_estimated_cost\" is partially unknown Type of \"_add_estimated_cost\" is \"(rows: list[dict[Unknown, Unknown]], group: str, filters: Filters, price_table: dict[Unknown, Unknown]) -> None\"",
-        "count": 1
       },
       {
         "file": "session_index/search.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"_each\" is partially unknown Type of \"_each\" is \"(name: str, param: Unknown) -> Filters\"",
         "count": 2
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"_get_topics\" is partially unknown Type of \"_get_topics\" is \"(session_id: str) -> list[dict[Unknown, Unknown]]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"add\" is partially unknown Type of \"add\" is \"(element: Unknown, /) -> None\"",
-        "count": 1
       },
       {
         "file": "session_index/search.py",
@@ -4208,13 +2684,7 @@
         "file": "session_index/search.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"append\" is partially unknown Type of \"append\" is \"(object: Unknown, /) -> None\"",
-        "count": 6
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"append\" is unknown",
-        "count": 1
+        "count": 3
       },
       {
         "file": "session_index/search.py",
@@ -4243,56 +2713,14 @@
       {
         "file": "session_index/search.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"find\" is partially unknown Type of \"find\" is \"(client: str | None = None, tag: str | None = None, tool: str | None = None, agent: str | None = None, skill: str | None = None, file: str | None = None, date: str | None = None, week: bool = False, days: int | None = None, project: str | None = None, project_id: str | None = None, exclude_project: str | None = None, has_compaction: bool | None = None, env: str | None = None, branch: str | None = None, include_automated: bool = False, limit: int = 20) -> list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
-        "count": 8
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"get_stats\" is partially unknown Type of \"get_stats\" is \"(() -> dict[Unknown, Unknown]) | Unknown\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"params\" is partially unknown Type of \"params\" is \"list[Unknown]\"",
         "count": 9
       },
       {
         "file": "session_index/search.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"setdefault\" is partially unknown Type of \"setdefault\" is \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"value\" is partially unknown Type of \"value\" is \"(name: str, value: Unknown) -> Filters\"",
         "count": 4
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Return type, \"dict[Unknown, Unknown] | None\", is partially unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Return type, \"dict[Unknown, Unknown]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Return type, \"list[dict[Unknown, Unknown]]\", is partially unknown",
-        "count": 13
       },
       {
         "file": "session_index/search.py",
@@ -4321,74 +2749,8 @@
       {
         "file": "session_index/search.py",
         "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"price_table\" is partially unknown Parameter type is \"dict[Unknown, Unknown] | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"price_table\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"rates\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"row\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"rows\" is partially unknown Parameter type is \"list[dict[Unknown, Unknown]]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"value\" is unknown",
         "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"Unknown | None\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"dict[Unknown, Unknown] | Unknown\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"dict[Unknown, Unknown]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"list[Unknown]\", is partially unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"list[dict[Unknown, Unknown]]\", is partially unknown",
-        "count": 12
       },
       {
         "file": "session_index/search.py",
@@ -4405,73 +2767,13 @@
       {
         "file": "session_index/search.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"costs\" is partially unknown Type of \"costs\" is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"indexer\" is partially unknown Type of \"indexer\" is \"SessionIndexer | Unknown\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"k\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"key\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"match\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"matches\" is partially unknown Type of \"matches\" is \"list[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"r\" is unknown",
         "count": 1
       },
       {
         "file": "session_index/search.py",
         "rule": "reportUnknownVariableType",
-        "message": "Type of \"rates\" is partially unknown Type of \"rates\" is \"dict[Unknown, Unknown] | None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"row\" is partially unknown Type of \"row\" is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
         "message": "Type of \"rows\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"seen\" is partially unknown Type of \"seen\" is \"set[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"unpriced\" is partially unknown Type of \"unpriced\" is \"dict[Unknown, Unknown]\"",
         "count": 1
       },
       {
@@ -4713,7 +3015,7 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (644/500)",
+        "message": "Too many lines in module (649/500)",
         "count": 1
       },
       {
@@ -4725,19 +3027,19 @@
       {
         "file": "session_index/indexer.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (827/500)",
+        "message": "Too many lines in module (818/500)",
         "count": 1
       },
       {
         "file": "session_index/parsing.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (590/500)",
+        "message": "Too many lines in module (572/500)",
         "count": 1
       },
       {
         "file": "session_index/search.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (756/500)",
+        "message": "Too many lines in module (734/500)",
         "count": 1
       }
     ]

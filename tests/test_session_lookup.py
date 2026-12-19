@@ -43,9 +43,11 @@ def test_session_header_returns_title_start_and_project(indexer, project_dir):
     searcher.conn = indexer.conn
     header = searcher.session_header("compaction-session")
 
-    assert header["title_display"].startswith("This session is being continued")
-    assert header["start_time"] == "2026-02-01T09:00:00.000Z"
-    assert header["project_name"] == "-Users-testuser-work-demo-project"
+    assert header is not None
+    assert header.title_display is not None
+    assert header.title_display.startswith("This session is being continued")
+    assert header.start_time == "2026-02-01T09:00:00.000Z"
+    assert header.project_name == "-Users-testuser-work-demo-project"
 
 
 def test_session_header_returns_none_for_unknown_session(indexer, project_dir):

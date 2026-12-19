@@ -1,0 +1,12 @@
+usage: sessions "query" | sessions <command> [options] cost [-h] [--week | --month | --days DAYS]
+                                                            [--by {project,model,env,day}]
+                                                            [--include-automated]
+
+options:
+  -h, --help            show this help message and exit
+  --week                Last 7 days
+  --month               Last 30 days
+  --days DAYS           Sessions active in the last N days
+  --by {project,model,env,day}
+                        Group by
+  --include-automated   Include scratch/SDK/near-empty sessions

@@ -16,15 +16,17 @@ all stay in `indexer.py`, which consumes `scan_transcript`'s output.
 """
 
 import json
-from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from itertools import pairwise
 from pathlib import Path
+from typing import TypedDict, cast
 
 try:
     from . import text as text_rules
+    from .records import Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
 except ImportError:
     import text as text_rules
+    from records import Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
 
 # Bump whenever scan_transcript's output changes in a way existing rows
 # should pick up. backfill_all/index_incremental re-parse a row when its
@@ -32,44 +34,6 @@ except ImportError:
 # hasn't changed (DOMAIN.md invariant 2). 15: project_id became the full
 # git-root/cwd path (resolved indexer-side, but stamped through this version).
 PARSER_VERSION = 15
-
-
-@dataclass
-class TranscriptFacts:
-    """Everything `indexer.py` needs about one session, derived purely from
-    its transcript -- no config, no DB shape."""
-
-    user_prompts: list[str]
-    assistant_texts: list[str]
-    summaries: list[str]
-    tools: dict[str, int]
-    agents: dict[str, int]
-    skills: dict[tuple[str, str], int]
-    models: list[dict]
-    model: str | None
-    files: list[dict]
-    events: list[dict]
-    activity_by_day: dict[str, int]
-    active_minutes: int
-    active_days: int
-    real_user_turns: int
-    message_count: int
-    start_time: str | None
-    end_time: str | None
-    duration_minutes: int | None
-    has_compaction: bool
-    compaction_count: int
-    title: str | None
-    title_display: str | None
-    tags: str | None
-    cwd: str | None
-    git_branch: str | None
-    cc_version: str | None
-    entrypoint: str | None
-    interrupts: int
-    tool_errors: int
-    ask_user_questions: int
-    corrections: int
 
 
 # First-line patterns that make bad auto-titles.
@@ -174,19 +138,36 @@ def _extract_file_usage(entry: dict, files: dict, timestamp: str | None) -> None
         row["last_ts"] = timestamp
 
 
-def _build_file_rows(files: dict, cwd: str | None) -> list[dict]:
+class _FileTally(TypedDict):
+    """One (path, op)'s running tally in `_extract_file_usage`."""
+
+    count: int
+    first_ts: str | None
+    last_ts: str | None
+
+
+def _build_file_rows(files: dict, cwd: str | None) -> list[FileTouch]:
     """Resolve each tallied (path, op) into a session_files row, computing
     rel_path relative to the session's resolved cwd when possible (N2, fixes
     G2)."""
     rows = []
-    for (path, op), usage in files.items():
+    for (path, op), usage in cast("dict[tuple[str, str], _FileTally]", files).items():
         rel_path = None
         if cwd:
             try:
                 rel_path = str(Path(path).relative_to(cwd))
             except ValueError:
                 rel_path = None
-        rows.append({"path": path, "rel_path": rel_path, "op": op, **usage})
+        rows.append(
+            FileTouch(
+                path=path,
+                rel_path=rel_path,
+                op=op,
+                count=usage["count"],
+                first_ts=usage["first_ts"],
+                last_ts=usage["last_ts"],
+            )
+        )
     return rows
 
 
@@ -220,20 +201,20 @@ def _extract_model_usage(entry: dict, model_usage: dict, seen_message_ids: set) 
         row[field_name] += usage.get(field_name) or 0
 
 
-def _resolve_model(model_usage: dict) -> tuple[str | None, list[dict]]:
+def _resolve_model(model_usage: dict) -> tuple[str | None, list[ModelUsage]]:
     """Pick the session-level `model` as the most-used *non-synthetic* model
     by message count (F6, fixes B7 -- the old code kept whichever model the
     first assistant entry happened to use, which could be a synthetic/error
     placeholder like `<synthetic>`). Falls back to the most-used model overall
     if every model seen was synthetic. Also returns the full per-model
     breakdown for the `session_models` table (shared with N4)."""
-    models = [{"model": m, **usage} for m, usage in model_usage.items()]
+    models = [ModelUsage(model=m, **usage) for m, usage in cast("dict[str, dict[str, int]]", model_usage).items()]
     if not models:
         return None, models
-    real = [m for m in models if not m["model"].startswith("<")]
+    real = [m for m in models if not m.model.startswith("<")]
     candidates = real or models
-    best = max(candidates, key=lambda m: m["messages"])
-    return best["model"], models
+    best = max(candidates, key=lambda m: m.messages)
+    return best.model, models
 
 
 def _split_gap_across_days(start: datetime, end: datetime) -> dict:
@@ -309,33 +290,34 @@ _API_ERROR_NAME = "api_error"
 _TOOL_DETAIL_KEYS = ("file_path", "notebook_path", "command", "pattern", "url", "query", "description")
 
 
-def _add_event(events: list, ts: str | None, kind: str, name: str | None = None, detail=None) -> None:
+def _add_event(events: list[Event], ts: str | None, kind: EventKind, name: str | None = None, detail=None) -> None:
     """Append one ordered event row (N7). `seq` is the row's position in the
     transcript's event stream -- timestamps tie, `seq` never does."""
     detail = str(detail).strip()[:_EVENT_DETAIL_CHARS] if detail else None
-    events.append({"seq": len(events), "ts": ts, "kind": kind, "name": name, "detail": detail or None})
+    events.append(Event(seq=len(events), ts=ts, kind=kind, name=name, detail=detail or None))
 
 
-def _classify_tool_event(item: dict) -> tuple[str, str, str | None]:
+def _classify_tool_event(item: dict) -> tuple[EventKind, str, str | None]:
     """(kind, name, detail) for one tool_use block: Agent/Task become `agent`
     events named by subagent_type, Skill becomes `skill` named by the skill,
     everything else is a plain `tool` event named by the tool."""
-    tool = item.get("name", "")
-    tool_input = item.get("input", {}) or {}
+    # Assumes string values, as the return type says; malformed input passes through unchanged, as before.
+    tool = cast("str", item.get("name", ""))
+    tool_input = cast("dict[str, str]", item.get("input", {}) or {})
     if tool in ("Agent", "Task"):
-        return "agent", tool_input.get("subagent_type") or "general-purpose", tool_input.get("description")
+        return EventKind.AGENT, tool_input.get("subagent_type") or "general-purpose", tool_input.get("description")
     if tool == "Skill" and tool_input.get("skill"):
-        return "skill", tool_input["skill"], tool_input.get("args")
+        return EventKind.SKILL, tool_input["skill"], tool_input.get("args")
     detail = next((tool_input[k] for k in _TOOL_DETAIL_KEYS if isinstance(tool_input.get(k), str)), None)
-    return "tool", tool, detail
+    return EventKind.TOOL, tool, detail
 
 
-def _extract_assistant_events(entry: dict, ts: str | None, events: list, tool_names: dict) -> None:
+def _extract_assistant_events(entry: dict, ts: str | None, events: list[Event], tool_names: dict) -> None:
     """One event per tool_use block, plus an `error` event for an API-error
     placeholder reply. Records tool_use ids so a later failing tool_result
     can be named after the tool that failed."""
     if entry.get("isApiErrorMessage"):
-        _add_event(events, ts, "error", _API_ERROR_NAME, entry.get("error"))
+        _add_event(events, ts, EventKind.ERROR, _API_ERROR_NAME, entry.get("error"))
     msg_content = entry.get("message", {}).get("content", [])
     if not isinstance(msg_content, list):
         return
@@ -345,7 +327,7 @@ def _extract_assistant_events(entry: dict, ts: str | None, events: list, tool_na
             _add_event(events, ts, *_classify_tool_event(item))
 
 
-def _extract_user_events(entry: dict, ts: str | None, events: list, tool_names: dict) -> None:
+def _extract_user_events(entry: dict, ts: str | None, events: list[Event], tool_names: dict) -> None:
     """A real prompt, slash command, or interrupt marker is one event; a
     tool-result entry yields an `error` event per `is_error: true` result.
     Noise, skill bodies and compaction summaries yield nothing (the
@@ -353,19 +335,19 @@ def _extract_user_events(entry: dict, ts: str | None, events: list, tool_names: 
     classified = text_rules.classify_user_entry(entry)
     content = entry.get("message", {}).get("content", "")
     if classified.kind == text_rules.EntryKind.REAL:
-        _add_event(events, ts, "user", None, classified.text)
+        _add_event(events, ts, EventKind.USER, None, classified.text)
     elif classified.kind == text_rules.EntryKind.SLASH_COMMAND:
-        _add_event(events, ts, "slash", classified.slash_name, classified.slash_args)
+        _add_event(events, ts, EventKind.SLASH, classified.slash_name, classified.slash_args)
     elif classified.kind == text_rules.EntryKind.INTERRUPT:
-        _add_event(events, ts, "interrupt", None, text_rules.extract_text_from_content(content))
+        _add_event(events, ts, EventKind.INTERRUPT, None, text_rules.extract_text_from_content(content))
     elif classified.kind == text_rules.EntryKind.TOOL_RESULT_ONLY:
         for item in content:
             if item.get("is_error") is True:
                 detail = text_rules.extract_text_from_content(item.get("content", ""))
-                _add_event(events, ts, "error", tool_names.get(item.get("tool_use_id")), detail)
+                _add_event(events, ts, EventKind.ERROR, tool_names.get(item.get("tool_use_id")), detail)
 
 
-def _extract_events(entry: dict, events: list, tool_names: dict) -> None:
+def _extract_events(entry: dict, events: list[Event], tool_names: dict) -> None:
     """Append this entry's ordered event rows, if any (N7) -- one of `user`,
     `slash`, `interrupt`, `tool`, `skill`, `agent`, `compact`, `error`."""
     entry_type = entry.get("type")
@@ -375,7 +357,7 @@ def _extract_events(entry: dict, events: list, tool_names: dict) -> None:
     elif entry_type == "user":
         _extract_user_events(entry, ts, events, tool_names)
     elif entry_type == "summary" or (entry_type == "system" and entry.get("subtype") == "compact_boundary"):
-        _add_event(events, ts, "compact", (entry.get("compactMetadata") or {}).get("trigger"))
+        _add_event(events, ts, EventKind.COMPACT, (entry.get("compactMetadata") or {}).get("trigger"))
 
 
 def _normalize_for_match(text: str) -> str:
@@ -391,7 +373,7 @@ def _is_correction(prompt: str, normalized_patterns: list[str]) -> bool:
     return any(pattern in haystack for pattern in normalized_patterns)
 
 
-def _count_friction(events: list[dict], tools: dict) -> tuple[int, int, int]:
+def _count_friction(events: list[Event], tools: dict) -> tuple[int, int, int]:
     """(interrupts, tool_errors, ask_user_questions) for N8, read off the
     N7 event log and tool tally rather than detected afresh. Sampled
     against real transcripts (Dec 2026): an interrupt is a `user` entry
@@ -400,8 +382,8 @@ def _count_friction(events: list[dict], tools: dict) -> tuple[int, int, int]:
     `is_error: true` tool result (so a tool error) plus, usually, a separate
     `[Request interrupted by user for tool use]` entry (so an interrupt).
     API-error replies are `error` events too, but not tool errors."""
-    interrupts = sum(1 for e in events if e["kind"] == "interrupt")
-    tool_errors = sum(1 for e in events if e["kind"] == "error" and e["name"] != _API_ERROR_NAME)
+    interrupts = sum(1 for e in events if e.kind == EventKind.INTERRUPT)
+    tool_errors = sum(1 for e in events if e.kind == EventKind.ERROR and e.name != _API_ERROR_NAME)
     return interrupts, tool_errors, tools.get("AskUserQuestion", 0)
 
 
@@ -423,7 +405,7 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int, correction_patte
     user_prompts: list[str] = []
     assistant_texts: list[str] = []
     files: dict = {}
-    events: list[dict] = []
+    events: list[Event] = []
     tool_names_by_id: dict = {}
     tools: dict = {}
     agents: dict = {}
@@ -556,16 +538,16 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int, correction_patte
     interrupts, tool_errors, ask_user_questions = _count_friction(events, tools)
 
     return TranscriptFacts(
-        user_prompts=user_prompts,
-        assistant_texts=assistant_texts,
-        summaries=summaries,
+        user_prompts=tuple(user_prompts),
+        assistant_texts=tuple(assistant_texts),
+        summaries=tuple(summaries),
         tools=tools,
         agents=agents,
         skills=skills,
-        models=models,
+        models=tuple(models),
         model=model,
-        files=file_rows,
-        events=events,
+        files=tuple(file_rows),
+        events=tuple(events),
         activity_by_day=activity_by_day,
         active_minutes=active_minutes,
         active_days=active_days,

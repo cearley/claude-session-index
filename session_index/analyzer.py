@@ -17,12 +17,15 @@ see pyproject.toml).
 
 import json
 import re
+import sqlite3
 import sys
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import TypeVar
 
 try:
-    from . import config
+    from . import config, records
     from . import text as text_rules
     from .search import (
         LAST_ACTIVE,
@@ -30,14 +33,16 @@ try:
         PROJECT_KEY,
         PROJECT_LABEL,
         Filters,
-        SessionSearch,
+        estimate_costs,
         period_cutoff,
         resolve_session_id,
+        usage_per_model,
     )
     from .sql import AnalyzerSQL, Template
     from .sql import connect as sql_connect
 except ImportError:
     import config
+    import records
     import text as text_rules
     from search import (
         LAST_ACTIVE,
@@ -45,12 +50,19 @@ except ImportError:
         PROJECT_KEY,
         PROJECT_LABEL,
         Filters,
-        SessionSearch,
+        estimate_costs,
         period_cutoff,
         resolve_session_id,
+        usage_per_model,
     )
     from sql import AnalyzerSQL, Template
     from sql import connect as sql_connect
+
+_Row = TypeVar("_Row", records.EnvTime, records.ModelTokens)
+_T = TypeVar("_T")
+_Cell = Callable[[_T], str]
+_Timed = records.ClientTime | records.ProjectTime | records.DayTrend | records.EnvTime
+_Prices = Mapping[str, Mapping[str, float]]
 
 # ---------------------------------------------------------------------------
 # A. Context retrieval — JSONL parsing
@@ -124,15 +136,14 @@ def _extract_user_text(content) -> str:
 
 def extract_exchanges(
     session_path: str | Path, query: str | None = None, limit: int = 10, max_chars: int = 1000
-) -> list[dict]:
+) -> tuple[records.Exchange, ...]:
     """Extract user+assistant exchange pairs from JSONL.
 
     If query provided, only return exchanges where user message matches.
-    Returns list of {user: str, assistant: str, timestamp: str} dicts.
     """
     path = Path(session_path)
     if not path.exists():
-        return []
+        return ()
 
     # First pass: collect ordered entries
     entries = []
@@ -166,10 +177,10 @@ def extract_exchanges(
                 )
     except Exception as e:
         print(f"Error reading {path}: {e}", file=sys.stderr)
-        return []
+        return ()
 
     # Pair consecutive user → assistant messages
-    exchanges = []
+    exchanges: list[dict[str, str]] = []
     i = 0
     while i < len(entries):
         if entries[i]["type"] == "user":
@@ -229,10 +240,13 @@ def extract_exchanges(
         if len(ex["assistant"]) > max_chars:
             ex["assistant"] = ex["assistant"][:max_chars] + "..."
 
-    return exchanges[:limit]
+    return tuple(
+        records.Exchange(user=ex["user"], assistant=ex["assistant"], timestamp=ex["timestamp"])
+        for ex in exchanges[:limit]
+    )
 
 
-def last_messages(session_path: str | Path, n_user: int = 3) -> dict:
+def last_messages(session_path: str | Path, n_user: int = 3) -> records.LastMessages:
     """The most recent cleaned user prompts and Claude's last substantial reply
     from a session's raw JSONL (N3, serves UC5's "where did we leave off").
 
@@ -243,9 +257,9 @@ def last_messages(session_path: str | Path, n_user: int = 3) -> dict:
     """
     path = Path(session_path)
     if not path.exists():
-        return {"user_prompts": [], "last_assistant": None}
+        return records.LastMessages(user_prompts=(), last_assistant=None)
 
-    user_prompts = []
+    user_prompts: list[str] = []
     last_assistant = None
     with open(path, encoding="utf-8", errors="ignore") as f:
         for line in f:
@@ -265,14 +279,13 @@ def last_messages(session_path: str | Path, n_user: int = 3) -> dict:
                 if reply:
                     last_assistant = reply
 
-    return {"user_prompts": user_prompts[-n_user:], "last_assistant": last_assistant}
+    return records.LastMessages(user_prompts=tuple(user_prompts[-n_user:]), last_assistant=last_assistant)
 
 
-def get_context(session_id: str, query: str | None = None, limit: int = 10, db_path: Path | None = None) -> dict:
-    """Get conversation context for a session.
-
-    Returns dict with session info + matching exchanges.
-    """
+def get_context(
+    session_id: str, query: str | None = None, limit: int = 10, db_path: Path | None = None
+) -> records.Context | records.ContextError:
+    """Get conversation context for a session: its info and its (matching) exchanges."""
     if db_path is None:
         db_path = config.get_db_path()
 
@@ -282,58 +295,49 @@ def get_context(session_id: str, query: str | None = None, limit: int = 10, db_p
         resolved = resolve_session_id(conn, session_id)
         row = None
         if resolved is not None:
-            row = conn.execute(
-                AnalyzerSQL.context_session,
-                (resolved,),
-            ).fetchone()
+            row = conn.execute(AnalyzerSQL.context_session, (resolved,)).fetchone()
     finally:
         conn.close()
 
     if not row:
-        return {"error": f"Session not found: {session_id}"}
+        return records.ContextError(error=f"Session not found: {session_id}")
 
-    session_info = dict(row)
-    exchanges = extract_exchanges(session_info["file_path"], query=query, limit=limit)
-
-    return {
-        "session": session_info,
-        "query": query,
-        "exchanges": exchanges,
-        "total_matches": len(exchanges),
-    }
+    session_info = records.row_as(records.ContextSession, row)
+    exchanges = extract_exchanges(session_info.file_path, query=query, limit=limit)
+    return records.Context(session=session_info, query=query, exchanges=exchanges, total_matches=len(exchanges))
 
 
-def format_context(result: dict) -> str:
+def format_context(result: records.Context | records.ContextError) -> str:
     """Format context result for CLI output."""
-    if "error" in result:
-        return result["error"]
+    if result.kind == "error":
+        return result.error
 
-    lines = []
-    s = result["session"]
-    title = s.get("title_display") or "(unnamed)"
+    lines: list[str] = []
+    s = result.session
+    title = s.title_display or "(unnamed)"
 
     # Session header card
     lines.append(f"\n╭─── {title} {'─' * max(1, 44 - len(title))}")
-    meta = []
-    if s.get("start_time"):
-        meta.append(s["start_time"][:10])
-    if s.get("project_name"):
-        meta.append(s["project_name"])
-    if s.get("exchange_count"):
-        meta.append(f"{s['exchange_count']} exchanges")
-    if s.get("duration_minutes"):
-        meta.append(f"{s['duration_minutes']}min")
+    meta: list[str] = []
+    if s.start_time:
+        meta.append(s.start_time[:10])
+    if s.project_name:
+        meta.append(s.project_name)
+    if s.exchange_count:
+        meta.append(f"{s.exchange_count} exchanges")
+    if s.duration_minutes:
+        meta.append(f"{s.duration_minutes}min")
     lines.append(f"│ {' · '.join(meta)}")
-    lines.append(f"│ → claude --resume {s['session_id']}")
+    lines.append(f"│ → claude --resume {s.session_id}")
     lines.append(f"╰{'─' * 48}")
 
-    if result["query"]:
-        lines.append(f'\nMatching exchanges for "{result["query"]}":\n')
+    if result.query:
+        lines.append(f'\nMatching exchanges for "{result.query}":\n')
     else:
-        lines.append(f"\nAll exchanges ({result['total_matches']} shown):\n")
+        lines.append(f"\nAll exchanges ({result.total_matches} shown):\n")
 
-    for i, ex in enumerate(result["exchanges"], 1):
-        ts = ex["timestamp"][:16] if ex["timestamp"] else ""
+    for i, ex in enumerate(result.exchanges, 1):
+        ts = ex.timestamp[:16] if ex.timestamp else ""
         try:
             dt = datetime.fromisoformat(ts)
             ts_display = dt.strftime("%b %d, %H:%M")
@@ -343,7 +347,7 @@ def format_context(result: dict) -> str:
         lines.append("  │")
 
         # User message — first line gets emoji, rest indented
-        user_lines = ex["user"].split("\n")
+        user_lines = ex.user.split("\n")
         for j, ul in enumerate(user_lines):
             if j == 0:
                 lines.append(f"  │  🧑 {ul}")
@@ -353,7 +357,7 @@ def format_context(result: dict) -> str:
         lines.append("  │")
 
         # Assistant message
-        asst_lines = ex["assistant"].split("\n")
+        asst_lines = ex.assistant.split("\n")
         for j, al in enumerate(asst_lines):
             if j == 0:
                 lines.append(f"  │  🤖 {al}")
@@ -381,19 +385,17 @@ def analytics(
     env: str | None = None,
     include_automated: bool = False,
     db_path: Path | None = None,
-    price_table: dict | None = None,
-) -> dict:
-    """Run analytics queries against sessions.db. Returns structured dict.
+    price_table: _Prices | None = None,
+) -> records.Analytics:
+    """Run analytics queries against sessions.db.
 
     With a non-empty price_table (N4's `config.price_table`), the env/model
-    breakdowns and the top level also carry estimated_cost/unpriced_models;
-    without one those keys are absent."""
+    breakdowns and the total carry estimated_cost/unpriced_models; without
+    one those are None."""
     if db_path is None:
         db_path = config.get_db_path()
 
     conn = sql_connect(db_path)
-    results: dict = {"period": "this week" if week else "this month" if month else "all time"}
-
     # Every section takes the filters; all but the two trends also take the period.
     # A project name wins over a project id. Automated sessions (N6, fixes G5) are
     # excluded by default -- scratch/plugin runs and SDK/headless invocations
@@ -408,13 +410,27 @@ def analytics(
     )
     base = filters.copy().since(period_cutoff(7 if week else 30) if week or month else None)
 
-    results["time_per_client"] = _rows(conn, _TIME_PER_CLIENT, base)
-    results.update(_trends(conn, filters))
-    results["overview"] = dict(conn.execute(_OVERVIEW.render(base), base.params).fetchone())
-    results["top_tools"] = _rows(conn, _TOP_TOOLS, base)
-    results["top_topics"] = _rows(conn, _TOP_TOPICS, base)
-    results["by_project"] = _rows(conn, _BY_PROJECT, base)
-    results.update(_breakdowns(conn, base, price_table))
+    # The daily trend (sessions active in the last 14 days, bucketed by start date) and tool trends (this
+    # week vs last week, by last activity) take the filters but not the period flag.
+    window, this_week = filters.copy().since(period_cutoff(14)), period_cutoff(7)
+    by_env, by_model = _breakdowns(conn, base, price_table)
+    estimated_cost, unpriced_models = _total_cost(by_model, price_table)
+    results = records.Analytics(
+        period="this week" if week else "this month" if month else "all time",
+        overview=records.row_as(records.Overview, _execute(conn, _OVERVIEW, base).fetchone()),
+        time_per_client=tuple(records.rows_as(records.ClientTime, _execute(conn, _TIME_PER_CLIENT, base))),
+        by_project=tuple(records.rows_as(records.ProjectTime, _execute(conn, _BY_PROJECT, base))),
+        daily_trend=tuple(records.rows_as(records.DayTrend, _execute(conn, _DAILY_TREND, window))),
+        tool_trends=tuple(records.rows_as(records.ToolTrend, _execute(conn, _TOOL_TRENDS, window, (this_week,) * 2))),
+        top_tools=tuple(records.rows_as(records.ToolTotal, _execute(conn, _TOP_TOOLS, base))),
+        top_topics=tuple(records.rows_as(records.TopicCount, _execute(conn, _TOP_TOPICS, base))),
+        by_env=by_env,
+        by_model=by_model,
+        by_skill=tuple(records.rows_as(records.SkillUse, _execute(conn, _BY_SKILL, base))),
+        by_mcp_server=tuple(records.rows_as(records.McpServerUse, _execute(conn, _BY_MCP_SERVER, base))),
+        estimated_cost=estimated_cost,
+        unpriced_models=unpriced_models,
+    )
 
     conn.close()
     return results
@@ -444,118 +460,109 @@ _BY_SKILL = Template(AnalyzerSQL.by_skill)
 _BY_MCP_SERVER = Template(AnalyzerSQL.by_mcp_server, fixed={"mcp_server": _MCP_SERVER})
 
 
-def _rows(conn, template: Template, filters: Filters, params_before: tuple = ()) -> list[dict]:
-    sql = template.render(filters)
-    return [dict(r) for r in conn.execute(sql, [*params_before, *filters.params]).fetchall()]
+def _execute(conn: sqlite3.Connection, query: Template, f: Filters, before: tuple[str, ...] = ()) -> sqlite3.Cursor:
+    params: list[object] = [*before, *f.params]
+    return conn.execute(query.render(f), params)
 
 
-def _trends(conn, filters: Filters) -> dict:
-    """The daily trend (sessions active in the last 14 days, bucketed by
-    start date) and tool trends (this week vs last week, by last activity).
-    They take analytics()'s filters but not its period flag."""
-    this_week_start = period_cutoff(7)
-    window = filters.copy().since(period_cutoff(14))
-    return {
-        "daily_trend": _rows(conn, _DAILY_TREND, window),
-        "tool_trends": _rows(conn, _TOOL_TRENDS, window, (this_week_start, this_week_start)),
-    }
+def _breakdowns(
+    conn: sqlite3.Connection, filters: Filters, price_table: _Prices | None = None
+) -> tuple[tuple[records.Priced[records.EnvTime], ...], tuple[records.Priced[records.ModelTokens], ...]]:
+    """S2: sessions per environment and tokens per model (from session_models,
+    N4's source), under the same filters as the rest of analytics() and priced
+    with a non-empty price table. Per skill and per MCP server are analytics()'s."""
+    env = records.rows_as(records.EnvTime, _execute(conn, _BY_ENV, filters))
+    model = records.rows_as(records.ModelTokens, _execute(conn, _BY_MODEL, filters))
+    return _add_cost(conn, env, "env", filters, price_table), _add_cost(conn, model, "model", filters, price_table)
 
 
-def _breakdowns(conn, filters: Filters, price_table: dict | None = None) -> dict:
-    """S2: sessions per environment, tokens per model (from session_models,
-    N4's source), and usage per skill and per MCP server, all under the same
-    filters as the rest of analytics()."""
-    out = {
-        "by_env": _rows(conn, _BY_ENV, filters),
-        "by_model": _rows(conn, _BY_MODEL, filters),
-        "by_skill": _rows(conn, _BY_SKILL, filters),
-        "by_mcp_server": _rows(conn, _BY_MCP_SERVER, filters),
-    }
-    if price_table:
-        _add_cost(conn, out, filters, price_table)
-    return out
+def _add_cost(
+    conn: sqlite3.Connection, rows: Sequence[_Row], group: str, filters: Filters, price_table: _Prices | None
+) -> tuple[records.Priced[_Row], ...]:
+    """Price the env/model breakdowns through N4's own path (search.estimate_costs: per-model rates,
+    longest-prefix match, unpriced models listed), so no token math is re-derived here. Cost isn't attributed
+    to skills or MCP servers: a session's tokens can't be split between the several of either it used."""
+    if not price_table:
+        return tuple(records.Priced(row=r, estimated_cost=None, unpriced_models=None) for r in rows)
+    costs, unpriced = estimate_costs(usage_per_model(conn, group, filters), price_table)
+    return tuple(
+        records.Priced(row=r, estimated_cost=costs.get(r.bucket), unpriced_models=unpriced.get(r.bucket, ()))
+        for r in rows
+    )
 
 
-def _add_cost(conn, out: dict, filters: Filters, price_table: dict) -> None:
-    """Price the env/model breakdowns through N4's own path
-    (SessionSearch._add_estimated_cost: per-model rates, longest-prefix match,
-    unpriced models listed), so no token math is re-derived here. Cost isn't
-    attributed to skills or MCP servers: a session's tokens can't be split
-    between the several of either it used."""
-    searcher = SessionSearch(db_path=":memory:")
-    searcher.conn = conn
-    searcher._add_estimated_cost(out["by_env"], "env", filters, price_table)
-    searcher._add_estimated_cost(out["by_model"], "model", filters, price_table)
-    out["estimated_cost"] = sum(r["estimated_cost"] or 0.0 for r in out["by_model"])
-    out["unpriced_models"] = sorted({m for r in out["by_model"] for m in r["unpriced_models"]})
+def _total_cost(
+    by_model: Sequence[records.Priced[records.ModelTokens]], price_table: _Prices | None
+) -> tuple[float | None, tuple[str, ...] | None]:
+    """The models' total estimated USD and their sorted unpriced models; None and None without a price table."""
+    unpriced = tuple(sorted({m for r in by_model for m in r.unpriced_models or ()}))
+    return (sum((r.estimated_cost or 0.0 for r in by_model), 0.0), unpriced) if price_table else (None, None)
 
 
-def format_analytics(data: dict) -> str:
-    """Format analytics dict as readable CLI output."""
-    lines = []
+def format_analytics(data: records.Analytics) -> str:
+    """Format analytics record as readable CLI output."""
+    lines: list[str] = []
 
-    period = data.get("period", "all time")
+    period = data.period
     lines.append(f"\nSession analytics — {period}")
     lines.append("═" * 50)
 
     # Overview
-    ov = data.get("overview", {})
-    total = ov.get("total_sessions", 0)
+    ov = data.overview
+    total = ov.total_sessions
     lines.append(
-        f"\n  📊 {total} sessions · {_hours(ov.get('total_active_minutes'))}h active "
-        f"({_hours(ov.get('total_minutes'))}h wall-clock) · "
-        f"avg {ov.get('avg_active_minutes') or 0}min active/session · "
-        f"avg {ov.get('avg_exchanges') or 0} exchanges"
+        f"\n  📊 {total} sessions · {_hours(ov.total_active_minutes)}h active "
+        f"({_hours(ov.total_minutes)}h wall-clock) · "
+        f"avg {ov.avg_active_minutes or 0}min active/session · "
+        f"avg {ov.avg_exchanges or 0} exchanges"
     )
 
     # Time per client
-    tpc = data.get("time_per_client", [])
+    tpc = data.time_per_client
     if tpc:
         lines.append("\n  ⏱  Time per client")
         lines.append(f"  {'─' * 46}")
         for r in tpc:
             lines.append(
-                f"  {r['client']:25s}  {r['sessions']:>4d} sessions  {_active_wall(r, 'total_minutes', 6)}  "
-                f"avg {r['avg_exchanges']} exchanges"
+                f"  {r.client:25s}  {r.sessions:>4d} sessions  {_active_wall(r, r.total_minutes, 6)}  "
+                f"avg {r.avg_exchanges} exchanges"
             )
 
     # By project
-    bp = data.get("by_project", [])
+    bp = data.by_project
     if bp:
         lines.append("\n  📁 By project")
         lines.append(f"  {'─' * 46}")
         for r in bp:
-            lines.append(
-                f"  {r['project_name']:25s}  {r['sessions']:>4d} sessions  {_active_wall(r, 'total_minutes', 6)}"
-            )
+            lines.append(f"  {r.project_name:25s}  {r.sessions:>4d} sessions  {_active_wall(r, r.total_minutes, 6)}")
 
     lines.extend(_format_breakdowns(data))
 
     # Daily trend
-    dt = data.get("daily_trend", [])
+    dt = data.daily_trend
     if dt:
         lines.append("\n  📈 Daily trend (last 14 days)")
         lines.append(f"  {'─' * 46}")
         for r in dt:
-            bar = "█" * min(int((r["active_minutes"] or 0) / 15), 40)
-            lines.append(f"  {r['day']}  {r['sessions']:>3d} sessions  {_active_wall(r, 'minutes', 5)}  {bar}")
+            bar = "█" * min(int((r.active_minutes or 0) / 15), 40)
+            lines.append(f"  {r.day}  {r.sessions:>3d} sessions  {_active_wall(r, r.minutes, 5)}  {bar}")
 
     # Top tools
-    tt = data.get("top_tools", [])
+    tt = data.top_tools
     if tt:
         lines.append("\n  🔧 Top tools")
         lines.append(f"  {'─' * 46}")
         for r in tt:
-            lines.append(f"  {r['tool_name']:25s}  {r['total']:>6d} uses  ({r['session_count']} sessions)")
+            lines.append(f"  {r.tool_name:25s}  {r.total:>6d} uses  ({r.session_count} sessions)")
 
     # Tool trends
-    trends = data.get("tool_trends", [])
+    trends = data.tool_trends
     if trends:
         lines.append("\n  📊 Tool trends (this week vs last)")
         lines.append(f"  {'─' * 46}")
         for r in trends:
-            tw = r["this_week"] or 0
-            lw = r["last_week"] or 0
+            tw = r.this_week or 0
+            lw = r.last_week or 0
             if lw > 0:
                 pct = round((tw - lw) / lw * 100)
                 arrow = "↑" if pct > 0 else ("↓" if pct < 0 else "→")
@@ -564,33 +571,30 @@ def format_analytics(data: dict) -> str:
                 change = "NEW"
             else:
                 change = ""
-            lines.append(f"  {r['tool_name']:25s}  {tw:>5d} (was {lw:>5d})  {change}")
+            lines.append(f"  {r.tool_name:25s}  {tw:>5d} (was {lw:>5d})  {change}")
 
     # Top topics
-    topics = data.get("top_topics", [])
+    topics = data.top_topics
     if topics:
         lines.append("\n  💬 Most discussed topics")
         lines.append(f"  {'─' * 46}")
         for r in topics[:10]:
-            lines.append(f"  {r['mentions']:>3d}×  {r['topic']}")
+            lines.append(f"  {r.mentions:>3d}×  {r.topic}")
 
     return "\n".join(lines)
 
 
-def _hours(minutes) -> float:
+def _hours(minutes: int | None) -> float:
     """Minutes as hours to one decimal; 0 (shown as `0`) when there are none."""
     return round(minutes / 60, 1) if minutes else 0
 
 
-def _active_wall(row: dict, wall_key: str, width: int) -> str:
-    """A row's active hours, then its wall-clock hours (from `wall_key`) in
-    parentheses, e.g. `   1.2h active (1.6h wall-clock)`."""
-    active = (row.get("active_minutes") or 0) / 60
-    wall = (row[wall_key] or 0) / 60
-    return f"{active:>{width}.1f}h active ({wall:.1f}h wall-clock)"
+def _active_wall(row: _Timed, wall_minutes: int | None, width: int) -> str:
+    """A row's active hours, then its wall-clock hours in parentheses, e.g. `   1.2h active (1.6h wall-clock)`."""
+    return f"{(row.active_minutes or 0) / 60:>{width}.1f}h active ({(wall_minutes or 0) / 60:.1f}h wall-clock)"
 
 
-def _format_section(title: str, rows: list[dict], cells, cost_cell=None) -> list[str]:
+def _format_section(title: str, rows: Sequence[_T], cells: _Cell[_T], cost_cell: _Cell[_T] | None = None) -> list[str]:
     """One S2 breakdown section; `cells(row)` renders a row's own columns,
     `cost_cell(row)`, when given, the trailing est_cost column."""
     if not rows:
@@ -601,7 +605,7 @@ def _format_section(title: str, rows: list[dict], cells, cost_cell=None) -> list
     return lines
 
 
-def _format_breakdowns(data: dict) -> list[str]:
+def _format_breakdowns(data: records.Analytics) -> list[str]:
     """Render analytics()'s S2 breakdowns (env, model, skill, MCP server).
     Cost follows `sessions cost` (N4): shown only when analytics() was given
     a price table, never as zero, with `*` marking unpriced models."""
@@ -609,36 +613,37 @@ def _format_breakdowns(data: dict) -> list[str]:
         from .cli import _env_label, _format_cost
     except ImportError:
         from cli import _env_label, _format_cost
-    show_cost = "estimated_cost" in data
-    cost_cell = _format_cost if show_cost else None
-    lines = [f"\n  💲 Estimated cost: {_format_cost(data)}"] if show_cost else []
+
+    def cost_cell(r: records.Priced[records.EnvTime] | records.Priced[records.ModelTokens] | records.Analytics) -> str:
+        return _format_cost(r.estimated_cost, r.unpriced_models)
+
+    show_cost = data.estimated_cost is not None
+    lines = [f"\n  💲 Estimated cost: {cost_cell(data)}"] if show_cost else []
     lines += _format_section(
         "🌐 By environment",
-        data.get("by_env", []),
+        data.by_env,
         lambda r: (
-            f"  {_env_label(r['env'] or '(none)'):25s}  {r['sessions']:>4d} sessions  "
-            f"{_active_wall(r, 'total_minutes', 6)}"
+            f"  {_env_label(r.row.env or '(none)'):25s}  {r.row.sessions:>4d} sessions  "
+            f"{_active_wall(r.row, r.row.total_minutes, 6)}"
         ),
-        cost_cell,
+        cost_cell if show_cost else None,
     )
     lines += _format_section(
         "🧠 By model",
-        data.get("by_model", []),
-        lambda r: f"  {r['model'][:25]:25s}  {r['sessions']:>4d} sessions  {r['total_tokens'] or 0:>14,} tokens",
-        cost_cell,
+        data.by_model,
+        lambda r: f"  {r.row.model[:25]:25s}  {r.row.sessions:>4d} sessions  {r.row.total_tokens or 0:>14,} tokens",
+        cost_cell if show_cost else None,
     )
     lines += _format_section(
         "🧩 By skill",
-        data.get("by_skill", []),
-        lambda r: f"  {r['skill_name'][:25]:25s}  {r['sessions']:>4d} sessions  {r['uses']:>6d} uses",
+        data.by_skill,
+        lambda r: f"  {r.skill_name[:25]:25s}  {r.sessions:>4d} sessions  {r.uses:>6d} uses",
     )
     lines += _format_section(
         "🔌 By MCP server",
-        data.get("by_mcp_server", []),
-        lambda r: (
-            f"  {r['server'][:25]:25s}  {r['calls']:>6d} calls  {r['tools']:>3d} tools  ({r['sessions']} sessions)"
-        ),
+        data.by_mcp_server,
+        lambda r: f"  {r.server[:25]:25s}  {r.calls:>6d} calls  {r.tools:>3d} tools  ({r.sessions} sessions)",
     )
-    if show_cost and data["unpriced_models"]:
+    if show_cost and data.unpriced_models:
         lines.append("\n  * excludes models not in price_table")
     return lines

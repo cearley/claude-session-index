@@ -10,18 +10,24 @@ entry point now points at cli.main too -- see pyproject.toml).
 import json
 import os
 import sqlite3
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import MappingProxyType
+from typing import TYPE_CHECKING, cast
 
 try:
-    from . import config
+    from . import config, records
     from .sql import SearchSQL, Template
     from .sql import connect as sql_connect
 except ImportError:
     import config
+    import records
     from sql import SearchSQL, Template
     from sql import connect as sql_connect
+
+if TYPE_CHECKING:
+    from .indexer import SessionIndexer as Indexer
 
 
 # A session's last activity: the column every period filter (--week, --month,
@@ -320,7 +326,10 @@ _ACTIVITY = Template(
     fixed={"project_label": PROJECT_LABEL, "project_join": PROJECT_JOIN},
     choices={
         f"{','.join(dims)}|{bounds}": {
-            **{slot: ", ".join(_ACTIVITY_DIMS[d][slot] for d in dims) for slot in _ACTIVITY_DIMS["day"]},
+            **{slot: ", ".join(_ACTIVITY_DIMS[d][slot] for d in dims) for slot in ("group_by", "order_by")},
+            "select_cols": ", ".join(
+                _ACTIVITY_DIMS[d]["select_cols"] if d in dims else f"NULL AS {d}" for d in _ACTIVITY_DIMS
+            ),
             "date_range": date_range,
         }
         for dims in (("day",), ("project",), ("day", "project"), ("project", "day"))
@@ -333,13 +342,13 @@ _ACTIVITY = Template(
 # midnight attributes all its tokens to the day it started (unlike
 # session_activity's exact per-day split -- see DOMAIN.md, Model usage).
 _COST_BY = {
-    "project": {"select_col": f"{PROJECT_LABEL} AS project", "col": PROJECT_KEY, "order_by": "total_tokens DESC"},
-    "model": {"select_col": "sm.model AS model", "col": "sm.model", "order_by": "total_tokens DESC"},
-    "env": {"select_col": "s.source_env AS env", "col": "s.source_env", "order_by": "total_tokens DESC"},
+    "project": {"select_col": PROJECT_LABEL, "col": PROJECT_KEY, "order_by": "total_tokens DESC"},
+    "model": {"select_col": "sm.model", "col": "sm.model", "order_by": "total_tokens DESC"},
+    "env": {"select_col": "s.source_env", "col": "s.source_env", "order_by": "total_tokens DESC"},
     "day": {
-        "select_col": "date(s.start_time, 'localtime') AS day",
+        "select_col": "date(s.start_time, 'localtime')",
         "col": "date(s.start_time, 'localtime')",
-        "order_by": "day DESC",
+        "order_by": "label DESC",
     },
 }
 _COST = Template(SearchSQL.cost, fixed={"usage_sums": _USAGE_SUMS, "project_join": PROJECT_JOIN}, choices=_COST_BY)
@@ -353,18 +362,18 @@ _COST_PER_MODEL = Template(
 # each; a session with none has no skill bucket.
 _FRICTION_BY = {
     "project": {
-        "select_col": f"{PROJECT_LABEL} AS project",
+        "select_col": PROJECT_LABEL,
         "col": PROJECT_KEY,
         "skill_join": "",
-        "order_by": "session_count DESC, project",
+        "order_by": "session_count DESC, label",
     },
     "skill": {
-        "select_col": "sk.skill_name AS skill",
+        "select_col": "sk.skill_name",
         "col": "sk.skill_name",
         "skill_join": (
             "JOIN (SELECT DISTINCT session_id, skill_name FROM session_skills) sk ON sk.session_id = s.session_id"
         ),
-        "order_by": "session_count DESC, skill",
+        "order_by": "session_count DESC, label",
     },
 }
 _FRICTION = Template(SearchSQL.friction, fixed={"project_join": PROJECT_JOIN}, choices=_FRICTION_BY)
@@ -374,20 +383,42 @@ _FIRST_TOOL_AUDIT = Template(SearchSQL.first_tool_audit)
 _MEMORY_REPORT = Template(SearchSQL.memory_report)
 
 
-def _model_rates(model: str, price_table: dict) -> dict | None:
+def _model_rates(model: str, price_table: Mapping[str, Mapping[str, float]]) -> Mapping[str, float] | None:
     """Rates for a model: exact or longest-prefix key in the price table."""
     matches = [k for k in price_table if model.startswith(k)]
     return price_table[max(matches, key=len)] if matches else None
 
 
-def _estimate_cost(row, rates: dict) -> float:
+def _estimate_cost(row: records.BucketModelUsage, rates: Mapping[str, float]) -> float:
     """USD for one row of token sums, with rates in USD per million tokens."""
     return (
-        row["input_tokens"] * rates.get("input", 0)
-        + row["output_tokens"] * rates.get("output", 0)
-        + row["cache_creation_input_tokens"] * rates.get("cache_write", 0)
-        + row["cache_read_input_tokens"] * rates.get("cache_read", 0)
+        row.input_tokens * rates.get("input", 0)
+        + row.output_tokens * rates.get("output", 0)
+        + row.cache_creation_input_tokens * rates.get("cache_write", 0)
+        + row.cache_read_input_tokens * rates.get("cache_read", 0)
     ) / 1_000_000
+
+
+def usage_per_model(conn: sqlite3.Connection, group: str, filters: Filters) -> list[records.BucketModelUsage]:
+    """Token sums per (bucket, model) pair under `filters`, bucketed as `sessions cost --by group`."""
+    sql = _COST_PER_MODEL.render(filters, group)
+    return records.rows_as(records.BucketModelUsage, conn.execute(sql, filters.params))
+
+
+def estimate_costs(
+    per_model_rows: Iterable[records.BucketModelUsage], price_table: Mapping[str, Mapping[str, float]]
+) -> tuple[dict[str | None, float], dict[str | None, tuple[str, ...]]]:
+    """Price each (bucket, model) pair separately (rates are per model; a bucket can mix models): the USD per
+    bucket with a priced model, and per bucket the sorted models that have tokens but no price."""
+    costs: dict[str | None, float] = {}
+    unpriced: dict[str | None, list[str]] = {}
+    for r in per_model_rows:
+        rates = _model_rates(r.model, price_table)
+        if rates is not None:
+            costs[r.bucket] = costs.get(r.bucket, 0.0) + _estimate_cost(r, rates)
+        elif r.total_tokens:
+            unpriced.setdefault(r.bucket, []).append(r.model)
+    return costs, {bucket: tuple(sorted(models)) for bucket, models in unpriced.items()}
 
 
 def _role_filter(mine: bool, claude: bool) -> str | None:
@@ -420,7 +451,7 @@ class SessionSearch:
 
     def search(
         self, query: str, limit: int = 20, mine: bool = False, claude: bool = False, include_automated: bool = False
-    ) -> list[dict]:
+    ) -> list[records.SearchHit]:
         """Full-text search across session content.
 
         By default searches every role (user/assistant/summary -- N1, fixes G1).
@@ -438,29 +469,29 @@ class SessionSearch:
         # (best-ranked) is kept, so the candidate pool must be wider than `limit`.
         params = [fts_query, role, role, 1 if include_automated else 0, limit * 4]
 
-        matches = []
-        seen = set()
-        for row in self.db.execute(SearchSQL.search_content, params).fetchall():
-            if row["session_id"] in seen:
+        matches: list[records.ContentMatch] = []
+        seen: set[str] = set()
+        for match in records.rows_as(records.ContentMatch, self.db.execute(SearchSQL.search_content, params)):
+            if match.session_id in seen:
                 continue
-            seen.add(row["session_id"])
-            matches.append(row)
+            seen.add(match.session_id)
+            matches.append(match)
             if len(matches) >= limit:
                 break
 
-        results = []
+        results: list[records.SearchHit] = []
         for match in matches:
             srow = self.db.execute(
                 SearchSQL.search_result_session,
-                (match["session_id"],),
+                (match.session_id,),
             ).fetchone()
             if not srow:
                 continue
-            r = dict(srow)
-            r["snippet"] = match["snippet"]
-            r["matched_in"] = match["role"]
-            r["topics"] = self._get_topics(r["session_id"])
-            results.append(r)
+            session = records.row_as(records.SearchSession, srow)
+            topics = self._get_topics(session.session_id)
+            results.append(
+                records.SearchHit(session=session, snippet=match.snippet, matched_in=match.role, topics=topics)
+            )
         return results
 
     def find(
@@ -482,7 +513,7 @@ class SessionSearch:
         branch: str | None = None,
         include_automated: bool = False,
         limit: int = 20,
-    ) -> list[dict]:
+    ) -> list[records.FoundSession]:
         """Filter sessions by various criteria."""
         f = (
             Filters()
@@ -502,39 +533,31 @@ class SessionSearch:
             .env(self.db, env)
             .like("branch", branch)
         )
-        rows = self.db.execute(_FIND.render(f), [*f.params, limit]).fetchall()
-
-        results = []
-        for row in rows:
-            r = dict(row)
-            r["topics"] = self._get_topics(row["session_id"])
-            results.append(r)
-        return results
+        rows = records.rows_as(records.FindSession, self.db.execute(_FIND.render(f), [*f.params, limit]))
+        return [records.FoundSession(session=row, topics=self._get_topics(row.session_id)) for row in rows]
 
     def resolve_session_prefix(self, sid: str) -> str | None:
         """See `resolve_session_id`: prefix lookup used by every command that
         takes a session ID. Raises AmbiguousSessionId on several matches."""
         return resolve_session_id(self.db, sid)
 
-    def session_header(self, session_id: str) -> dict | None:
+    def session_header(self, session_id: str) -> records.SessionHeader | None:
         """title_display/start_time/project_name for one session's header
         banner (e.g. `sessions topics`'s box-drawing header)."""
         row = self.db.execute(SearchSQL.session_header, (session_id,)).fetchone()
-        return dict(row) if row else None
+        return records.row_as(records.SessionHeader, row) if row else None
 
-    def topics(self, session_id: str) -> list[dict]:
+    def topics(self, session_id: str) -> list[records.TopicEntry]:
         """Get topic timeline for a session."""
-        rows = self.db.execute(
-            SearchSQL.topic_timeline,
-            (session_id,),
-        ).fetchall()
-        return [dict(r) for r in rows]
+        return records.rows_as(records.TopicEntry, self.db.execute(SearchSQL.topic_timeline, (session_id,)))
 
-    def recent(self, n: int = 10, env: str | None = None, include_automated: bool = False) -> list[dict]:
+    def recent(
+        self, n: int = 10, env: str | None = None, include_automated: bool = False
+    ) -> list[records.FoundSession]:
         """Get N most recent sessions."""
         return self.find(limit=n, env=env, include_automated=include_automated)
 
-    def stats(self) -> dict:
+    def stats(self) -> records.DbStats | records.StatsUnavailable:
         """Get overall statistics."""
         try:
             from session_index.indexer import SessionIndexer
@@ -545,67 +568,51 @@ class SessionSearch:
                 try:
                     from session_indexer import SessionIndexer
                 except ImportError:
-                    return {"error": "SessionIndexer not available"}
-        indexer = SessionIndexer(self.db_path)
+                    return records.StatsUnavailable(error="SessionIndexer not available")
+        indexer = cast("Indexer", SessionIndexer(self.db_path))  # the last fallback may not resolve
         indexer.conn = self.db
         return indexer.get_stats()
 
-    def tools_usage(self, tool_name: str | None = None, limit: int = 20) -> list[dict]:
-        """Find sessions using a specific tool, or show top tools."""
-        if tool_name:
-            rows = self.db.execute(
-                SearchSQL.sessions_using_tool,
-                (f"%{tool_name}%", limit),
-            ).fetchall()
-        else:
-            rows = self.db.execute(
-                SearchSQL.top_tools,
-                (limit,),
-            ).fetchall()
-        return [dict(r) for r in rows]
+    def sessions_using_tool(self, tool_name: str, limit: int = 20) -> list[records.ToolSession]:
+        """Sessions using a tool whose name contains `tool_name`, most uses first."""
+        return records.rows_as(
+            records.ToolSession, self.db.execute(SearchSQL.sessions_using_tool, (f"%{tool_name}%", limit))
+        )
 
-    def skills_usage(self, skill_name: str | None = None, limit: int = 20) -> list[dict]:
-        """Find sessions using a specific skill/slash command, or show top skills."""
-        if skill_name:
-            rows = self.db.execute(
-                SearchSQL.sessions_using_skill,
-                (f"%{skill_name}%", limit),
-            ).fetchall()
-        else:
-            rows = self.db.execute(
-                SearchSQL.top_skills,
-                (limit,),
-            ).fetchall()
-        return [dict(r) for r in rows]
+    def top_tools(self, limit: int = 20) -> list[records.ToolTotal]:
+        """The most-used tools across all sessions."""
+        return records.rows_as(records.ToolTotal, self.db.execute(SearchSQL.top_tools, (limit,)))
 
-    def files_usage(
-        self,
-        path_substring: str | None = None,
-        session_id: str | None = None,
-        limit: int = 20,
-        include_automated: bool = False,
-    ) -> list[dict]:
-        """Sessions that touched a given file, newest first, or everything
-        touched in one session (N2, fixes G2, serves UC2). The path search
-        leaves automated sessions out unless `include_automated`; naming one
-        session lists its files whatever its flag."""
-        if session_id:
-            rows = self.db.execute(
-                SearchSQL.files_in_session,
-                (session_id,),
-            ).fetchall()
-            return [dict(r) for r in rows]
+    def sessions_using_skill(self, skill_name: str, limit: int = 20) -> list[records.SkillSession]:
+        """Sessions using a skill/slash command whose name contains `skill_name`, most uses first."""
+        return records.rows_as(
+            records.SkillSession, self.db.execute(SearchSQL.sessions_using_skill, (f"%{skill_name}%", limit))
+        )
 
+    def top_skills(self, limit: int = 20) -> list[records.SkillTotal]:
+        """The most-used skills/slash commands across all sessions."""
+        return records.rows_as(records.SkillTotal, self.db.execute(SearchSQL.top_skills, (limit,)))
+
+    def files_in_session(self, session_id: str) -> list[records.SessionFile]:
+        """Everything one session touched (N2, fixes G2, serves UC2), whatever
+        the session's automated flag."""
+        return records.rows_as(records.SessionFile, self.db.execute(SearchSQL.files_in_session, (session_id,)))
+
+    def sessions_touching_path(
+        self, path_substring: str | None = None, limit: int = 20, include_automated: bool = False
+    ) -> list[records.FileMatch]:
+        """Sessions that touched a path containing `path_substring` (every
+        path if None), newest first (N2, fixes G2, serves UC2). Automated
+        sessions are left out unless `include_automated`."""
         like = _like_contains(path_substring) if path_substring else "%"
-        rows = self.db.execute(
-            SearchSQL.sessions_touching_path,
-            (like, like, 1 if include_automated else 0, limit),
-        ).fetchall()
-        return [dict(r) for r in rows]
+        return records.rows_as(
+            records.FileMatch,
+            self.db.execute(SearchSQL.sessions_touching_path, (like, like, 1 if include_automated else 0, limit)),
+        )
 
     def activity(
         self,
-        by: str = "day",
+        by: Sequence[records.ActivityDim] = (records.ActivityDim.DAY,),
         start: str | None = None,
         end: str | None = None,
         project: str | None = None,
@@ -613,75 +620,50 @@ class SessionSearch:
         client: str | None = None,
         include_automated: bool = False,
         limit: int = 200,
-    ) -> list[dict]:
+    ) -> list[records.ActivityRow]:
         """Active minutes grouped by local day and/or project (N5, serves
         UC3 -- "what have I been working on"). Each row carries session_ids
         as evidence: the sessions that make up that bucket's total, traceable
         back via `sessions resume`/`sessions context`."""
-        dims = dict.fromkeys(c for c in by.split(",") if c in _ACTIVITY_DIMS)
+        dims = dict.fromkeys(c for c in by if c in _ACTIVITY_DIMS)
         f = Filters().like("project", project).value("project_id", project_id).like("client", client)
         f.automated(include_automated)
         bounds = {name: d for name, d in (("from", start), ("to", end)) if d}
-        rows = self.db.execute(
-            _ACTIVITY.render(f, f"{','.join(dims) or 'day'}|{','.join(bounds)}"),
-            [*f.params, *bounds.values(), limit],
-        ).fetchall()
-        return [dict(r) for r in rows]
+        sql = _ACTIVITY.render(f, f"{','.join(dims) or 'day'}|{','.join(bounds)}")
+        return records.rows_as(records.ActivityRow, self.db.execute(sql, [*f.params, *bounds.values(), limit]))
 
     def cost(
         self,
-        by: str = "model",
+        by: records.CostGrouping = records.CostGrouping.MODEL,
         since: str | None = None,
         include_automated: bool = False,
-        price_table: dict | None = None,
+        price_table: Mapping[str, Mapping[str, float]] | None = None,
         limit: int = 200,
-    ) -> list[dict]:
-        """Token usage from session_models grouped by project, model, env or
-        day (N4). Each row carries the four usage sums, session_count and
-        cache_hit_rate (cache_read / (cache_read + input), None when both are
-        0). With a non-empty price_table, rows also get estimated_cost (None
-        if none of the bucket's models is priced) and unpriced_models; without
-        one, those keys are absent. `since` filters on the session's last
-        activity (LAST_ACTIVE)."""
-        group = by if by in _COST_BY else "model"
+    ) -> list[records.CostLine]:
+        """Token usage from session_models grouped by project, model, env or day (N4). Each row carries the
+        four usage sums, session_count and cache_hit_rate (cache_read / (cache_read + input), None when both
+        are 0). With a non-empty price_table, rows also get estimated_cost (None if none of the bucket's
+        models is priced) and unpriced_models; without one, both are None. `since` filters on the session's
+        last activity (LAST_ACTIVE)."""
+        group = by if by in _COST_BY else records.CostGrouping.MODEL
         f = Filters().since(since).automated(include_automated)
-        rows = self.db.execute(_COST.render(f, group), [*f.params, limit]).fetchall()
-
-        results = [dict(r) for r in rows]
-        if price_table:
-            self._add_estimated_cost(results, group, f, price_table)
-        for d in results:
-            del d["_key"]
-            denom = d["cache_read_input_tokens"] + d["input_tokens"]
-            d["cache_hit_rate"] = d["cache_read_input_tokens"] / denom if denom else None
-        return results
-
-    def _add_estimated_cost(self, rows: list[dict], group: str, filters: Filters, price_table: dict) -> None:
-        """Price each (bucket, model) pair separately -- rates are per model,
-        and a project/env/day bucket can mix models. A row is matched on its
-        `_key` (the grouping key) when it has one, else on its `group` value."""
-        per_model = self.db.execute(_COST_PER_MODEL.render(filters, group), filters.params).fetchall()
-
-        costs: dict = {}
-        unpriced: dict = {}
-        for r in per_model:
-            rates = _model_rates(r["model"], price_table)
-            if rates is not None:
-                costs[r["bucket"]] = costs.get(r["bucket"], 0.0) + _estimate_cost(r, rates)
-            elif r["total_tokens"]:
-                unpriced.setdefault(r["bucket"], []).append(r["model"])
-        for row in rows:
-            key = row.get("_key", row[group])
-            row["estimated_cost"] = costs.get(key)
-            row["unpriced_models"] = sorted(unpriced.get(key, []))
+        costs, unpriced = estimate_costs(usage_per_model(self.db, group, f), price_table) if price_table else ({}, {})
+        lines: list[records.CostLine] = []
+        for r in records.rows_as(records.CostRow, self.db.execute(_COST.render(f, group), [*f.params, limit])):
+            denom = r.cache_read_input_tokens + r.input_tokens
+            rate = r.cache_read_input_tokens / denom if denom else None
+            usd = costs.get(r.group_key)
+            missing = unpriced.get(r.group_key, ()) if price_table else None
+            lines.append(records.CostLine(row=r, cache_hit_rate=rate, estimated_cost=usd, unpriced_models=missing))
+        return lines
 
     def friction(
         self,
-        by: str = "project",
+        by: records.FrictionGrouping = records.FrictionGrouping.PROJECT,
         since: str | None = None,
         include_automated: bool = False,
         limit: int = 200,
-    ) -> list[dict]:
+    ) -> list[records.FrictionRow]:
         """Per project or skill (N8, AC-N8-1): how many sessions had at
         least one interrupt, tool error, AskUserQuestion call and correction
         (`interrupted`, `tool_errored`, `asked_user`, `corrected`), out of
@@ -689,10 +671,9 @@ class SessionSearch:
         session is counted once per skill it used. Rows not re-parsed since
         N8 (counts still NULL) are left out. `since` filters on the session's
         last activity (LAST_ACTIVE)."""
-        group = by if by in _FRICTION_BY else "project"
+        group = by if by in _FRICTION_BY else records.FrictionGrouping.PROJECT
         f = Filters().since(since).automated(include_automated)
-        rows = self.db.execute(_FRICTION.render(f, group), [*f.params, limit]).fetchall()
-        return [dict(r) for r in rows]
+        return records.rows_as(records.FrictionRow, self.db.execute(_FRICTION.render(f, group), [*f.params, limit]))
 
     def first_tool_audit(
         self,
@@ -703,7 +684,7 @@ class SessionSearch:
         project_id: str | None = None,
         include_automated: bool = False,
         limit: int = 50,
-    ) -> list[dict]:
+    ) -> list[records.FirstToolMiss]:
         """Sessions where no tool name matching `match` (substring) appears
         among their first `within` `kind='tool'` events (N7, AC-N7-1).
         `before_edit` narrows that window further to tool calls before the
@@ -712,11 +693,11 @@ class SessionSearch:
         rows not yet re-parsed since N7) are never listed."""
         f = Filters().like("project", project).value("project_id", project_id).automated(include_automated)
         edited = 1 if before_edit else 0
-        rows = self.db.execute(
+        cursor = self.db.execute(
             _FIRST_TOOL_AUDIT.render(f),
             [within, _like_contains(match), edited, edited, *f.params, limit],
-        ).fetchall()
-        return [dict(r) for r in rows]
+        )
+        return records.rows_as(records.FirstToolMiss, cursor)
 
     def memory_report(
         self,
@@ -724,7 +705,7 @@ class SessionSearch:
         within: int = 10,
         include_automated: bool = False,
         match: str = "basic-memory",
-    ) -> list[dict]:
+    ) -> list[records.MemoryUse]:
         """Per-session memory-workflow overhead (N9, AC-N9-1): `tool_calls`
         (`kind='tool'` events), `memory_calls` (those whose name contains
         `match`) and `memory_first_k` (memory calls among the first `within`
@@ -733,8 +714,9 @@ class SessionSearch:
         else start_time)."""
         f = Filters().since(since).automated(include_automated)
         pattern = _like_contains(match)
-        rows = self.db.execute(_MEMORY_REPORT.render(f), [pattern, pattern, within, *f.params]).fetchall()
-        return [dict(r) for r in rows]
+        return records.rows_as(
+            records.MemoryUse, self.db.execute(_MEMORY_REPORT.render(f), [pattern, pattern, within, *f.params])
+        )
 
     def latest_compaction_summary(self, session_id: str) -> str | None:
         """The most recent compaction-summary topic for a session, if any
@@ -747,10 +729,6 @@ class SessionSearch:
         ).fetchone()
         return row["topic"] if row else None
 
-    def _get_topics(self, session_id: str) -> list[dict]:
+    def _get_topics(self, session_id: str) -> tuple[records.TopicBrief, ...]:
         """Get topics for a session (compact)."""
-        rows = self.db.execute(
-            SearchSQL.topics_compact,
-            (session_id,),
-        ).fetchall()
-        return [dict(r) for r in rows]
+        return tuple(records.rows_as(records.TopicBrief, self.db.execute(SearchSQL.topics_compact, (session_id,))))

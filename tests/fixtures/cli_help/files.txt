@@ -1,0 +1,12 @@
+usage: sessions "query" | sessions <command> [options] files [-h] [--session ID]
+                                                             [--include-automated] [-n LIMIT]
+                                                             [path]
+
+positional arguments:
+  path                  File path substring
+
+options:
+  -h, --help            show this help message and exit
+  --session ID          List files touched in one session
+  --include-automated   Include scratch/SDK/near-empty sessions
+  -n LIMIT, --limit LIMIT

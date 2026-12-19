@@ -172,7 +172,7 @@ def test_audit_match_underscore_is_literal(indexer, project_dir):
     indexer.index_session(file_path=str(write_session(project_dir, "lookalike", ["mcp__other__bmXsearch"])))
     searcher = _searcher(indexer.db_path)
     try:
-        listed = {r["session_id"] for r in searcher.first_tool_audit("bm_search")}
+        listed = {r.session_id for r in searcher.first_tool_audit("bm_search")}
     finally:
         searcher.close()
     assert listed == {"lookalike"}
