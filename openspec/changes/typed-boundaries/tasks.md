@@ -57,14 +57,14 @@ the complexity threshold needs changes, the work stops and the question goes bac
 
 ## 3. Typed CLI arguments (commit 3, `refactor:`)
 
-- [ ] 3.1 Write the mapping tests (D2):
+- [x] 3.1 Write the mapping tests (D2):
   - `args_as` builds a record from a matching namespace, and names the missing and extra names;
   - every subcommand's minimal command line maps to its record, and so does `--project .` for each of the five
     commands that take it;
   - the scan fails if a `_cmd_*` handler doesn't call `args_as`, or reads `args.` anywhere else.
 
   Watch them fail, then add `args_as` and the records (D1).
-- [ ] 3.2 Make `_resolve_dot_project` always set `project_id`, and `_cost_since` take values (D3). Then convert
+- [x] 3.2 Make `_resolve_dot_project` always set `project_id`, and `_cost_since` take values (D3). Then convert
   every handler, and update the tests that build fake namespaces (D8). Verify:
   - the suite and the characterization tests pass;
   - `cli.py` hasn't grown;
@@ -72,7 +72,7 @@ the complexity threshold needs changes, the work stops and the question goes bac
   - the comparison reports IDENTICAL;
   - script mode runs a search, `stats` and `cost`.
 
-  Record the pyright total against the target.
+  Record the pyright total against the target. *Recorded: 639, against the target of ≤ 700.*
 
 ## 4. Wrap-up (commit 4, `docs:`)
 

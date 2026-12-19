@@ -46,7 +46,6 @@ import sys
 from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import cast
 
 try:
     from . import config, records
@@ -245,14 +244,14 @@ def _minutes_to_hhmm(minutes: int) -> str:
     return f"{h:02d}:{m:02d}"
 
 
-def _activity_date_range(args) -> tuple[str | None, str | None]:
+def _activity_date_range(a: records.ActivityArgs) -> tuple[str | None, str | None]:
     """Resolve --week/--last-week/--from/--to into (start, end) ISO dates."""
-    if args.from_date or args.to_date:
-        return args.from_date, args.to_date
+    if a.from_date or a.to_date:
+        return a.from_date, a.to_date
     today = datetime.now().date()
-    if args.last_week:
+    if a.last_week:
         return (today - timedelta(days=13)).isoformat(), (today - timedelta(days=7)).isoformat()
-    if args.week:
+    if a.week:
         return (today - timedelta(days=6)).isoformat(), today.isoformat()
     return None, None
 
@@ -326,9 +325,9 @@ def _print_activity(
         _print_activity_table(rows, dims)
 
 
-def _cost_since(args) -> str | None:
+def _cost_since(days: int | None, *, week: bool = False, month: bool = False) -> str | None:
     """Resolve --week/--month/--days into a UTC cutoff (search.period_cutoff)."""
-    days = args.days or (7 if args.week else 30 if args.month else None)
+    days = days or (7 if week else 30 if month else None)
     return period_cutoff(days) if days else None
 
 
@@ -394,13 +393,15 @@ def _print_memory_report(rows: list[MemoryUse], within: int, limit: int) -> None
     print("\n  Token cost per call isn't shown: tool-result sizes aren't indexed.")
 
 
-def _resolve_dot_project(args) -> None:
+def _resolve_dot_project(args: argparse.Namespace) -> None:
     """If --project was given as '.', resolve the current folder's git-root (or
     plain) identity and route it through the exact `project_id` filter instead of
     the substring `--project` one, which `.` would rarely match (F5, fixes B6/G6
-    -- `sessions find --project .`). Sets `args.project_id`; clears `args.project`
-    so the two filters don't conflict."""
-    if getattr(args, "project", None) != ".":
+    -- `sessions find --project .`). Sets `args.project_id` (None unless '.') on every
+    namespace with a `project`; clears `args.project` so the two filters don't conflict."""
+    if "project" in vars(args):
+        args.project_id = None
+    if vars(args).get("project") != ".":
         return
 
     try:
@@ -469,56 +470,58 @@ def _print_search_context(session_id: str, query: str, db_path) -> None:
         print(f"    └{'─' * 42}")
 
 
-def _cmd_search(args) -> None:
-    if not args.query.strip():
+def _cmd_search(args: argparse.Namespace) -> None:
+    a = records.args_as(records.SearchArgs, args)
+    if not a.query.strip():
         print("Search query is empty.", file=sys.stderr)
         sys.exit(2)
-    searcher = SessionSearch(db_path=args.db_path)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
-        results = searcher.search(
-            args.query, args.limit, mine=args.mine, claude=args.claude, include_automated=args.include_automated
-        )
+        results = searcher.search(a.query, a.limit, mine=a.mine, claude=a.claude, include_automated=a.include_automated)
         if not results:
-            print(f"No results for: {args.query}")
+            print(f"No results for: {a.query}")
             return
-        print(f'\n🔍 {len(results)} results for "{args.query}"\n')
+        print(f'\n🔍 {len(results)} results for "{a.query}"\n')
         for r in results:
             print(format_result(r))
-            if args.context:
-                _print_search_context(r.session.session_id, args.query, args.db_path)
+            if a.context:
+                _print_search_context(r.session.session_id, a.query, a.db_path)
             print()
     finally:
         searcher.close()
 
 
-def _cmd_context(args) -> None:
-    result = get_context(args.session_id, query=args.query, limit=args.limit, db_path=args.db_path)
+def _cmd_context(args: argparse.Namespace) -> None:
+    a = records.args_as(records.ContextArgs, args)
+    result = get_context(a.session_id, query=a.query, limit=a.limit, db_path=a.db_path)
     print(format_context(result))
 
 
-def _cmd_analytics(args) -> None:
-    env = _resolve_env(args.env, args.db_path) if getattr(args, "env", None) else None
+def _cmd_analytics(args: argparse.Namespace) -> None:
+    a = records.args_as(records.AnalyticsArgs, args)
+    env = _resolve_env(a.env, a.db_path) if a.env else None
     result = analytics(
-        client=args.client,
-        project=args.project,
-        project_id=getattr(args, "project_id", None),
-        week=args.week,
-        month=args.month,
+        client=a.client,
+        project=a.project,
+        project_id=a.project_id,
+        week=a.week,
+        month=a.month,
         env=env,
-        include_automated=args.include_automated,
-        db_path=args.db_path,
+        include_automated=a.include_automated,
+        db_path=a.db_path,
         price_table=config.get_price_table(),
     )
     print(format_analytics(result))
 
 
-def _cmd_recent(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_recent(args: argparse.Namespace) -> None:
+    a = records.args_as(records.RecentArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
-        env = _resolve_env(args.env, args.db_path) if getattr(args, "env", None) else None
-        results = searcher.recent(args.n, env=env, include_automated=args.include_automated)
+        env = _resolve_env(a.env, a.db_path) if a.env else None
+        results = searcher.recent(a.n, env=env, include_automated=a.include_automated)
         print(f"\n📋 Last {len(results)} sessions\n")
         for r in results:
             print(format_result(r))
@@ -527,28 +530,29 @@ def _cmd_recent(args) -> None:
         searcher.close()
 
 
-def _cmd_find(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_find(args: argparse.Namespace) -> None:
+    a = records.args_as(records.FindArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
-        env = _resolve_env(args.env, args.db_path) if getattr(args, "env", None) else None
+        env = _resolve_env(a.env, a.db_path) if a.env else None
         results = searcher.find(
-            client=args.client,
-            tag=args.tag,
-            tool=args.tool,
-            agent=args.agent,
-            skill=args.skill,
-            file=args.file,
-            date=args.date,
-            week=args.week,
-            days=getattr(args, "days", None),
-            project=args.project,
-            project_id=getattr(args, "project_id", None),
-            exclude_project=getattr(args, "exclude_project", None),
-            has_compaction=True if args.compacted else None,
+            client=a.client,
+            tag=a.tag,
+            tool=a.tool,
+            agent=a.agent,
+            skill=a.skill,
+            file=a.file,
+            date=a.date,
+            week=a.week,
+            days=a.days,
+            project=a.project,
+            project_id=a.project_id,
+            exclude_project=a.exclude_project,
+            has_compaction=True if a.compacted else None,
             env=env,
-            include_automated=args.include_automated,
-            limit=args.limit,
+            include_automated=a.include_automated,
+            limit=a.limit,
         )
         if not results:
             print("No sessions match those filters.")
@@ -561,35 +565,35 @@ def _cmd_find(args) -> None:
         searcher.close()
 
 
-def _cmd_activity(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_activity(args: argparse.Namespace) -> None:
+    a = records.args_as(records.ActivityArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
-        start, end = _activity_date_range(args)
-        dims = cast("tuple[records.ActivityDim, ...]", args.by)  # _activity_grouping's result
+        start, end = _activity_date_range(a)
         rows = searcher.activity(
-            by=dims,
+            by=a.by,
             start=start,
             end=end,
-            project=args.project,
-            project_id=getattr(args, "project_id", None),
-            client=args.client,
-            include_automated=args.include_automated,
+            project=a.project,
+            project_id=a.project_id,
+            client=a.client,
+            include_automated=a.include_automated,
         )
-        _print_activity(rows, dims, records.ActivityFormat(args.format))
+        _print_activity(rows, a.by, records.ActivityFormat(a.format))
     finally:
         searcher.close()
 
 
-def _cmd_cost(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_cost(args: argparse.Namespace) -> None:
+    a = records.args_as(records.CostArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
         price_table = config.get_price_table()
-        group = records.CostGrouping(args.by)
-        rows = searcher.cost(
-            by=group, since=_cost_since(args), include_automated=args.include_automated, price_table=price_table
-        )
+        group = records.CostGrouping(a.by)
+        since = _cost_since(a.days, week=a.week, month=a.month)
+        rows = searcher.cost(by=group, since=since, include_automated=a.include_automated, price_table=price_table)
         if not rows:
             print("No token usage in range.")
             return
@@ -598,12 +602,13 @@ def _cmd_cost(args) -> None:
         searcher.close()
 
 
-def _cmd_friction(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_friction(args: argparse.Namespace) -> None:
+    a = records.args_as(records.FrictionArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
-        group = records.FrictionGrouping(args.by)
-        rows = searcher.friction(by=group, since=_cost_since(args), include_automated=args.include_automated)
+        group = records.FrictionGrouping(a.by)
+        rows = searcher.friction(by=group, since=_cost_since(a.days), include_automated=a.include_automated)
         if not rows:
             print("No sessions in range.")
             return
@@ -612,16 +617,17 @@ def _cmd_friction(args) -> None:
         searcher.close()
 
 
-def _cmd_resume(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_resume(args: argparse.Namespace) -> None:
+    a = records.args_as(records.ResumeArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
         results = searcher.find(
-            project=args.project,
-            project_id=getattr(args, "project_id", None),
-            branch=args.branch,
-            include_automated=args.include_automated,
-            limit=args.limit,
+            project=a.project,
+            project_id=a.project_id,
+            branch=a.branch,
+            include_automated=a.include_automated,
+            limit=a.limit,
         )
         if not results:
             print("No matching sessions.")
@@ -632,14 +638,14 @@ def _cmd_resume(args) -> None:
         searcher.close()
 
 
-def _cmd_tools(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_tools(args: argparse.Namespace) -> None:
+    a = records.args_as(records.ToolsArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
-        tool_name = getattr(args, "tool_name", None)
-        if tool_name:
-            print(f"\n🔧 Sessions using '{tool_name}'\n")
-            for r in searcher.sessions_using_tool(tool_name):
+        if a.tool_name:
+            print(f"\n🔧 Sessions using '{a.tool_name}'\n")
+            for r in searcher.sessions_using_tool(a.tool_name):
                 sid = r.session_id[:8]
                 title = r.title_display or r.title or "(unnamed)"
                 print(f"  ◆ {sid} · {r.tool_name} ×{r.use_count}  {title}")
@@ -651,14 +657,14 @@ def _cmd_tools(args) -> None:
         searcher.close()
 
 
-def _cmd_skills(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_skills(args: argparse.Namespace) -> None:
+    a = records.args_as(records.SkillsArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
-        skill_name = getattr(args, "skill_name", None)
-        if skill_name:
-            print(f"\n🧩 Sessions using '{skill_name}'\n")
-            for r in searcher.sessions_using_skill(skill_name):
+        if a.skill_name:
+            print(f"\n🧩 Sessions using '{a.skill_name}'\n")
+            for r in searcher.sessions_using_skill(a.skill_name):
                 sid = r.session_id[:8]
                 title = r.title_display or r.title or "(unnamed)"
                 print(f"  ◆ {sid} · {r.skill_name} ({r.source}) ×{r.use_count}  {title}")
@@ -671,23 +677,21 @@ def _cmd_skills(args) -> None:
 
 
 def _cmd_files(args: argparse.Namespace) -> None:
-    session_arg = getattr(args, "session", None)
-    if not args.path and not session_arg:
+    a = records.args_as(records.FilesArgs, args)
+    if not a.path and not a.session:
         print("Give a path substring or --session <ID>.", file=sys.stderr)
         sys.exit(2)
-    searcher = SessionSearch(db_path=args.db_path)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     session_id = None
     files: list[SessionFile] = []
     matches: list[FileMatch] = []
     try:
-        if session_arg:
-            session_id = searcher.resolve_session_prefix(session_arg)
+        if a.session:
+            session_id = searcher.resolve_session_prefix(a.session)
             files = searcher.files_in_session(session_id) if session_id else []
         else:
-            matches = searcher.sessions_touching_path(
-                args.path, limit=args.limit, include_automated=args.include_automated
-            )
+            matches = searcher.sessions_touching_path(a.path, limit=a.limit, include_automated=a.include_automated)
     finally:
         searcher.close()
     if not files and not matches:
@@ -695,7 +699,7 @@ def _cmd_files(args: argparse.Namespace) -> None:
     elif session_id:
         _print_session_files(session_id, files)
     else:
-        _print_file_matches(args.path, matches)
+        _print_file_matches(a.path or "", matches)  # no --session, so a path was given
 
 
 def _print_session_files(session_id: str, results: list[SessionFile]) -> None:
@@ -714,24 +718,25 @@ def _print_file_matches(path: str, results: list[FileMatch]) -> None:
         print(f"    {title}")
 
 
-def _cmd_audit_first_tool(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_audit_first_tool(args: argparse.Namespace) -> None:
+    a = records.args_as(records.AuditFirstToolArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
         results = searcher.first_tool_audit(
-            args.match,
-            within=args.within,
-            before_edit=args.before_edit,
-            project=args.project,
-            project_id=getattr(args, "project_id", None),
-            include_automated=args.include_automated,
-            limit=args.limit,
+            a.match,
+            within=a.within,
+            before_edit=a.before_edit,
+            project=a.project,
+            project_id=a.project_id,
+            include_automated=a.include_automated,
+            limit=a.limit,
         )
-        scope = f"first {args.within} tool calls" + (" before the first edit" if args.before_edit else "")
+        scope = f"first {a.within} tool calls" + (" before the first edit" if a.before_edit else "")
         if not results:
-            print(f"No matching sessions lack '{args.match}' in their {scope}.")
+            print(f"No matching sessions lack '{a.match}' in their {scope}.")
             return
-        print(f"\n🔎 {len(results)} sessions without '{args.match}' in their {scope}\n")
+        print(f"\n🔎 {len(results)} sessions without '{a.match}' in their {scope}\n")
         for r in results:
             sid = r.session_id[:8]
             title = r.title_display or r.title or "(unnamed)"
@@ -741,28 +746,30 @@ def _cmd_audit_first_tool(args) -> None:
         searcher.close()
 
 
-def _cmd_report_memory(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_report_memory(args: argparse.Namespace) -> None:
+    a = records.args_as(records.ReportMemoryArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
-        since = _cost_since(args)
-        rows = searcher.memory_report(since=since, within=args.within, include_automated=args.include_automated)
+        since = _cost_since(a.days)
+        rows = searcher.memory_report(since=since, within=a.within, include_automated=a.include_automated)
         if not rows:
             print("No sessions with tool calls in range.")
             return
-        print(f"\n🧠 basic-memory overhead, {f'last {args.days} days' if since else 'all time'}")
-        _print_memory_report(rows, args.within, args.limit)
+        print(f"\n🧠 basic-memory overhead, {f'last {a.days} days' if since else 'all time'}")
+        _print_memory_report(rows, a.within, a.limit)
     finally:
         searcher.close()
 
 
-def _cmd_topics(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_topics(args: argparse.Namespace) -> None:
+    a = records.args_as(records.TopicsArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
-        sid = searcher.resolve_session_prefix(args.session_id)
+        sid = searcher.resolve_session_prefix(a.session_id)
         if sid is None:
-            print(f"No session found matching: {args.session_id}")
+            print(f"No session found matching: {a.session_id}")
             return
 
         topics = searcher.topics(sid)
@@ -795,8 +802,9 @@ def _cmd_topics(args) -> None:
         searcher.close()
 
 
-def _cmd_stats(args) -> None:
-    searcher = SessionSearch(db_path=args.db_path)
+def _cmd_stats(args: argparse.Namespace) -> None:
+    a = records.args_as(records.StatsArgs, args)
+    searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
         stats = searcher.stats()
@@ -824,7 +832,8 @@ def _cmd_stats(args) -> None:
         searcher.close()
 
 
-def _cmd_index(args) -> None:
+def _cmd_index(args: argparse.Namespace) -> None:
+    a = records.args_as(records.IndexArgs, args)
     try:
         from session_index.indexer import SessionIndexer
     except ImportError:
@@ -833,19 +842,19 @@ def _cmd_index(args) -> None:
         except ImportError:
             from indexer import SessionIndexer
 
-    indexer = SessionIndexer(db_path=args.db_path, projects_dirs=args.projects_dirs)
+    indexer = SessionIndexer(db_path=a.db_path, projects_dirs=list(a.projects_dirs))
     indexer.connect()
     try:
-        if args.backfill:
-            indexer.backfill_all(force=args.force)
-        elif args.session:
-            if indexer.index_session(session_id=args.session):
-                print(f"Indexed: {args.session}")
+        if a.backfill:
+            indexer.backfill_all(force=a.force)
+        elif a.session:
+            if indexer.index_session(session_id=a.session):
+                print(f"Indexed: {a.session}")
             else:
-                print(f"Failed to index: {args.session}", file=sys.stderr)
+                print(f"Failed to index: {a.session}", file=sys.stderr)
                 sys.exit(1)
         else:
-            stats = indexer.index_incremental(force=args.force)
+            stats = indexer.index_incremental(force=a.force)
             print(
                 f"Incremental: {stats['indexed']} new/updated, {stats['unchanged']} unchanged, {stats['errors']} errors"
             )
@@ -853,27 +862,36 @@ def _cmd_index(args) -> None:
         indexer.close()
 
 
-def main():
-    handlers: dict[str, Callable[[argparse.Namespace], None]] = {
-        "search": _cmd_search,
-        "context": _cmd_context,
-        "analytics": _cmd_analytics,
-        "recent": _cmd_recent,
-        "find": _cmd_find,
-        "tools": _cmd_tools,
-        "skills": _cmd_skills,
-        "files": _cmd_files,
-        "activity": _cmd_activity,
-        "cost": _cmd_cost,
-        "friction": _cmd_friction,
-        "resume": _cmd_resume,
-        "audit first-tool": _cmd_audit_first_tool,
-        "report memory": _cmd_report_memory,
-        "topics": _cmd_topics,
-        "stats": _cmd_stats,
-        "index": _cmd_index,
-    }
-    parser = build_parser(handlers)
+HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
+    "search": _cmd_search,
+    "context": _cmd_context,
+    "analytics": _cmd_analytics,
+    "recent": _cmd_recent,
+    "find": _cmd_find,
+    "tools": _cmd_tools,
+    "skills": _cmd_skills,
+    "files": _cmd_files,
+    "activity": _cmd_activity,
+    "cost": _cmd_cost,
+    "friction": _cmd_friction,
+    "resume": _cmd_resume,
+    "audit first-tool": _cmd_audit_first_tool,
+    "report memory": _cmd_report_memory,
+    "topics": _cmd_topics,
+    "stats": _cmd_stats,
+    "index": _cmd_index,
+}
+
+
+def _prepare_args(args: argparse.Namespace) -> None:
+    """Shape the namespace as the argument records describe: `project_id` set (D3), the paths resolved."""
+    _resolve_dot_project(args)
+    args.db_path = Path(args.db_path) if args.db_path else config.get_db_path()
+    args.projects_dirs = tuple(config.get_projects_dirs(overrides=args.projects_dirs))
+
+
+def main() -> None:
+    parser = build_parser(HANDLERS)
 
     # --- Default to search if first arg isn't a subcommand ---
     # Intercept before argparse: if the first real arg isn't a known
@@ -900,13 +918,9 @@ def main():
         parser.print_help()
         sys.exit(0)
 
-    _resolve_dot_project(args)
     config.report_problems()
-
-    # Resolve paths; ensure_indexed auto-backfills on first use.
-    args.db_path = Path(args.db_path) if args.db_path else config.get_db_path()
-    args.projects_dirs = config.get_projects_dirs(overrides=getattr(args, "projects_dirs", None))
-    config.ensure_indexed(args.db_path, projects_dirs=args.projects_dirs)
+    _prepare_args(args)  # ensure_indexed auto-backfills on first use
+    config.ensure_indexed(args.db_path, projects_dirs=list(args.projects_dirs))
 
     try:
         args.func(args)

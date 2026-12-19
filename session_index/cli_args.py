@@ -161,8 +161,7 @@ def build_parser(handlers: Mapping[str, Callable[[argparse.Namespace], None]]) -
     sp.add_argument("--by", default="project", choices=[e.value for e in records.FrictionGrouping], help="Group by")
     sp.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
-    # _cost_since also reads --week/--month, which friction doesn't offer.
-    sp.set_defaults(func=handlers["friction"], week=False, month=False)
+    sp.set_defaults(func=handlers["friction"])
 
     # resume
     sp = subparsers.add_parser("resume", help="Where did we leave off, per project/branch")
@@ -192,8 +191,7 @@ def build_parser(handlers: Mapping[str, Callable[[argparse.Namespace], None]]) -
     sp.add_argument("--within", type=int, default=10, help="What counts as an early call (default: first 10)")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.add_argument("-n", "--limit", type=int, default=20, help="Max sessions listed (default 20)")
-    # _cost_since also reads --week/--month, which report memory doesn't offer.
-    sp.set_defaults(func=handlers["report memory"], week=False, month=False)
+    sp.set_defaults(func=handlers["report memory"])
 
     # topics
     sp = subparsers.add_parser("topics", help="Topic timeline for a session")
