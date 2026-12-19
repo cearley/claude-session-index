@@ -171,22 +171,22 @@ def _friction(indexer, **kwargs):
 def test_friction_by_project_counts_sessions_with_each_signal(indexer, project_dir):
     _index_all(indexer, project_dir)
     [row] = _friction(indexer, by="project")
-    assert row["project"] == "demo project"  # projects.name, not the raw folder
-    assert row["session_count"] == 4
-    assert row["interrupted"] == 2
-    assert row["tool_errored"] == 1
-    assert row["asked_user"] == 1
-    assert row["corrected"] == 1
+    assert row.label == "demo project"  # projects.name, not the raw folder
+    assert row.session_count == 4
+    assert row.interrupted == 2
+    assert row.tool_errored == 1
+    assert row.asked_user == 1
+    assert row.corrected == 1
 
 
 def test_friction_by_skill_groups_through_session_skills(indexer, project_dir):
     _index_all(indexer, project_dir)
-    rows = {r["skill"]: r for r in _friction(indexer, by="skill")}
+    rows = {r.label: r for r in _friction(indexer, by="skill")}
     # Only correction-session used a skill (/review); sessions without one
     # have no skill bucket.
     assert set(rows) == {"/review"}
-    assert rows["/review"]["session_count"] == 1
-    assert rows["/review"]["corrected"] == 1
+    assert rows["/review"].session_count == 1
+    assert rows["/review"].corrected == 1
 
 
 def test_friction_since_filters_on_last_activity(indexer, project_dir):
@@ -199,10 +199,10 @@ def test_friction_excludes_automated_sessions_by_default(indexer, project_dir):
     indexer.conn.execute("UPDATE sessions SET is_automated=1 WHERE session_id='interrupt-session'")
     indexer.conn.commit()
     [row] = _friction(indexer, by="project")
-    assert row["session_count"] == 3
-    assert row["interrupted"] == 1
+    assert row.session_count == 3
+    assert row.interrupted == 1
     [row] = _friction(indexer, by="project", include_automated=True)
-    assert row["session_count"] == 4
+    assert row.session_count == 4
 
 
 def test_friction_leaves_out_rows_not_parsed_since_n8(indexer, project_dir):
@@ -215,8 +215,8 @@ def test_friction_leaves_out_rows_not_parsed_since_n8(indexer, project_dir):
     )
     indexer.conn.commit()
     [row] = _friction(indexer, by="project")
-    assert row["session_count"] == 3
-    assert row["asked_user"] == 0
+    assert row.session_count == 3
+    assert row.asked_user == 0
 
 
 # --- CLI ---

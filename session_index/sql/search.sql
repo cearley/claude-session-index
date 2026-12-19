@@ -132,7 +132,7 @@ ORDER BY {order_by}
 LIMIT ?
 
 -- name: cost
-SELECT {select_col}, {col} AS _key, {usage_sums},
+SELECT {select_col} AS label, {col} AS group_key, {usage_sums},
        SUM(sm.messages) AS messages,
        COUNT(DISTINCT sm.session_id) AS session_count
 FROM session_models sm
@@ -153,7 +153,7 @@ GROUP BY {col}, sm.model
 
 -- name: friction
 -- Rows not re-parsed since N8 (counts still NULL) are left out.
-SELECT {select_col},
+SELECT {select_col} AS label,
        COUNT(*) AS session_count,
        SUM(s.interrupts > 0) AS interrupted,
        SUM(s.tool_errors > 0) AS tool_errored,

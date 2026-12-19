@@ -43,11 +43,13 @@ import csv
 import os
 import shlex
 import sys
+from collections.abc import Collection
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 try:
-    from . import config
+    from . import config, records
     from .analyzer import (
         analytics,
         format_analytics,
@@ -59,6 +61,7 @@ try:
     from .search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
 except ImportError:
     import config
+    import records
     from analyzer import (
         analytics,
         format_analytics,
@@ -252,11 +255,11 @@ def _activity_date_range(args) -> tuple[str | None, str | None]:
     return None, None
 
 
-def _print_activity_table(rows: list[dict], group_cols: list[str]) -> None:
+def _print_activity_table(rows: list[records.ActivityRow], dims: tuple[records.ActivityDim, ...]) -> None:
     for r in rows:
-        label = " / ".join(str(r[c]) for c in group_cols)
-        hhmm = _minutes_to_hhmm(r["active_minutes"] or 0)
-        print(f"  {label:30s}  {hhmm}  ({r['session_count']} sessions)  {r.get('titles') or ''}"[:160])
+        label = " / ".join(str(r.dim(d)) for d in dims)
+        hhmm = _minutes_to_hhmm(r.active_minutes or 0)
+        print(f"  {label:30s}  {hhmm}  ({r.session_count} sessions)  {r.titles or ''}"[:160])
 
 
 def _write_csv_rows(header: list[str], rows: list[list[str]]) -> None:
@@ -268,55 +271,57 @@ def _write_csv_rows(header: list[str], rows: list[list[str]]) -> None:
     writer.writerows(rows)
 
 
-def _print_activity_freshbooks(rows: list[dict]) -> None:
-    out_rows = []
+def _print_activity_freshbooks(rows: list[records.ActivityRow]) -> None:
+    out_rows: list[list[str]] = []
     for r in rows:
-        date = r.get("day", "")
-        hhmm = _minutes_to_hhmm(r["active_minutes"] or 0)
-        client_project = r.get("clients") or r.get("projects") or ""
-        description = r.get("titles") or ""
+        date = r.day or ""
+        hhmm = _minutes_to_hhmm(r.active_minutes or 0)
+        client_project = r.clients or r.projects or ""
+        description = r.titles or ""
         out_rows.append([date, hhmm, client_project, description])
     _write_csv_rows(["Date", "Duration", "Client/Project", "Description"], out_rows)
 
 
-def _print_activity_csv(rows: list[dict], group_cols: list[str]) -> None:
-    out_rows = []
+def _print_activity_csv(rows: list[records.ActivityRow], dims: tuple[records.ActivityDim, ...]) -> None:
+    out_rows: list[list[str]] = []
     for r in rows:
-        vals = [str(r[c]) for c in group_cols]
+        vals = [str(r.dim(d)) for d in dims]
         vals += [
-            str(r["active_minutes"] or 0),
-            _minutes_to_hhmm(r["active_minutes"] or 0),
-            str(r["session_count"]),
-            r.get("titles") or "",
+            str(r.active_minutes or 0),
+            _minutes_to_hhmm(r.active_minutes or 0),
+            str(r.session_count),
+            r.titles or "",
         ]
         out_rows.append(vals)
-    _write_csv_rows([*group_cols, "active_minutes", "duration", "session_count", "description"], out_rows)
+    _write_csv_rows([*(d.value for d in dims), "active_minutes", "duration", "session_count", "description"], out_rows)
 
 
-def _print_activity_md(rows: list[dict], group_cols: list[str]) -> None:
-    print("| " + " | ".join([*group_cols, "duration", "sessions"]) + " |")
-    print("|" + "---|" * (len(group_cols) + 2))
+def _print_activity_md(rows: list[records.ActivityRow], dims: tuple[records.ActivityDim, ...]) -> None:
+    print("| " + " | ".join([*(d.value for d in dims), "duration", "sessions"]) + " |")
+    print("|" + "---|" * (len(dims) + 2))
     for r in rows:
-        vals = [str(r[c]) for c in group_cols]
-        print("| " + " | ".join([*vals, _minutes_to_hhmm(r["active_minutes"] or 0), str(r["session_count"])]) + " |")
+        vals = [str(r.dim(d)) for d in dims]
+        print("| " + " | ".join([*vals, _minutes_to_hhmm(r.active_minutes or 0), str(r.session_count)]) + " |")
 
 
-def _print_activity(rows: list[dict], group_cols: list[str], fmt: str) -> None:
+def _print_activity(
+    rows: list[records.ActivityRow], dims: tuple[records.ActivityDim, ...], fmt: records.ActivityFormat
+) -> None:
     """Render `sessions activity` rows in the requested --format (N5, serves UC3)."""
-    if fmt == "json":
+    if fmt == records.ActivityFormat.JSON:
         import json as _json
 
-        print(_json.dumps(rows, indent=2))
-    elif fmt == "csv":
-        _print_activity_csv(rows, group_cols)
-    elif fmt == "md":
-        _print_activity_md(rows, group_cols)
-    elif fmt == "freshbooks":
+        print(_json.dumps([r.to_json(dims) for r in rows], indent=2))
+    elif fmt == records.ActivityFormat.CSV:
+        _print_activity_csv(rows, dims)
+    elif fmt == records.ActivityFormat.MD:
+        _print_activity_md(rows, dims)
+    elif fmt == records.ActivityFormat.FRESHBOOKS:
         _print_activity_freshbooks(rows)
     elif not rows:
         print("No activity in range.")
     else:
-        _print_activity_table(rows, group_cols)
+        _print_activity_table(rows, dims)
 
 
 def _cost_since(args) -> str | None:
@@ -336,53 +341,49 @@ def _positive_days(value: str) -> int:
     return days
 
 
-ACTIVITY_GROUPS = ("day", "project")
-
-
-def _activity_grouping(value: str) -> str:
+def _activity_grouping(value: str) -> tuple[records.ActivityDim, ...]:
     """argparse type for activity --by: day, project, or both comma-separated."""
     parts = value.split(",")
-    if not value or any(p not in ACTIVITY_GROUPS for p in parts) or len(set(parts)) != len(parts):
+    if not value or not set(parts) <= {d.value for d in records.ActivityDim} or len(set(parts)) != len(parts):
         raise argparse.ArgumentTypeError(f"{value!r}: use day, project, or day,project")
-    return value
+    return tuple(records.ActivityDim(p) for p in parts)
 
 
-def _format_cost(r: dict) -> str:
-    cost = r.get("estimated_cost")
+def _format_cost(cost: float | None, unpriced_models: Collection[str] | None) -> str:
     text = "n/a" if cost is None else f"${cost:,.2f}" if cost >= 1 else f"${cost:.4f}"
-    return text + ("*" if r.get("unpriced_models") else "")
+    return text + ("*" if unpriced_models else "")
 
 
-def _print_cost_table(rows: list[dict], group: str, show_cost: bool) -> None:
+def _print_cost_table(rows: list[records.CostLine], group: records.CostGrouping, show_cost: bool) -> None:
     """Render `sessions cost` rows (N4). The est_cost column only appears
     when a price table is configured -- omitted, not shown as zero."""
     header = f"  {group:40s} {'input':>12} {'output':>12} {'cache_write':>12} {'cache_read':>13} "
     header += f"{'hit%':>6} {'sessions':>8}"
     print(header + (f" {'est_cost':>10}" if show_cost else ""))
     for r in rows:
-        label = r[group] or "(none)"
-        if group == "env":
+        label = r.row.label or "(none)"
+        if group == records.CostGrouping.ENV:
             label = _env_label(label)
-        rate = r["cache_hit_rate"]
+        rate = r.cache_hit_rate
         line = (
-            f"  {label[:40]:40s} {r['input_tokens']:>12,} {r['output_tokens']:>12,} "
-            f"{r['cache_creation_input_tokens']:>12,} {r['cache_read_input_tokens']:>13,} "
-            f"{'-' if rate is None else f'{rate * 100:.1f}%':>6} {r['session_count']:>8}"
+            f"  {label[:40]:40s} {r.row.input_tokens:>12,} {r.row.output_tokens:>12,} "
+            f"{r.row.cache_creation_input_tokens:>12,} {r.row.cache_read_input_tokens:>13,} "
+            f"{'-' if rate is None else f'{rate * 100:.1f}%':>6} {r.row.session_count:>8}"
         )
-        print(line + (f" {_format_cost(r):>10}" if show_cost else ""))
-    if show_cost and any(r.get("unpriced_models") for r in rows):
+        print(line + (f" {_format_cost(r.estimated_cost, r.unpriced_models):>10}" if show_cost else ""))
+    if show_cost and any(r.unpriced_models for r in rows):
         print("\n  * excludes models not in price_table")
 
 
-def _print_friction_table(rows: list[dict], group: str) -> None:
+def _print_friction_table(rows: list[records.FrictionRow], group: records.FrictionGrouping) -> None:
     """Render `sessions friction` rows (N8): each signal column is the
     number of sessions with at least one occurrence, out of `sessions`."""
     print(f"  {group:40s} {'sessions':>8} {'interrupt':>9} {'tool_error':>10} {'ask_user':>8} {'correction':>10}")
     for r in rows:
-        label = r[group] or "(none)"
+        label = r.label or "(none)"
         print(
-            f"  {label[:40]:40s} {r['session_count']:>8} {r['interrupted']:>9} {r['tool_errored']:>10} "
-            f"{r['asked_user']:>8} {r['corrected']:>10}"
+            f"  {label[:40]:40s} {r.session_count:>8} {r.interrupted:>9} {r.tool_errored:>10} "
+            f"{r.asked_user:>8} {r.corrected:>10}"
         )
     print("\n  Signal columns count sessions with at least one occurrence.")
 
@@ -582,9 +583,9 @@ def _cmd_activity(args) -> None:
     searcher.connect()
     try:
         start, end = _activity_date_range(args)
-        group_cols = args.by.split(",")
+        dims = cast("tuple[records.ActivityDim, ...]", args.by)  # _activity_grouping's result
         rows = searcher.activity(
-            by=args.by,
+            by=dims,
             start=start,
             end=end,
             project=args.project,
@@ -592,7 +593,7 @@ def _cmd_activity(args) -> None:
             client=args.client,
             include_automated=args.include_automated,
         )
-        _print_activity(rows, group_cols, args.format)
+        _print_activity(rows, dims, records.ActivityFormat(args.format))
     finally:
         searcher.close()
 
@@ -602,16 +603,14 @@ def _cmd_cost(args) -> None:
     searcher.connect()
     try:
         price_table = config.get_price_table()
+        group = records.CostGrouping(args.by)
         rows = searcher.cost(
-            by=args.by,
-            since=_cost_since(args),
-            include_automated=args.include_automated,
-            price_table=price_table,
+            by=group, since=_cost_since(args), include_automated=args.include_automated, price_table=price_table
         )
         if not rows:
             print("No token usage in range.")
             return
-        _print_cost_table(rows, args.by, show_cost=bool(price_table))
+        _print_cost_table(rows, group, show_cost=bool(price_table))
     finally:
         searcher.close()
 
@@ -620,11 +619,12 @@ def _cmd_friction(args) -> None:
     searcher = SessionSearch(db_path=args.db_path)
     searcher.connect()
     try:
-        rows = searcher.friction(by=args.by, since=_cost_since(args), include_automated=args.include_automated)
+        group = records.FrictionGrouping(args.by)
+        rows = searcher.friction(by=group, since=_cost_since(args), include_automated=args.include_automated)
         if not rows:
             print("No sessions in range.")
             return
-        _print_friction_table(rows, args.by)
+        _print_friction_table(rows, group)
     finally:
         searcher.close()
 
@@ -974,7 +974,7 @@ def main():
     sp.add_argument("--to", dest="to_date", metavar="DATE", help="End date (YYYY-MM-DD)")
     sp.add_argument("--by", default="day", type=_activity_grouping, help="Group by: day, project, or day,project")
     sp.add_argument(
-        "--format", default="table", choices=["table", "csv", "json", "md", "freshbooks"], help="Output format"
+        "--format", default="table", choices=[e.value for e in records.ActivityFormat], help="Output format"
     )
     sp.add_argument("--project", help="Filter by project")
     sp.add_argument("--client", help="Filter by client")
@@ -990,13 +990,13 @@ def main():
     period.add_argument("--week", action="store_true", help="Last 7 days")
     period.add_argument("--month", action="store_true", help="Last 30 days")
     period.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
-    sp.add_argument("--by", default="model", choices=["project", "model", "env", "day"], help="Group by")
+    sp.add_argument("--by", default="model", choices=[e.value for e in records.CostGrouping], help="Group by")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.set_defaults(func=_cmd_cost)
 
     # friction (N8)
     sp = subparsers.add_parser("friction", help="Interrupts, tool errors, questions and corrections per project/skill")
-    sp.add_argument("--by", default="project", choices=["project", "skill"], help="Group by")
+    sp.add_argument("--by", default="project", choices=[e.value for e in records.FrictionGrouping], help="Group by")
     sp.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     # _cost_since also reads --week/--month, which friction doesn't offer.

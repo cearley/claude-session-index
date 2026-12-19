@@ -139,6 +139,10 @@ _COVERED = [
     (sql.SearchSQL.sessions_touching_path, "FileMatch"),
     (sql.SearchSQL.first_tool_audit, "FirstToolMiss"),
     (sql.SearchSQL.memory_report, "MemoryUse"),
+    (sql.SearchSQL.cost_per_model, "BucketModelUsage"),
+    (sql.SearchSQL.cost, "CostRow"),
+    (sql.SearchSQL.friction, "FrictionRow"),
+    (sql.SearchSQL.activity, "ActivityRow"),
 ]
 
 
@@ -259,6 +263,35 @@ def test_search_hit_carries_snippet_role_and_topics(indexer: SessionIndexer, ski
     )
     assert hit.matched_in == "assistant"
     assert hit.topics == (records.TopicBrief(topic="audit the module", source="hook"),)
+
+
+def test_activity_to_json_writes_the_selected_dims_in_order_then_the_fixed_columns() -> None:
+    row = records.ActivityRow(
+        day="2026-03-01",
+        project="demo",
+        active_minutes=5,
+        session_count=1,
+        clients="Personal",
+        projects="demo",
+        session_ids="s1",
+        titles="t",
+    )
+    fixed = ["active_minutes", "session_count", "clients", "projects", "session_ids", "titles"]
+    assert list(row.to_json((records.ActivityDim.PROJECT, records.ActivityDim.DAY))) == ["project", "day", *fixed]
+    assert row.to_json((records.ActivityDim.DAY,)) == {
+        "day": "2026-03-01",
+        "active_minutes": 5,
+        "session_count": 1,
+        "clients": "Personal",
+        "projects": "demo",
+        "session_ids": "s1",
+        "titles": "t",
+    }
+
+
+def test_activity_dims_and_formats_keep_the_cli_order() -> None:
+    assert [d.value for d in records.ActivityDim] == ["day", "project"]
+    assert [f.value for f in records.ActivityFormat] == ["table", "csv", "json", "md", "freshbooks"]
 
 
 # Every record built through row_as/rows_as in the package is one the column check covers.

@@ -79,15 +79,15 @@ def test_cost_by_model_sums_tokens_and_cache_hit_rate(indexer, project_dir):
 
     assert len(rows) == 1
     r = rows[0]
-    assert r["model"] == MODEL
+    assert r.row.label == MODEL
     # msg_c1 counted once despite its streamed duplicate, plus msg_c2.
-    assert r["input_tokens"] == 20
-    assert r["output_tokens"] == 40
-    assert r["cache_read_input_tokens"] == 80
-    assert r["cache_creation_input_tokens"] == 0
-    assert r["session_count"] == 1
-    assert r["cache_hit_rate"] == pytest.approx(80 / (80 + 20))
-    assert "estimated_cost" not in r
+    assert r.row.input_tokens == 20
+    assert r.row.output_tokens == 40
+    assert r.row.cache_read_input_tokens == 80
+    assert r.row.cache_creation_input_tokens == 0
+    assert r.row.session_count == 1
+    assert r.cache_hit_rate == pytest.approx(80 / (80 + 20))
+    assert r.estimated_cost is None
 
 
 def test_cost_excludes_automated_sessions_by_default(indexer, project_dir):
@@ -97,8 +97,8 @@ def test_cost_excludes_automated_sessions_by_default(indexer, project_dir):
     default_rows = _searcher(indexer).cost(by="model")
     all_rows = _searcher(indexer).cost(by="model", include_automated=True)
 
-    assert default_rows[0]["session_count"] == 1
-    assert all_rows[0]["session_count"] == 2
+    assert default_rows[0].row.session_count == 1
+    assert all_rows[0].row.session_count == 2
 
 
 def test_cost_rollup_matches_deduped_session_models_totals(indexer, project_dir):
@@ -117,23 +117,23 @@ def test_cost_rollup_matches_deduped_session_models_totals(indexer, project_dir)
 
     assert len(rows) == 1
     r = rows[0]
-    assert (r["input_tokens"], r["output_tokens"]) == (13, 54)
-    assert r["cache_creation_input_tokens"] == 100
+    assert (r.row.input_tokens, r.row.output_tokens) == (13, 54)
+    assert r.row.cache_creation_input_tokens == 100
     assert (
-        r["input_tokens"],
-        r["output_tokens"],
-        r["cache_creation_input_tokens"],
-        r["cache_read_input_tokens"],
+        r.row.input_tokens,
+        r.row.output_tokens,
+        r.row.cache_creation_input_tokens,
+        r.row.cache_read_input_tokens,
     ) == tuple(table)
 
 
 def test_cost_cache_hit_rate_is_none_without_input_or_cache_reads(indexer, project_dir):
     indexer.index_session(file_path=str(copy_fixture("synthetic-model-session", project_dir)))
 
-    rows = {r["model"]: r for r in _searcher(indexer).cost(by="model")}
+    rows = {r.row.label: r for r in _searcher(indexer).cost(by="model")}
 
-    assert rows["<synthetic>"]["cache_hit_rate"] is None
-    assert rows[MODEL]["cache_hit_rate"] == 0.0
+    assert rows["<synthetic>"].cache_hit_rate is None
+    assert rows[MODEL].cache_hit_rate == 0.0
 
 
 def test_cost_by_day_buckets_by_session_local_start_date(indexer, project_dir):
@@ -148,8 +148,8 @@ def test_cost_by_day_buckets_by_session_local_start_date(indexer, project_dir):
         for sid in ("cache-session", "streamed-duplicate-session")
     }
 
-    assert {r["day"] for r in rows} == expected_days
-    assert sum(r["session_count"] for r in rows) == 2
+    assert {r.row.label for r in rows} == expected_days
+    assert sum(r.row.session_count for r in rows) == 2
 
 
 def test_cost_by_env_groups_by_source_env(indexer, project_dir):
@@ -158,7 +158,7 @@ def test_cost_by_env_groups_by_source_env(indexer, project_dir):
     rows = _searcher(indexer).cost(by="env")
 
     assert len(rows) == 1
-    assert rows[0]["env"] == str(project_dir.parent)
+    assert rows[0].row.label == str(project_dir.parent)
 
 
 def test_cost_since_filters_by_last_activity(indexer, project_dir):
@@ -167,8 +167,8 @@ def test_cost_since_filters_by_last_activity(indexer, project_dir):
 
     rows = _searcher(indexer).cost(by="model", since="2026-04-02")
 
-    assert rows[0]["session_count"] == 1
-    assert rows[0]["cache_read_input_tokens"] == 80
+    assert rows[0].row.session_count == 1
+    assert rows[0].row.cache_read_input_tokens == 80
 
 
 def test_cost_with_price_table_adds_estimated_cost(indexer, project_dir):
@@ -178,8 +178,8 @@ def test_cost_with_price_table_adds_estimated_cost(indexer, project_dir):
     rows = _searcher(indexer).cost(by="project", price_table=prices)
 
     expected = (20 * 3.0 + 40 * 15.0 + 0 * 3.75 + 80 * 0.30) / 1_000_000
-    assert rows[0]["estimated_cost"] == pytest.approx(expected)
-    assert rows[0]["unpriced_models"] == []
+    assert rows[0].estimated_cost == pytest.approx(expected)
+    assert rows[0].unpriced_models == ()
 
 
 def test_cost_with_price_table_ignores_zero_token_unpriced_models(indexer, project_dir):
@@ -190,8 +190,8 @@ def test_cost_with_price_table_ignores_zero_token_unpriced_models(indexer, proje
 
     rows = _searcher(indexer).cost(by="project", price_table=prices)
 
-    assert rows[0]["estimated_cost"] == pytest.approx((18 + 12) / 1_000_000)
-    assert rows[0]["unpriced_models"] == []
+    assert rows[0].estimated_cost == pytest.approx((18 + 12) / 1_000_000)
+    assert rows[0].unpriced_models == ()
 
 
 def test_cost_with_price_table_flags_unpriced_models(indexer, project_dir):
@@ -200,8 +200,8 @@ def test_cost_with_price_table_flags_unpriced_models(indexer, project_dir):
 
     rows = _searcher(indexer).cost(by="project", price_table=prices)
 
-    assert rows[0]["estimated_cost"] is None
-    assert rows[0]["unpriced_models"] == [MODEL]
+    assert rows[0].estimated_cost is None
+    assert rows[0].unpriced_models == (MODEL,)
 
 
 def test_get_price_table_defaults_to_empty(monkeypatch):
@@ -258,3 +258,52 @@ def test_cli_cost_week_is_empty_for_old_fixtures(cost_db, monkeypatch, capsys):
     run_cli(monkeypatch, cost_db, ["cost", "--week"])
     out = capsys.readouterr().out
     assert out == "No token usage in range.\n"
+
+
+# --- estimate_costs: the pure pricing step shared by cost() and analytics() (D3) ---
+
+
+def _usage(bucket, model, input_tokens=0, output_tokens=0, total_tokens=None):
+    from session_index.records import BucketModelUsage
+
+    return BucketModelUsage(
+        bucket=bucket,
+        model=model,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cache_creation_input_tokens=0,
+        cache_read_input_tokens=0,
+        total_tokens=input_tokens + output_tokens if total_tokens is None else total_tokens,
+    )
+
+
+def test_estimate_costs_sums_priced_models_per_bucket_by_longest_prefix():
+    from session_index.search import estimate_costs
+
+    rows = [
+        _usage("p1", "claude-sonnet-5-x", input_tokens=1_000_000),
+        _usage("p1", "claude-opus", output_tokens=1_000_000),
+        _usage("p2", "claude-sonnet-5-y", output_tokens=2_000_000),
+    ]
+    prices = {"claude": {"input": 100.0, "output": 10.0}, "claude-sonnet-5": {"input": 3.0, "output": 15.0}}
+
+    costs, unpriced = estimate_costs(rows, prices)
+
+    assert costs == {"p1": pytest.approx(3.0 + 10.0), "p2": pytest.approx(30.0)}
+    assert unpriced == {}
+
+
+def test_estimate_costs_lists_unpriced_models_with_tokens_sorted():
+    from session_index.search import estimate_costs
+
+    rows = [
+        _usage("p1", "zeta", input_tokens=5),
+        _usage("p1", "alpha", output_tokens=1),
+        _usage("p1", "<synthetic>"),
+        _usage(None, "beta", input_tokens=2),
+    ]
+
+    costs, unpriced = estimate_costs(rows, {"claude": {"input": 1.0}})
+
+    assert costs == {}
+    assert unpriced == {"p1": ("alpha", "zeta"), None: ("beta",)}

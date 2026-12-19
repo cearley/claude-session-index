@@ -333,6 +333,45 @@ def test_activity_freshbooks(seeded_db, monkeypatch, capsys):
     )
 
 
+def test_activity_by_project_freshbooks_has_no_date(seeded_db, monkeypatch, capsys):
+    run_cli(monkeypatch, seeded_db, ["activity", "--by", "project", "--format", "freshbooks"])
+    out = capsys.readouterr().out
+    assert out == (
+        "Date,Duration,Client/Project,Description\n"
+        ',00:05,Personal,"Please read config.py and tell me what it does.,This session is being continued from a '
+        'previous conversation that ran out of ...,Update the setup-memory-workflow skill."\n'
+    )
+
+
+def test_activity_by_project_day_json_keys_follow_by_order(seeded_db, monkeypatch, capsys):
+    run_cli(monkeypatch, seeded_db, ["activity", "--by", "project,day", "--format", "json"])
+    out = capsys.readouterr().out
+    rows = [
+        ("2026-03-01", 0, "files-touched-session", "Update the setup-memory-workflow skill."),
+        (
+            "2026-02-01",
+            5,
+            "compaction-session",
+            "This session is being continued from a previous conversation that ran out of ...",
+        ),
+        ("2026-01-15", 0, "basic-session", "Please read config.py and tell me what it does."),
+    ]
+    objects = [
+        "  {\n"
+        '    "project": "demo project",\n'
+        f'    "day": "{day}",\n'
+        f'    "active_minutes": {minutes},\n'
+        '    "session_count": 1,\n'
+        '    "clients": "Personal",\n'
+        '    "projects": "demo project",\n'
+        f'    "session_ids": "{sid}",\n'
+        f'    "titles": "{title}"\n'
+        "  }"
+        for day, minutes, sid, title in rows
+    ]
+    assert out == "[\n" + ",\n".join(objects) + "\n]\n"
+
+
 def test_activity_week_is_empty_for_old_fixtures(seeded_db, monkeypatch, capsys):
     run_cli(monkeypatch, seeded_db, ["activity", "--week"])
     out = capsys.readouterr().out

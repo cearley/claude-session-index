@@ -62,6 +62,39 @@ class TextEnum(str, Enum):
         return str.__format__(self, format_spec)
 
 
+class ActivityDim(TextEnum):
+    """A `sessions activity --by` dimension; `--by` takes one or both, in either order."""
+
+    DAY = "day"
+    PROJECT = "project"
+
+
+class ActivityFormat(TextEnum):
+    """`sessions activity --format`, in the CLI's order."""
+
+    TABLE = "table"
+    CSV = "csv"
+    JSON = "json"
+    MD = "md"
+    FRESHBOOKS = "freshbooks"
+
+
+class CostGrouping(TextEnum):
+    """`sessions cost --by`, in the CLI's order."""
+
+    PROJECT = "project"
+    MODEL = "model"
+    ENV = "env"
+    DAY = "day"
+
+
+class FrictionGrouping(TextEnum):
+    """`sessions friction --by`, in the CLI's order."""
+
+    PROJECT = "project"
+    SKILL = "skill"
+
+
 # --- search.py: column-only rows (one per query; the annotations are what SQLite returns) ---
 
 
@@ -242,6 +275,87 @@ class MemoryUse:
     memory_first_k: int
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class BucketModelUsage:
+    """`cost_per_model`: one model's token sums within a cost (or analytics) bucket, for pricing.
+
+    The SUMs are NULL only for usage rows written without token counts, which the parser doesn't produce."""
+
+    bucket: str | None
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cache_creation_input_tokens: int
+    cache_read_input_tokens: int
+    total_tokens: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ActivityRow:
+    """`activity`: active time per local day and/or project. Both dimension columns are always selected;
+    the one not grouped by is None. The lists are comma-joined (GROUP_CONCAT)."""
+
+    day: str | None
+    project: str | None
+    active_minutes: int | None
+    session_count: int
+    clients: str | None
+    projects: str | None
+    session_ids: str
+    titles: str | None
+
+    def dim(self, d: ActivityDim) -> str | None:
+        """The value of one dimension column."""
+        return self.day if d == ActivityDim.DAY else self.project
+
+    def to_json(self, dims: Sequence[ActivityDim]) -> dict[str, object]:
+        """The `--format json` object: the selected dimensions in the selected order, then the fixed
+        columns in the query's order (D6)."""
+        out: dict[str, object] = {d.value: self.dim(d) for d in dims}
+        out.update(
+            active_minutes=self.active_minutes,
+            session_count=self.session_count,
+            clients=self.clients,
+            projects=self.projects,
+            session_ids=self.session_ids,
+            titles=self.titles,
+        )
+        return out
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CostRow:
+    """`cost`: one bucket's token usage. `label` is the bucket as shown (the project name, model, env or
+    local start day); `group_key` is what it's grouped by, which differs from the label for projects.
+
+    The token SUMs are NULL only for usage rows written without token counts, which the parser doesn't
+    produce."""
+
+    label: str | None
+    group_key: str | None
+    input_tokens: int
+    output_tokens: int
+    cache_creation_input_tokens: int
+    cache_read_input_tokens: int
+    total_tokens: int
+    messages: int | None
+    session_count: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FrictionRow:
+    """`friction`: per project or skill (`label`), how many of `session_count` sessions had each signal.
+
+    Rows not parsed since N8 are left out by the query, so the four counts are set."""
+
+    label: str | None
+    session_count: int
+    interrupted: int
+    tool_errored: int
+    asked_user: int
+    corrected: int
+
+
 # --- search.py: results with values Python adds after the query (D3) ---
 
 
@@ -261,6 +375,18 @@ class FoundSession:
 
     session: FindSession
     topics: tuple[TopicBrief, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CostLine:
+    """A `cost` result: the bucket's row, its cache-hit rate (None when it read no input or cache), and with
+    a price table its estimated USD (None if none of its models is priced) and its sorted unpriced models.
+    Without a price table those two are None."""
+
+    row: CostRow
+    cache_hit_rate: float | None
+    estimated_cost: float | None
+    unpriced_models: tuple[str, ...] | None
 
 
 # --- indexer.get_stats / SessionSearch.stats (D3, D7) ---

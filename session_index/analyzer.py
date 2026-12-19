@@ -17,9 +17,11 @@ see pyproject.toml).
 
 import json
 import re
+import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import cast
 
 try:
     from . import config
@@ -30,9 +32,10 @@ try:
         PROJECT_KEY,
         PROJECT_LABEL,
         Filters,
-        SessionSearch,
+        estimate_costs,
         period_cutoff,
         resolve_session_id,
+        usage_per_model,
     )
     from .sql import AnalyzerSQL, Template
     from .sql import connect as sql_connect
@@ -45,9 +48,10 @@ except ImportError:
         PROJECT_KEY,
         PROJECT_LABEL,
         Filters,
-        SessionSearch,
+        estimate_costs,
         period_cutoff,
         resolve_session_id,
+        usage_per_model,
     )
     from sql import AnalyzerSQL, Template
     from sql import connect as sql_connect
@@ -461,7 +465,7 @@ def _trends(conn, filters: Filters) -> dict:
     }
 
 
-def _breakdowns(conn, filters: Filters, price_table: dict | None = None) -> dict:
+def _breakdowns(conn: sqlite3.Connection, filters: Filters, price_table: dict | None = None) -> dict:
     """S2: sessions per environment, tokens per model (from session_models,
     N4's source), and usage per skill and per MCP server, all under the same
     filters as the rest of analytics()."""
@@ -472,20 +476,19 @@ def _breakdowns(conn, filters: Filters, price_table: dict | None = None) -> dict
         "by_mcp_server": _rows(conn, _BY_MCP_SERVER, filters),
     }
     if price_table:
-        _add_cost(conn, out, filters, price_table)
+        _add_cost(conn, out, filters, cast("dict[str, dict[str, float]]", price_table))
     return out
 
 
-def _add_cost(conn, out: dict, filters: Filters, price_table: dict) -> None:
-    """Price the env/model breakdowns through N4's own path
-    (SessionSearch._add_estimated_cost: per-model rates, longest-prefix match,
-    unpriced models listed), so no token math is re-derived here. Cost isn't
-    attributed to skills or MCP servers: a session's tokens can't be split
-    between the several of either it used."""
-    searcher = SessionSearch(db_path=":memory:")
-    searcher.conn = conn
-    searcher._add_estimated_cost(out["by_env"], "env", filters, price_table)
-    searcher._add_estimated_cost(out["by_model"], "model", filters, price_table)
+def _add_cost(conn: sqlite3.Connection, out: dict, filters: Filters, price_table: dict[str, dict[str, float]]) -> None:
+    """Price the env/model breakdowns through N4's own path (search.estimate_costs: per-model rates,
+    longest-prefix match, unpriced models listed), so no token math is re-derived here. Cost isn't attributed
+    to skills or MCP servers: a session's tokens can't be split between the several of either it used."""
+    for section, group in (("by_env", "env"), ("by_model", "model")):
+        costs, unpriced = estimate_costs(usage_per_model(conn, group, filters), price_table)
+        for r in cast("list[dict[str, object]]", out[section]):
+            key = cast("str | None", r[group])
+            r["estimated_cost"], r["unpriced_models"] = costs.get(key), list(unpriced.get(key, ()))
     out["estimated_cost"] = sum(r["estimated_cost"] or 0.0 for r in out["by_model"])
     out["unpriced_models"] = sorted({m for r in out["by_model"] for m in r["unpriced_models"]})
 
@@ -609,9 +612,12 @@ def _format_breakdowns(data: dict) -> list[str]:
         from .cli import _env_label, _format_cost
     except ImportError:
         from cli import _env_label, _format_cost
+
+    def cost_cell(r: dict[str, object]) -> str:
+        return _format_cost(cast("float | None", r["estimated_cost"]), cast("list[str]", r["unpriced_models"]))
+
     show_cost = "estimated_cost" in data
-    cost_cell = _format_cost if show_cost else None
-    lines = [f"\n  💲 Estimated cost: {_format_cost(data)}"] if show_cost else []
+    lines = [f"\n  💲 Estimated cost: {cost_cell(cast('dict[str, object]', data))}"] if show_cost else []
     lines += _format_section(
         "🌐 By environment",
         data.get("by_env", []),
@@ -619,13 +625,13 @@ def _format_breakdowns(data: dict) -> list[str]:
             f"  {_env_label(r['env'] or '(none)'):25s}  {r['sessions']:>4d} sessions  "
             f"{_active_wall(r, 'total_minutes', 6)}"
         ),
-        cost_cell,
+        cost_cell if show_cost else None,
     )
     lines += _format_section(
         "🧠 By model",
         data.get("by_model", []),
         lambda r: f"  {r['model'][:25]:25s}  {r['sessions']:>4d} sessions  {r['total_tokens'] or 0:>14,} tokens",
-        cost_cell,
+        cost_cell if show_cost else None,
     )
     lines += _format_section(
         "🧩 By skill",
