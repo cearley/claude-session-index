@@ -1,7 +1,7 @@
 # Tool comparison and Phase 4 roadmap (December 2026)
 
 Status: **proposed — awaiting the user's approval per item.** A0 approved 2026-12-18 and done (#16, #17).
-A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d proposed 2026-12-18.
+A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d approved 2026-12-18 (#24) and done.
 Follows: [`2026-12-usage-review-and-roadmap.md`](2026-12-usage-review-and-roadmap.md) (Phases 1–3, F0–S4).
 That roadmap's prerequisite is met: its open items (S3 docs pass, Final check) are done and
 `feat/session-roadmap-dec2026` was merged and released as v1.0.0.
@@ -255,7 +255,7 @@ Work:
 characterization tests and an old-vs-new CLI comparison on a DB copy show byte-identical output; pyright strict
 findings drop well below A0b's baseline (the ratchet records the new floor).
 
-**A0d. Typed CLI arguments and config (code health; do after A0c, before A1).** *Proposed 2026-12-18. OpenSpec change: `openspec/changes/typed-boundaries/`.*
+**A0d. Typed CLI arguments and config (code health; do after A0c, before A1).** *Approved 2026-12-18 (#24). Done; pyright strict findings 914 → 639 (target ≤ 700). OpenSpec change: `openspec/changes/typed-boundaries/`.*
 After A0c, a third of the remaining pyright strict findings sit at two input boundaries that no later item owns:
 `cli.py`'s handlers read an untyped argparse namespace (267 findings), and `config.py` returns `config.json` as a
 plain dict (42). A malformed config isn't handled either: a file holding `[]` crashes every command that reads a setting, and the

@@ -76,7 +76,7 @@ the complexity threshold needs changes, the work stops and the question goes bac
 
 ## 4. Wrap-up (commit 4, `docs:`)
 
-- [ ] 4.1 Update the docs:
+- [x] 4.1 Update the docs:
   - `docs/TYPES.md`: the boundary pattern, with namespace and config examples;
   - README: each config key's type and the warning;
   - CLAUDE.md: architecture (`cli_args.py`, `records/args.py`, `records/settings.py`), test counts and

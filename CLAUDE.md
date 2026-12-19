@@ -42,13 +42,17 @@ sessions index --session a5b111c6
 
 Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics` — see `README.md` § The CLI.
 
-The test suite lives in `tests/` (44 test modules, 769 tests as of Dec 2026). Run `uv run pytest` before committing.
+The test suite lives in `tests/` (48 test modules, 906 tests as of Dec 2026). Run `uv run pytest` before committing.
+
+Refactors that must not change output are checked with `scripts/cli_compare.sh <old-ref> [db] [config]`: it runs
+about 70 `sessions` commands from a worktree of `<old-ref>` and from the working tree on copies of one read-only DB
+snapshot, and prints IDENTICAL or the diff (it uses `.venv`, so run `uv sync` first).
 
 **Types:** new code must be fully typed (pyright strict, ruff `ANN`, both ratcheted by `just lint`). `docs/TYPES.md` has the conventions: stdlib only, frozen dataclasses for records, `records.TextEnum` (a `str, Enum`) for closed sets, `X | None` rather than sentinels, and no `Any`. These map one to one onto Rust structs, enums and `Option`. A function already over complexipy's threshold gets refactored before it's extended (roadmap §4.0; see `docs/TECH-DEBT.md` for who does which).
 
 ## Architecture
 
-The package (`session_index/`) has nine modules with clear separation of concerns, plus SQL files under `session_index/sql/` and typed records under `session_index/records/`:
+The package (`session_index/`) has ten modules with clear separation of concerns, plus SQL files under `session_index/sql/` and typed records under `session_index/records/`:
 
 **`indexer.py`** — `SessionIndexer` class. Walks `~/.claude/projects/**/*.jsonl` (Claude Code session files), hands each JSONL to `parsing.py`, and writes the result to SQLite. Schema has ten tables: `sessions`, `projects`, `session_topics`, `session_tools`, `session_agents`, `session_skills`, `session_models`, `session_files`, `session_activity`, `session_events` (see `docs/DOMAIN.md`). `connect()` brings the schema up to date through `schema.migrate`. Uses file hashes plus a `PARSER_VERSION` stamp for incremental updates and FTS5 virtual table for full-text search over session content.
 
@@ -56,7 +60,7 @@ The package (`session_index/`) has nine modules with clear separation of concern
 
 **`sql/__init__.py`**: the SQL layer. `Queries` subclasses (`IndexerSQL`, `SearchSQL`, `AnalyzerSQL`, `MigrationSQL`) load `sql/<module>.sql` files of `-- name: <query>` sections, one `str` attribute per query, and fail at import on a missing or extra name. Call sites read `conn.execute(IndexerSQL.insert_event, params)`. `connect()` is the one connection setup (Row rows, busy timeout, and WAL for writers). Dynamic queries carry `{slots}` filled only by a `Template` from whitelisted fragments (the `--by` maps and fixed fragments in `search.py` and `analyzer.py`), with `{where}` from `search.Filters`, the shared WHERE builder whose conditions all come from `Filters.CONDITIONS`; values stay `?` parameters, and lists are one JSON param read with `json_each(?)`. New SQL goes in a `.sql` file, not a Python string; `tests/test_sql_loader.py` runs `EXPLAIN` on every fixed query, and `tests/test_sql_slots.py` on every template with each slot filled by each fragment and Filters condition, plus the no-SQL-literals scan.
 
-**`records/`**: the typed records that every `search.py`/`analyzer.py` query and the parser return (stdlib only; `base.py`, `search.py`, `analyzer.py`, `transcript.py`, all re-exported from `records/__init__.py`). Row records are frozen dataclasses holding exactly one query's columns, built by `rows_as`/`row_as`, which raise when the columns aren't exactly the fields; `tests/test_records.py` checks every query and template fill against its record, and a scan fails if a mapped record lacks that check. Values Python adds go on a wrapping result record (`SearchHit`, `CostLine`, `Priced`). The unions callers branch on across modules (`DbStats | StatsUnavailable`, `Context | ContextError`) are tagged by a `kind` field: compare the tag, not `isinstance`, because in script mode the classes can come from two copies of the package. Closed string sets (`--by`, `--format`, event kinds) are `TextEnum`s.
+**`records/`**: the typed records that every `search.py`/`analyzer.py` query and the parser return (stdlib only; `base.py`, `search.py`, `analyzer.py`, `transcript.py`, plus `args.py` and `settings.py` for the CLI and config boundaries, all re-exported from `records/__init__.py`). Row records are frozen dataclasses holding exactly one query's columns, built by `rows_as`/`row_as`, which raise when the columns aren't exactly the fields; `tests/test_records.py` checks every query and template fill against its record, and a scan fails if a mapped record lacks that check. Values Python adds go on a wrapping result record (`SearchHit`, `CostLine`, `Priced`). The unions callers branch on across modules (`DbStats | StatsUnavailable`, `Context | ContextError`) are tagged by a `kind` field: compare the tag, not `isinstance`, because in script mode the classes can come from two copies of the package. Closed string sets (`--by`, `--format`, event kinds) are `TextEnum`s.
 
 **`parsing.py`** — Pure transcript parsing, extracted from `indexer.py`: JSONL entries in, a `TranscriptFacts` value out (titles, tools/agents/skills, files, model usage, active time per day, the ordered event log). No DB or filesystem writes — the parsing boundary (DOMAIN.md invariant 4, alongside `topic_capture.py`'s tail-reader).
 
@@ -68,9 +72,11 @@ The package (`session_index/`) has nine modules with clear separation of concern
 
 **`topic_capture.py`** — Claude Code hook handler (stdin JSON → topic extraction → write to DB + `~/.claude/session-topics/{session_id}.txt`). Handles four hook events: `UserPromptSubmit` (every 10 exchanges), `PreCompact`, `PostCompact` (reads the payload's `compact_summary`), `SessionEnd`. No API calls — otherwise parses the last 3 user messages from JSONL directly. `SessionEnd` also re-indexes that one session and prunes stale state and topic files left by sessions that never ended cleanly.
 
-**`config.py`** — Configuration resolution with layered priority: function args → env vars → `~/.session-index/config.json` → defaults. Key paths: DB at `~/.session-index/sessions.db`, source sessions at `~/.claude/projects/`, topics dir at `~/.claude/session-topics/`. Auto-generates friendly project names from directory names if not configured.
+**`config.py`** — Configuration resolution with layered priority: function args → env vars → `~/.session-index/config.json` → defaults. Key paths: DB at `~/.session-index/sessions.db`, source sessions at `~/.claude/projects/`, topics dir at `~/.claude/session-topics/`. Auto-generates friendly project names from directory names if not configured. `config.json` is read once into a frozen `records.Config` (`records/settings.py`), checked against a table of field types: an unusable file counts as absent and a wrongly typed value falls back, each as one problem line that only `sessions` prints (`report_problems()`); the hook stays silent.
 
-**`cli.py`** — Unified `sessions` entry point. Detects bare text (no subcommand) and routes it to `search`. Calls `config.ensure_indexed()` on every invocation — auto-backfills on first run.
+**`cli.py`** — Unified `sessions` entry point. Detects bare text (no subcommand) and routes it to `search`. Calls `config.ensure_indexed()` on every invocation — auto-backfills on first run. Each `_cmd_*` handler maps the namespace to its subcommand's frozen record (`records/args.py`) with `records.args_as` on its first line and reads only the record; `tests/test_cli_arg_records.py` checks every record against the parser and scans for namespace reads.
+
+**`cli_args.py`** — The `sessions` argparse parser: `build_parser(handlers)` and the `type=` functions. `cli.main()` passes `cli.HANDLERS`.
 
 ## Configuration
 
@@ -94,6 +100,8 @@ sessions recent --env personal
 sessions recent --env current      # resolves CLAUDE_CONFIG_DIR
 sessions find --week --env work
 ```
+
+Every `config.json` key has one type (README § Optional config file); a wrongly typed value is ignored with a `sessions:` warning on stderr, and the hook stays silent.
 
 Optional `clients` list and `project_names` dict (dir → friendly name) in the config file enable client attribution and custom display names.
 

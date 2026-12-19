@@ -337,6 +337,8 @@ sessions analytics --month --env work
 
 Single-path `"projects_dir"` still works for backward compatibility.
 
+Each key has one type: `projects_dir`, `db_path`, `topics_dir` and `default_client` are strings; `projects_dirs` is a list of strings (or one string); `clients`, `exclude_projects` and `correction_patterns` are lists of strings; `project_names` maps strings to strings; `idle_gap_minutes` and `assistant_text_cap_chars` are whole numbers; `price_table` maps a model name or prefix to an object of rate names and numbers. A value of the wrong type is ignored, so the default applies, and `sessions` prints a line saying so, e.g. `sessions: ~/.session-index/config.json: ignoring "clients": expected a list of strings`. A file that can't be read, isn't valid JSON, or isn't a JSON object is ignored the same way. `null` counts as absent, and unknown keys are ignored. The topic-capture hook never prints these.
+
 - **`clients`** — Optional. If provided, sessions are auto-tagged with matching client names. If empty, client detection is skipped.
 - **`project_names`** — Optional. Maps Claude's directory-based project names to friendly labels. If empty, auto-generates from directory names. A key can also be a project's full path (its `project_id`, any case) or, for older configs, its lowercased short name.
 
