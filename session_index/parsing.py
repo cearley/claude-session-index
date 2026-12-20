@@ -28,12 +28,11 @@ except ImportError:
     import text as text_rules
     from records import Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
 
-# Bump whenever scan_transcript's output changes in a way existing rows
-# should pick up. backfill_all/index_incremental re-parse a row when its
-# stored parser_version is older than this, even if the source file's hash
-# hasn't changed (DOMAIN.md invariant 2). 15: project_id became the full
-# git-root/cwd path (resolved indexer-side, but stamped through this version).
-PARSER_VERSION = 15
+# Bump whenever a parse's output changes in a way existing rows should pick up: a row stamped older is re-parsed
+# even when its file's hash hasn't changed (DOMAIN.md invariant 2). 15: project_id became the full git-root/cwd
+# path. 16: the first to record format observations (A5 D7); scan_transcript's output is unchanged, so the
+# re-parse rebuilds every other table as it was and observes every source and archive copy once.
+PARSER_VERSION = 16
 
 
 # First-line patterns that make bad auto-titles.

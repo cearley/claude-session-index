@@ -1,7 +1,7 @@
 """Typed records for query results, the checked row mapping, and closed string sets (docs/TYPES.md).
 
-Split by area (archive, args, base, search, analyzer, transcript, settings); every name is re-exported here, so callers
-write `records.X`.
+Split by area (archive, args, base, format, search, analyzer, transcript, settings); every name is re-exported
+here, so callers write `records.X`.
 Standard library only, so the script-mode import fallbacks keep working."""
 
 from .analyzer import (
@@ -33,6 +33,7 @@ from .args import (
     AuditFirstToolArgs,
     ContextArgs,
     CostArgs,
+    DoctorFormatArgs,
     FilesArgs,
     FindArgs,
     FrictionArgs,
@@ -57,6 +58,7 @@ from .base import (
     row_as,
     rows_as,
 )
+from .format import DriftRow, FormatCoverage, FormatKind, FormatSighting, ObservationRow
 from .search import (
     ActivityRow,
     BucketModelUsage,
@@ -84,7 +86,7 @@ from .search import (
     TopicEntry,
 )
 from .settings import Config
-from .transcript import Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
+from .transcript import Event, EventKind, FileTouch, ModelUsage, ParsedSession, SummaryTopic, TranscriptFacts
 
 __all__ = [
     "ActivityArgs",
@@ -104,6 +106,7 @@ __all__ = [
     "ContentMatch",
     "Context",
     "ContextArgs",
+    "DoctorFormatArgs",
     "ContextError",
     "ContextSession",
     "CopyState",
@@ -115,6 +118,7 @@ __all__ = [
     "DateRange",
     "DayTrend",
     "DbStats",
+    "DriftRow",
     "EnvTime",
     "Event",
     "EventKind",
@@ -125,6 +129,9 @@ __all__ = [
     "FindArgs",
     "FindSession",
     "FirstToolMiss",
+    "FormatCoverage",
+    "FormatKind",
+    "FormatSighting",
     "FoundSession",
     "FrictionArgs",
     "FrictionGrouping",
@@ -135,7 +142,9 @@ __all__ = [
     "MemoryUse",
     "ModelTokens",
     "ModelUsage",
+    "ObservationRow",
     "Overview",
+    "ParsedSession",
     "Priced",
     "PruneCandidate",
     "ProjectTime",
@@ -155,6 +164,7 @@ __all__ = [
     "StatsArgs",
     "StatsUnavailable",
     "StatusFile",
+    "SummaryTopic",
     "TextEnum",
     "ToolSession",
     "ToolTotal",

@@ -45,7 +45,7 @@ version = {attr = "session_index.__version__"}
 include = ["session_index*"]
 
 [tool.setuptools.package-data]
-session_index = ["sql/*.sql", "sql/migrations/*.sql"]
+session_index = ["sql/*.sql", "sql/migrations/*.sql", "format_known.txt"]
 
 # Code-quality tool config for session_index/. Run with `just lint [files]` (default: files added or
 # modified since lint_baseline in the justfile) and `just fix [files]`; pinned tool versions live there.

@@ -138,6 +138,8 @@ topics @SID@
 stats
 archive status
 archive verify
+doctor format
+doctor format --all
 EOF
 cat >"$w/cmds.priced" <<'EOF'
 cost

@@ -88,8 +88,9 @@ def fresh_db(tmp_path_factory):
 def test_every_query_compiles_against_a_fresh_schema(fresh_db, cls, name, text):
     """EXPLAIN catches typos and missing tables/columns without running anything."""
     code = re.sub(r"'[^']*'", "", re.sub(r"(?m)^\s*--[^\n]*", "", text))  # drop comment lines, then literals
-    placeholders = code.count("?")
-    fresh_db.execute(f"EXPLAIN {text}", [None] * placeholders)
+    named = set(re.findall(r":(\w+)", code))  # format.sql's queries take named parameters
+    params = dict.fromkeys(named) if named else [None] * code.count("?")
+    fresh_db.execute(f"EXPLAIN {text}", params)
 
 
 def test_connect_sets_up_the_connection(tmp_path):
@@ -142,7 +143,7 @@ print(config.ensure_indexed(Path({str(tmp_path / "s.db")!r}), [Path({str(tmp_pat
     env = {"HOME": str(tmp_path), "SESSION_INDEX_PROJECTS": str(tmp_path / "projects"), "PATH": "/usr/bin:/bin"}
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=tmp_path)
     assert out.returncode == 0, out.stderr
-    assert out.stdout.split()[0] == "15"
+    assert out.stdout.split()[0] == "16"
 
 
 def test_script_mode_stats_and_search_read_their_records(tmp_path):

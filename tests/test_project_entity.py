@@ -12,20 +12,20 @@ def parse(indexer, name, project_dir):
 def test_stable_cwd_branch_version_entrypoint_are_captured(indexer, project_dir):
     data = parse(indexer, "basic-session", project_dir)
 
-    assert data["cwd"] == "/Users/testuser/work/demo-project"
-    assert data["git_branch"] == "main"
-    assert data["cc_version"] == "2.1.100"
-    assert data["entrypoint"] == "cli"
-    assert data["project_id"] == "/users/testuser/work/demo-project"
+    assert data.cwd == "/Users/testuser/work/demo-project"
+    assert data.git_branch == "main"
+    assert data.cc_version == "2.1.100"
+    assert data.entrypoint == "cli"
+    assert data.project_id == "/users/testuser/work/demo-project"
 
 
 def test_cwd_uses_most_common_and_branch_uses_last_seen(indexer, project_dir):
     data = parse(indexer, "multi-cwd-session", project_dir)
 
-    assert data["cwd"] == "/Users/testuser/work/widget-app"
-    assert data["git_branch"] == "feature-x"
-    assert data["cc_version"] == "2.1.100"
-    assert data["project_id"] == "/users/testuser/work/widget-app"
+    assert data.cwd == "/Users/testuser/work/widget-app"
+    assert data.git_branch == "feature-x"
+    assert data.cc_version == "2.1.100"
+    assert data.project_id == "/users/testuser/work/widget-app"
 
 
 def test_indexing_a_session_creates_a_projects_row(indexer, project_dir):

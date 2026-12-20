@@ -8,13 +8,14 @@ one of them. NN in the file name is the migration version that state is at.
 
 import re
 import sqlite3
+import sys
 import threading
 import time
 from pathlib import Path
 
 import pytest
 
-from session_index import schema
+from session_index import cli, schema
 from session_index.indexer import SessionIndexer
 from session_index.search import SessionSearch
 
@@ -51,6 +52,9 @@ def signature(conn) -> dict:
             for r in conn.execute(f"PRAGMA index_list({table})")
         )
         sig[table] = (cols, indexes)
+    # index_info names an expression column None, so compare each index's CREATE text too (A5's expression index).
+    for name, text in conn.execute("SELECT name, sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL"):
+        sig[f"index {name}"] = re.sub(r"\s+", " ", text.replace("IF NOT EXISTS ", "")).strip()
     fts = conn.execute("SELECT sql FROM sqlite_master WHERE name='session_content'").fetchone()
     sig["session_content.sql"] = re.sub(r"\s+", " ", fts[0]) if fts else None
     return sig
@@ -80,7 +84,7 @@ def test_fixtures_cover_every_pre_a0_schema_state():
 
 
 def test_fresh_db_is_at_latest_version(indexer):
-    assert schema.LATEST == 15
+    assert schema.LATEST == 16
     assert _user_version(indexer.conn) == schema.LATEST
 
 
@@ -232,10 +236,11 @@ def _locked_wal_db(tmp_path, fixture):
     return db, blocker
 
 
-def test_bootstrap_waits_while_another_writer_holds_the_lock(tmp_path, projects_root):
-    """The first connect after upgrading a current pre-A0 DB only has
-    deferrable work left (the version stamp and the short-id step), so a held
-    write lock must not make it fail, as it didn't before A0."""
+def test_bootstrap_waits_while_another_writer_holds_the_lock(tmp_path, projects_root, monkeypatch):
+    """When a pre-A0 DB has only deferrable work left (the version stamp, the short-id step and the archive
+    table), a held write lock must not make the connect fail, as it didn't before A0. Step 16 doesn't defer
+    (test below), so the step list stops at 15 here."""
+    monkeypatch.setattr(schema, "STEPS", schema.STEPS[:15])
     db, blocker = _locked_wal_db(tmp_path, PRE_A0[-1])
     idx = SessionIndexer(db_path=db, projects_dirs=[projects_root])
     idx.migration_timeout = 0.1
@@ -248,9 +253,28 @@ def test_bootstrap_waits_while_another_writer_holds_the_lock(tmp_path, projects_
         idx.close()
     idx = _open(db, projects_root)
     try:
-        assert _user_version(idx.conn) == schema.LATEST
+        assert _user_version(idx.conn) == 15
     finally:
         idx.close()
+
+
+def test_format_observations_step_raises_on_a_lock(tmp_path, projects_root):
+    """Step 16 doesn't defer: a pass run without the tables would stamp its sessions parser version 16 with no
+    observations, and they'd never be observed (A5 D7)."""
+    db = tmp_path / "s.db"
+    _at_step_15(db, projects_root)
+    blocker = sqlite3.connect(db)
+    blocker.execute("BEGIN IMMEDIATE")
+    conn = sqlite3.connect(db, timeout=0.1)
+    ctx = schema.MigrationContext(SessionIndexer(db_path=db, projects_dirs=[projects_root])._resolve_project_display)
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            schema.migrate(conn, ctx)
+        assert _user_version(conn) == 15
+    finally:
+        blocker.rollback()
+        blocker.close()
+        conn.close()
 
 
 def test_bootstrap_with_schema_steps_left_still_raises_on_a_lock(tmp_path, projects_root):
@@ -352,10 +376,52 @@ def test_archive_files_step_adds_the_table_and_keeps_rows(tmp_path, projects_roo
     idx.close()
     idx = _open(db, projects_root)
     try:
-        assert _user_version(idx.conn) == 15
+        assert _user_version(idx.conn) == schema.LATEST
         assert "archive_files" in _user_tables(idx.conn)
         indexes = [r[1] for r in idx.conn.execute("PRAGMA index_list(archive_files)")]
         assert "idx_archive_session" in indexes
         assert [r[0] for r in idx.conn.execute("SELECT session_id FROM sessions")] == ["kept"]
     finally:
         idx.close()
+
+
+def _at_step_15(db, projects_root):
+    """A DB as a step-15 release left it: one session, no format tables."""
+    idx = _open(db, projects_root)
+    idx.conn.execute(
+        "INSERT INTO sessions (session_id, project, file_path, indexed_at) VALUES ('kept', 'demo', '/x.jsonl', 'now')"
+    )
+    idx.conn.execute("DROP TABLE format_observations")
+    idx.conn.execute("DROP TABLE format_reviews")
+    idx.conn.execute("PRAGMA user_version = 15")
+    idx.conn.commit()
+    idx.close()
+
+
+def test_format_observations_step_adds_the_tables_and_keeps_rows(tmp_path, projects_root, fresh_signature):
+    """Step 16 (A5 D3): a DB at version 15 gains format_observations, its unique index and format_reviews."""
+    db = tmp_path / "s.db"
+    _at_step_15(db, projects_root)
+    idx = _open(db, projects_root)
+    try:
+        assert _user_version(idx.conn) == 16
+        assert signature(idx.conn) == fresh_signature
+        indexes = {r[1]: r[2] for r in idx.conn.execute("PRAGMA index_list(format_observations)")}
+        assert indexes == {"idx_format_observations_key": 1}
+        assert [r[0] for r in idx.conn.execute("SELECT session_id FROM sessions")] == ["kept"]
+    finally:
+        idx.close()
+
+
+def test_read_command_does_not_migrate_a_step_15_db(tmp_path, projects_root, monkeypatch, capsys):
+    db = tmp_path / "s.db"
+    _at_step_15(db, projects_root)
+    monkeypatch.setattr(sys, "argv", ["sessions", "--db-path", str(db), "recent"])
+    cli.main()
+    capsys.readouterr()
+    conn = sqlite3.connect(db)
+    try:
+        assert _user_version(conn) == 15
+        assert "format_observations" not in _user_tables(conn)
+    finally:
+        conn.close()

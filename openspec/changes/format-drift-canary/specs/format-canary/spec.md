@@ -2,7 +2,7 @@
 
 ## Purpose
 How the index notices that Claude Code's transcript format has changed: what it records about each transcript's
-shape, how values not on its known list are reported and acknowledged, and how the SessionEnd hook announces them.
+shape, and how values not on its known list are reported and acknowledged.
 
 ## ADDED Requirements
 
@@ -167,9 +167,9 @@ An acknowledgement SHALL apply to the value in every version, current and later.
 - Source: `tests/test_format_canary.py::test_ack_never_migrates` (written in this change)
 
 ### Requirement: Drift is caught end to end
-A transcript-format change SHALL travel the whole path: recorded by an index pass, listed by `sessions doctor format`, announced by `SessionEnd`, and, once acknowledged, reported by neither.
+A transcript-format change SHALL travel the whole path: recorded by an index pass or the SessionEnd hook's re-index, listed by `sessions doctor format`, and, once acknowledged, not reported again, even when a newer Claude Code version records it. The SessionEnd hook SHALL print nothing about it.
 
 #### Scenario: Roadmap acceptance
-- **WHEN** the drift fixture is indexed, then `sessions doctor format` runs, then `SessionEnd` fires, then `--ack` runs, then a newer-version copy of the fixture is indexed and `SessionEnd` fires again
-- **THEN** the report and the first `SessionEnd` SHALL name the unknown type and field, and afterwards the report SHALL show no drift and the second `SessionEnd` SHALL print nothing
+- **WHEN** the drift fixture is indexed, then `sessions doctor format` runs, then `SessionEnd` fires for it, then `--ack` runs, then `SessionEnd` fires for a newer-version copy of the fixture
+- **THEN** the report SHALL name the unknown type and field, the second `SessionEnd` SHALL record the newer version's observations, the report SHALL afterwards show no drift, and neither `SessionEnd` SHALL print anything
 - Source: `tests/test_format_canary.py::test_drift_fixture_end_to_end` (written in this change)

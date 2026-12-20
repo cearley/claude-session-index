@@ -1,0 +1,2291 @@
+{
+ "projects": [
+  {
+   "name": "Time Tracking",
+   "project_id": "/users/testuser/business/time-tracking"
+  },
+  {
+   "name": "demo project",
+   "project_id": "/users/testuser/work/demo-project"
+  },
+  {
+   "name": "plugin test run 42",
+   "project_id": "/private/tmp/plugin-test-run-42"
+  },
+  {
+   "name": "time tracking",
+   "project_id": "/users/testuser/work/time-tracking"
+  },
+  {
+   "name": "widget app",
+   "project_id": "/users/testuser/work/widget-app"
+  }
+ ],
+ "session_activity": [
+  {
+   "active_minutes": 0,
+   "local_date": "2026-01-05",
+   "session_id": "legacy-summary-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-01-15",
+   "session_id": "basic-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-02-01",
+   "session_id": "assistant-options-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-03-01",
+   "session_id": "agent-skill-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-03-01",
+   "session_id": "files-touched-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-04-01",
+   "session_id": "project-merge-a"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-04-01",
+   "session_id": "streamed-duplicate-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-04-01",
+   "session_id": "tmp-cwd-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-04-02",
+   "session_id": "project-merge-b"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-04-02",
+   "session_id": "sdk-entrypoint-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-04-03",
+   "session_id": "trivial-no-edits-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-05-01",
+   "session_id": "synthetic-model-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-06-01",
+   "session_id": "custom-title-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-06-30",
+   "session_id": "missing-subagent-type-session"
+  },
+  {
+   "active_minutes": 0,
+   "local_date": "2026-12-01",
+   "session_id": "format_drift"
+  },
+  {
+   "active_minutes": 1,
+   "local_date": "2026-05-01",
+   "session_id": "noise-session"
+  },
+  {
+   "active_minutes": 10,
+   "local_date": "2026-03-01",
+   "session_id": "multi-cwd-session"
+  },
+  {
+   "active_minutes": 16,
+   "local_date": "2026-07-01",
+   "session_id": "events-session"
+  },
+  {
+   "active_minutes": 5,
+   "local_date": "2026-02-01",
+   "session_id": "compaction-session"
+  },
+  {
+   "active_minutes": 5,
+   "local_date": "2026-02-10",
+   "session_id": "ask-user-question-session"
+  },
+  {
+   "active_minutes": 6,
+   "local_date": "2026-02-10",
+   "session_id": "interrupt-session"
+  },
+  {
+   "active_minutes": 9,
+   "local_date": "2026-02-10",
+   "session_id": "correction-session"
+  },
+  {
+   "active_minutes": 9,
+   "local_date": "2026-02-10",
+   "session_id": "tool-error-session"
+  }
+ ],
+ "session_agents": [
+  {
+   "agent_name": "Explore",
+   "invocation_count": 1,
+   "session_id": "events-session"
+  },
+  {
+   "agent_name": "code-reviewer",
+   "invocation_count": 1,
+   "session_id": "agent-skill-session"
+  },
+  {
+   "agent_name": "general-purpose",
+   "invocation_count": 1,
+   "session_id": "missing-subagent-type-session"
+  }
+ ],
+ "session_content": [
+  {
+   "content": "/example-cmd foo bar\nActually, can you check the error logs for yesterday?\nOkay here's the real question: why is the nightly job failing on Tuesdays specifically?",
+   "role": "user",
+   "session_id": "noise-session"
+  },
+  {
+   "content": "API Error: overloaded",
+   "role": "assistant",
+   "session_id": "tool-error-session"
+  },
+  {
+   "content": "Add a client field to the timesheet export.",
+   "role": "user",
+   "session_id": "project-merge-b"
+  },
+  {
+   "content": "Add a retry to the fetch helper.\nNo, I meant the upload helper, not fetch.\nThat\u2019s not right either -- use exponential backoff.\n/review no, i meant everything\nGreat, ship it.",
+   "role": "user",
+   "session_id": "correction-session"
+  },
+  {
+   "content": "Added a deploy step to the CI pipeline.",
+   "role": "assistant",
+   "session_id": "legacy-summary-session"
+  },
+  {
+   "content": "Added a retry to fetch_widget().\nMoved the retry to upload_widget().\nSwitched to exponential backoff.",
+   "role": "assistant",
+   "session_id": "correction-session"
+  },
+  {
+   "content": "Added the client field.",
+   "role": "assistant",
+   "session_id": "project-merge-b"
+  },
+  {
+   "content": "Audit this module for bugs, then save a checkpoint.",
+   "role": "user",
+   "session_id": "agent-skill-session"
+  },
+  {
+   "content": "Can you check the deploy status?\nGreat, thanks.",
+   "role": "user",
+   "session_id": "synthetic-model-session"
+  },
+  {
+   "content": "Check the sandbox policy.",
+   "role": "user",
+   "session_id": "format_drift"
+  },
+  {
+   "content": "Dispatching a review agent.\nNow saving a checkpoint.\nAudit complete and checkpoint saved.",
+   "role": "assistant",
+   "session_id": "agent-skill-session"
+  },
+  {
+   "content": "Go do something.",
+   "role": "user",
+   "session_id": "missing-subagent-type-session"
+  },
+  {
+   "content": "How should we handle the Fulcrum webhook mismatch?",
+   "role": "user",
+   "session_id": "assistant-options-session"
+  },
+  {
+   "content": "I see three options here. Option A (code modification): patch the client to tolerate the mismatch. Option B (payload change): adjust the outgoing webhook payload shape before it's sent. Option C (Fulcrum schema change): update the downstream Fulcrum schema change to match what we already send.\nLet's go with Option B, the payload change, since it's reversible.",
+   "role": "assistant",
+   "session_id": "assistant-options-session"
+  },
+  {
+   "content": "Infra tooling is now set up.",
+   "role": "assistant",
+   "session_id": "custom-title-session"
+  },
+  {
+   "content": "It's 2026.",
+   "role": "assistant",
+   "session_id": "trivial-no-edits-session"
+  },
+  {
+   "content": "Legacy compaction summary",
+   "role": "summary",
+   "session_id": "legacy-summary-session"
+  },
+  {
+   "content": "Let me read that file.\nIt sets a DEBUG flag. Let me check for related env vars.\nNo matching env var found; config.py just hardcodes DEBUG=True.",
+   "role": "assistant",
+   "session_id": "basic-session"
+  },
+  {
+   "content": "Let's refactor the auth module.\nGreat, now also add rate limiting.",
+   "role": "user",
+   "session_id": "compaction-session"
+  },
+  {
+   "content": "Let's set up the infra tooling for the demo project.",
+   "role": "user",
+   "session_id": "custom-title-session"
+  },
+  {
+   "content": "Let's start on the widget refactor.\nSwitched to feature-x, let's continue there.\nQuick detour to check the archived copy for comparison.",
+   "role": "user",
+   "session_id": "multi-cwd-session"
+  },
+  {
+   "content": "Log today's hours for the Acme project.",
+   "role": "user",
+   "session_id": "project-merge-a"
+  },
+  {
+   "content": "Logged 2 hours for Acme.",
+   "role": "assistant",
+   "session_id": "project-merge-a"
+  },
+  {
+   "content": "Now let's add a deploy step.",
+   "role": "user",
+   "session_id": "legacy-summary-session"
+  },
+  {
+   "content": "Opened PR #42 with the summarized diff.",
+   "role": "assistant",
+   "session_id": "sdk-entrypoint-session"
+  },
+  {
+   "content": "Please fix the login redirect bug in the demo app.\n/review login flow",
+   "role": "user",
+   "session_id": "events-session"
+  },
+  {
+   "content": "Please read config.py and tell me what it does.",
+   "role": "user",
+   "session_id": "basic-session"
+  },
+  {
+   "content": "Refactor the widget loader into two functions.\nJust split it, skip the plan.",
+   "role": "user",
+   "session_id": "interrupt-session"
+  },
+  {
+   "content": "Run the smoke test.",
+   "role": "user",
+   "session_id": "tmp-cwd-session"
+  },
+  {
+   "content": "Run the widget tests and fix what fails.\nLeave widget.py alone, fix the test instead.",
+   "role": "user",
+   "session_id": "tool-error-session"
+  },
+  {
+   "content": "Running example-cmd with args: foo bar.\nLocal command finished successfully.\nChecking yesterday's error logs now.\nSkill body noted.\nTuesday failures line up with the weekly cache-clear cron job.",
+   "role": "assistant",
+   "session_id": "noise-session"
+  },
+  {
+   "content": "Sending an explorer.\nAPI Error: overloaded",
+   "role": "assistant",
+   "session_id": "events-session"
+  },
+  {
+   "content": "Set up a release workflow for the widget package.\nLooks good, thanks.",
+   "role": "user",
+   "session_id": "ask-user-question-session"
+  },
+  {
+   "content": "Smoke test passed.",
+   "role": "assistant",
+   "session_id": "tmp-cwd-session"
+  },
+  {
+   "content": "Starting with the loader split, here is a long plan...\nDone.",
+   "role": "assistant",
+   "session_id": "interrupt-session"
+  },
+  {
+   "content": "Summarize the README.\nThanks, now list the dependencies.",
+   "role": "user",
+   "session_id": "streamed-duplicate-session"
+  },
+  {
+   "content": "Summarize the diff and open a PR.\nThanks, now also update the changelog.",
+   "role": "user",
+   "session_id": "sdk-entrypoint-session"
+  },
+  {
+   "content": "Sure, let's look at the widget module.\nGot it, working on feature-x now.\nThe archived copy matches; no drift found.",
+   "role": "assistant",
+   "session_id": "multi-cwd-session"
+  },
+  {
+   "content": "Sure, starting now.\nPicking back up on the auth refactor.\nAdded rate limiting to the login endpoint.",
+   "role": "assistant",
+   "session_id": "compaction-session"
+  },
+  {
+   "content": "The READ\nDependencies: requests, pytest.",
+   "role": "assistant",
+   "session_id": "streamed-duplicate-session"
+  },
+  {
+   "content": "The sandbox is strict.",
+   "role": "assistant",
+   "session_id": "format_drift"
+  },
+  {
+   "content": "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. Primary Request and Intent:\n   The user wanted to refactor the auth module.\n",
+   "role": "summary",
+   "session_id": "compaction-session"
+  },
+  {
+   "content": "This session is being continued from a previous conversation. Summary: fixing login.",
+   "role": "summary",
+   "session_id": "events-session"
+  },
+  {
+   "content": "Update the setup-memory-workflow skill.",
+   "role": "user",
+   "session_id": "files-touched-session"
+  },
+  {
+   "content": "What year is it?",
+   "role": "user",
+   "session_id": "trivial-no-edits-session"
+  },
+  {
+   "content": "[retrying after an error]\nDeploy looks healthy.\nYou're welcome!",
+   "role": "assistant",
+   "session_id": "synthetic-model-session"
+  }
+ ],
+ "session_events": [
+  {
+   "detail": "/Users/testuser/work/demo-project/CHANGELOG.md",
+   "kind": "tool",
+   "name": "Edit",
+   "seq": 2,
+   "session_id": "sdk-entrypoint-session",
+   "ts": "2026-04-02T09:00:15.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/README.md",
+   "kind": "tool",
+   "name": "Write",
+   "seq": 4,
+   "session_id": "files-touched-session",
+   "ts": "2026-03-01T09:00:20.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/analysis.ipynb",
+   "kind": "tool",
+   "name": "NotebookEdit",
+   "seq": 5,
+   "session_id": "files-touched-session",
+   "ts": "2026-03-01T09:00:20.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/app/login.py",
+   "kind": "tool",
+   "name": "Edit",
+   "seq": 9,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:15:00.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/login.py",
+   "kind": "tool",
+   "name": "Read",
+   "seq": 2,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:03:00.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/release.yml",
+   "kind": "tool",
+   "name": "Write",
+   "seq": 2,
+   "session_id": "ask-user-question-session",
+   "ts": "2026-02-10T09:04:00.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/skills/setup-memory-workflow/SKILL.md",
+   "kind": "tool",
+   "name": "Edit",
+   "seq": 2,
+   "session_id": "files-touched-session",
+   "ts": "2026-03-01T09:00:10.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/skills/setup-memory-workflow/SKILL.md",
+   "kind": "tool",
+   "name": "Edit",
+   "seq": 3,
+   "session_id": "files-touched-session",
+   "ts": "2026-03-01T09:00:15.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/skills/setup-memory-workflow/SKILL.md",
+   "kind": "tool",
+   "name": "Read",
+   "seq": 1,
+   "session_id": "files-touched-session",
+   "ts": "2026-03-01T09:00:05.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/tests/test_widget.py",
+   "kind": "tool",
+   "name": "Read",
+   "seq": 8,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:09:00.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/upload.py",
+   "kind": "tool",
+   "name": "Edit",
+   "seq": 5,
+   "session_id": "correction-session",
+   "ts": "2026-02-10T09:09:00.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/widget.py",
+   "kind": "tool",
+   "name": "Edit",
+   "seq": 3,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:04:00.000Z"
+  },
+  {
+   "detail": "/tmp/config.py",
+   "kind": "tool",
+   "name": "Read",
+   "seq": 1,
+   "session_id": "basic-session",
+   "ts": "2026-01-15T10:00:05.000Z"
+  },
+  {
+   "detail": "Actually, can you check the error logs for yesterday?",
+   "kind": "user",
+   "name": null,
+   "seq": 1,
+   "session_id": "noise-session",
+   "ts": "2026-05-01T09:00:20.000Z"
+  },
+  {
+   "detail": "Add a client field to the timesheet export.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "project-merge-b",
+   "ts": "2026-04-02T09:00:00.000Z"
+  },
+  {
+   "detail": "Add a retry to the fetch helper.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "correction-session",
+   "ts": "2026-02-10T09:01:00.000Z"
+  },
+  {
+   "detail": "Audit module for bugs",
+   "kind": "agent",
+   "name": "code-reviewer",
+   "seq": 1,
+   "session_id": "agent-skill-session",
+   "ts": "2026-03-01T12:00:05.000Z"
+  },
+  {
+   "detail": "Audit this module for bugs, then save a checkpoint.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "agent-skill-session",
+   "ts": "2026-03-01T12:00:00.000Z"
+  },
+  {
+   "detail": "Can you check the deploy status?",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "synthetic-model-session",
+   "ts": "2026-05-01T10:00:00.000Z"
+  },
+  {
+   "detail": "Check the sandbox policy.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "format_drift",
+   "ts": "2026-12-01T10:00:00.000Z"
+  },
+  {
+   "detail": "Checkpoint: auth audit complete, no bugs found",
+   "kind": "skill",
+   "name": "save-session",
+   "seq": 2,
+   "session_id": "agent-skill-session",
+   "ts": "2026-03-01T12:00:35.000Z"
+  },
+  {
+   "detail": "Exit code 1\n1 failed",
+   "kind": "error",
+   "name": "Bash",
+   "seq": 2,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:03:00.000Z"
+  },
+  {
+   "detail": "File does not exist.",
+   "kind": "error",
+   "name": "Read",
+   "seq": 3,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:04:00.000Z"
+  },
+  {
+   "detail": "Go do something.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "missing-subagent-type-session",
+   "ts": "2026-07-01T00:00:00.000Z"
+  },
+  {
+   "detail": "Great, now also add rate limiting.",
+   "kind": "user",
+   "name": null,
+   "seq": 2,
+   "session_id": "compaction-session",
+   "ts": "2026-02-01T10:35:00.000Z"
+  },
+  {
+   "detail": "Great, ship it.",
+   "kind": "user",
+   "name": null,
+   "seq": 4,
+   "session_id": "correction-session",
+   "ts": "2026-02-10T09:08:00.000Z"
+  },
+  {
+   "detail": "Great, thanks.",
+   "kind": "user",
+   "name": null,
+   "seq": 1,
+   "session_id": "synthetic-model-session",
+   "ts": "2026-05-01T10:00:10.000Z"
+  },
+  {
+   "detail": "How should we handle the Fulcrum webhook mismatch?",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "assistant-options-session",
+   "ts": "2026-02-01T10:00:00.000Z"
+  },
+  {
+   "detail": "Just split it, skip the plan.",
+   "kind": "user",
+   "name": null,
+   "seq": 2,
+   "session_id": "interrupt-session",
+   "ts": "2026-02-10T09:04:00.000Z"
+  },
+  {
+   "detail": "Leave widget.py alone, fix the test instead.",
+   "kind": "user",
+   "name": null,
+   "seq": 6,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:07:00.000Z"
+  },
+  {
+   "detail": "Let's refactor the auth module.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "compaction-session",
+   "ts": "2026-02-01T09:00:00.000Z"
+  },
+  {
+   "detail": "Let's set up the infra tooling for the demo project.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "custom-title-session",
+   "ts": "2026-06-01T08:00:01.000Z"
+  },
+  {
+   "detail": "Let's start on the widget refactor.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "multi-cwd-session",
+   "ts": "2026-03-01T09:00:00.000Z"
+  },
+  {
+   "detail": "Locate login code",
+   "kind": "agent",
+   "name": "Explore",
+   "seq": 4,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:06:00.000Z"
+  },
+  {
+   "detail": "Log today's hours for the Acme project.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "project-merge-a",
+   "ts": "2026-04-01T09:00:00.000Z"
+  },
+  {
+   "detail": "Looks good, thanks.",
+   "kind": "user",
+   "name": null,
+   "seq": 3,
+   "session_id": "ask-user-question-session",
+   "ts": "2026-02-10T09:06:00.000Z"
+  },
+  {
+   "detail": "No, I meant the upload helper, not fetch.",
+   "kind": "user",
+   "name": null,
+   "seq": 1,
+   "session_id": "correction-session",
+   "ts": "2026-02-10T09:03:00.000Z"
+  },
+  {
+   "detail": "Now let's add a deploy step.",
+   "kind": "user",
+   "name": null,
+   "seq": 1,
+   "session_id": "legacy-summary-session",
+   "ts": "2026-01-05T08:00:01.000Z"
+  },
+  {
+   "detail": "Okay here's the real question: why is the nightly job failing on Tuesdays specifically?",
+   "kind": "user",
+   "name": null,
+   "seq": 3,
+   "session_id": "noise-session",
+   "ts": "2026-05-01T09:01:00.000Z"
+  },
+  {
+   "detail": "Please fix the login redirect bug in the demo app.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:01:00.000Z"
+  },
+  {
+   "detail": "Please read config.py and tell me what it does.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "basic-session",
+   "ts": "2026-01-15T10:00:00.000Z"
+  },
+  {
+   "detail": "Quick detour to check the archived copy for comparison.",
+   "kind": "user",
+   "name": null,
+   "seq": 2,
+   "session_id": "multi-cwd-session",
+   "ts": "2026-03-01T09:10:00.000Z"
+  },
+  {
+   "detail": "Refactor the widget loader into two functions.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "interrupt-session",
+   "ts": "2026-02-10T09:01:00.000Z"
+  },
+  {
+   "detail": "Run the smoke test.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "tmp-cwd-session",
+   "ts": "2026-04-01T09:00:00.000Z"
+  },
+  {
+   "detail": "Run the widget tests and fix what fails.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:01:00.000Z"
+  },
+  {
+   "detail": "Set up a release workflow for the widget package.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "ask-user-question-session",
+   "ts": "2026-02-10T09:01:00.000Z"
+  },
+  {
+   "detail": "Summarize the README.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "streamed-duplicate-session",
+   "ts": "2026-04-01T14:00:00.000Z"
+  },
+  {
+   "detail": "Summarize the diff and open a PR.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "sdk-entrypoint-session",
+   "ts": "2026-04-02T09:00:00.000Z"
+  },
+  {
+   "detail": "Switched to feature-x, let's continue there.",
+   "kind": "user",
+   "name": null,
+   "seq": 1,
+   "session_id": "multi-cwd-session",
+   "ts": "2026-03-01T09:05:00.000Z"
+  },
+  {
+   "detail": "Thanks, now also update the changelog.",
+   "kind": "user",
+   "name": null,
+   "seq": 1,
+   "session_id": "sdk-entrypoint-session",
+   "ts": "2026-04-02T09:00:10.000Z"
+  },
+  {
+   "detail": "Thanks, now list the dependencies.",
+   "kind": "user",
+   "name": null,
+   "seq": 1,
+   "session_id": "streamed-duplicate-session",
+   "ts": "2026-04-01T14:00:10.000Z"
+  },
+  {
+   "detail": "That\u2019s not right either -- use exponential backoff.",
+   "kind": "user",
+   "name": null,
+   "seq": 2,
+   "session_id": "correction-session",
+   "ts": "2026-02-10T09:05:00.000Z"
+  },
+  {
+   "detail": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file",
+   "kind": "error",
+   "name": "Edit",
+   "seq": 4,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:05:00.000Z"
+  },
+  {
+   "detail": "Update the setup-memory-workflow skill.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "files-touched-session",
+   "ts": "2026-03-01T09:00:00.000Z"
+  },
+  {
+   "detail": "What year is it?",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "trivial-no-edits-session",
+   "ts": "2026-04-03T09:00:00.000Z"
+  },
+  {
+   "detail": "[Request interrupted by user for tool use]",
+   "kind": "interrupt",
+   "name": null,
+   "seq": 5,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:06:00.000Z"
+  },
+  {
+   "detail": "[Request interrupted by user]",
+   "kind": "interrupt",
+   "name": null,
+   "seq": 1,
+   "session_id": "interrupt-session",
+   "ts": "2026-02-10T09:03:00.000Z"
+  },
+  {
+   "detail": "[Request interrupted by user]",
+   "kind": "interrupt",
+   "name": null,
+   "seq": 2,
+   "session_id": "noise-session",
+   "ts": "2026-05-01T09:00:40.000Z"
+  },
+  {
+   "detail": "[Request interrupted by user]",
+   "kind": "interrupt",
+   "name": null,
+   "seq": 6,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:10:00.000Z"
+  },
+  {
+   "detail": "do something",
+   "kind": "agent",
+   "name": "general-purpose",
+   "seq": 1,
+   "session_id": "missing-subagent-type-session",
+   "ts": "2026-07-01T00:00:01.000Z"
+  },
+  {
+   "detail": "env | grep DEBUG",
+   "kind": "tool",
+   "name": "Bash",
+   "seq": 2,
+   "session_id": "basic-session",
+   "ts": "2026-01-15T10:00:10.000Z"
+  },
+  {
+   "detail": "foo bar",
+   "kind": "slash",
+   "name": "/example-cmd",
+   "seq": 0,
+   "session_id": "noise-session",
+   "ts": "2026-05-01T09:00:00.000Z"
+  },
+  {
+   "detail": "foo",
+   "kind": "tool",
+   "name": "Grep",
+   "seq": 6,
+   "session_id": "files-touched-session",
+   "ts": "2026-03-01T09:00:20.000Z"
+  },
+  {
+   "detail": "grep -r webhook .",
+   "kind": "tool",
+   "name": "Bash",
+   "seq": 1,
+   "session_id": "assistant-options-session",
+   "ts": "2026-02-01T10:00:05.000Z"
+  },
+  {
+   "detail": "grep -r webhook .",
+   "kind": "tool",
+   "name": "Bash",
+   "seq": 2,
+   "session_id": "assistant-options-session",
+   "ts": "2026-02-01T10:00:10.000Z"
+  },
+  {
+   "detail": "grep -rn 'interrupted' notes.txt",
+   "kind": "tool",
+   "name": "Bash",
+   "seq": 3,
+   "session_id": "interrupt-session",
+   "ts": "2026-02-10T09:05:00.000Z"
+  },
+  {
+   "detail": "login flow",
+   "kind": "slash",
+   "name": "/review",
+   "seq": 1,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:02:00.000Z"
+  },
+  {
+   "detail": "login redirect",
+   "kind": "tool",
+   "name": "mcp__basic-memory__bm_search",
+   "seq": 8,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:13:00.000Z"
+  },
+  {
+   "detail": "midpoint",
+   "kind": "skill",
+   "name": "save-session",
+   "seq": 5,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:08:00.000Z"
+  },
+  {
+   "detail": "no, i meant everything",
+   "kind": "slash",
+   "name": "/review",
+   "seq": 3,
+   "session_id": "correction-session",
+   "ts": "2026-02-10T09:07:00.000Z"
+  },
+  {
+   "detail": "overloaded",
+   "kind": "error",
+   "name": "api_error",
+   "seq": 10,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:17:00.000Z"
+  },
+  {
+   "detail": "overloaded",
+   "kind": "error",
+   "name": "api_error",
+   "seq": 7,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:08:00.000Z"
+  },
+  {
+   "detail": "pytest -q tests/test_widget.py",
+   "kind": "tool",
+   "name": "Bash",
+   "seq": 1,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:02:00.000Z"
+  },
+  {
+   "detail": null,
+   "kind": "compact",
+   "name": "auto",
+   "seq": 1,
+   "session_id": "compaction-session",
+   "ts": "2026-02-01T10:30:00.000Z"
+  },
+  {
+   "detail": null,
+   "kind": "compact",
+   "name": "manual",
+   "seq": 7,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:11:00.000Z"
+  },
+  {
+   "detail": null,
+   "kind": "compact",
+   "name": null,
+   "seq": 0,
+   "session_id": "legacy-summary-session",
+   "ts": "2026-01-05T08:00:00.000Z"
+  },
+  {
+   "detail": null,
+   "kind": "error",
+   "name": "Bash",
+   "seq": 3,
+   "session_id": "basic-session",
+   "ts": "2026-01-15T10:00:11.000Z"
+  },
+  {
+   "detail": null,
+   "kind": "tool",
+   "name": "AskUserQuestion",
+   "seq": 1,
+   "session_id": "ask-user-question-session",
+   "ts": "2026-02-10T09:02:00.000Z"
+  }
+ ],
+ "session_files": [
+  {
+   "count": 1,
+   "first_ts": "2026-01-15T10:00:05.000Z",
+   "last_ts": "2026-01-15T10:00:05.000Z",
+   "op": "Read",
+   "path": "/tmp/config.py",
+   "rel_path": null,
+   "session_id": "basic-session"
+  },
+  {
+   "count": 1,
+   "first_ts": "2026-02-10T09:04:00.000Z",
+   "last_ts": "2026-02-10T09:04:00.000Z",
+   "op": "Edit",
+   "path": "/Users/testuser/work/demo-project/widget.py",
+   "rel_path": "widget.py",
+   "session_id": "tool-error-session"
+  },
+  {
+   "count": 1,
+   "first_ts": "2026-02-10T09:04:00.000Z",
+   "last_ts": "2026-02-10T09:04:00.000Z",
+   "op": "Write",
+   "path": "/Users/testuser/work/demo-project/release.yml",
+   "rel_path": "release.yml",
+   "session_id": "ask-user-question-session"
+  },
+  {
+   "count": 1,
+   "first_ts": "2026-02-10T09:09:00.000Z",
+   "last_ts": "2026-02-10T09:09:00.000Z",
+   "op": "Edit",
+   "path": "/Users/testuser/work/demo-project/upload.py",
+   "rel_path": "upload.py",
+   "session_id": "correction-session"
+  },
+  {
+   "count": 1,
+   "first_ts": "2026-02-10T09:09:00.000Z",
+   "last_ts": "2026-02-10T09:09:00.000Z",
+   "op": "Read",
+   "path": "/Users/testuser/work/demo-project/tests/test_widget.py",
+   "rel_path": "tests/test_widget.py",
+   "session_id": "tool-error-session"
+  },
+  {
+   "count": 1,
+   "first_ts": "2026-03-01T09:00:05.000Z",
+   "last_ts": "2026-03-01T09:00:05.000Z",
+   "op": "Read",
+   "path": "/Users/testuser/work/demo-project/skills/setup-memory-workflow/SKILL.md",
+   "rel_path": "skills/setup-memory-workflow/SKILL.md",
+   "session_id": "files-touched-session"
+  },
+  {
+   "count": 1,
+   "first_ts": "2026-03-01T09:00:20.000Z",
+   "last_ts": "2026-03-01T09:00:20.000Z",
+   "op": "NotebookEdit",
+   "path": "/Users/testuser/work/demo-project/analysis.ipynb",
+   "rel_path": "analysis.ipynb",
+   "session_id": "files-touched-session"
+  },
+  {
+   "count": 1,
+   "first_ts": "2026-03-01T09:00:20.000Z",
+   "last_ts": "2026-03-01T09:00:20.000Z",
+   "op": "Write",
+   "path": "/Users/testuser/work/demo-project/README.md",
+   "rel_path": "README.md",
+   "session_id": "files-touched-session"
+  },
+  {
+   "count": 1,
+   "first_ts": "2026-04-02T09:00:15.000Z",
+   "last_ts": "2026-04-02T09:00:15.000Z",
+   "op": "Edit",
+   "path": "/Users/testuser/work/demo-project/CHANGELOG.md",
+   "rel_path": "CHANGELOG.md",
+   "session_id": "sdk-entrypoint-session"
+  },
+  {
+   "count": 1,
+   "first_ts": "2026-07-01T09:03:00.000Z",
+   "last_ts": "2026-07-01T09:03:00.000Z",
+   "op": "Read",
+   "path": "/Users/testuser/work/demo-project/login.py",
+   "rel_path": "login.py",
+   "session_id": "events-session"
+  },
+  {
+   "count": 1,
+   "first_ts": "2026-07-01T09:15:00.000Z",
+   "last_ts": "2026-07-01T09:15:00.000Z",
+   "op": "Edit",
+   "path": "/Users/testuser/work/demo-project/app/login.py",
+   "rel_path": "app/login.py",
+   "session_id": "events-session"
+  },
+  {
+   "count": 2,
+   "first_ts": "2026-03-01T09:00:10.000Z",
+   "last_ts": "2026-03-01T09:00:15.000Z",
+   "op": "Edit",
+   "path": "/Users/testuser/work/demo-project/skills/setup-memory-workflow/SKILL.md",
+   "rel_path": "skills/setup-memory-workflow/SKILL.md",
+   "session_id": "files-touched-session"
+  }
+ ],
+ "session_models": [
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 0,
+   "messages": 1,
+   "model": "<synthetic>",
+   "output_tokens": 0,
+   "session_id": "synthetic-model-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 1,
+   "messages": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 1,
+   "session_id": "missing-subagent-type-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 10,
+   "messages": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 10,
+   "session_id": "tmp-cwd-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 10,
+   "messages": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "custom-title-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 10,
+   "messages": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "format_drift"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 10,
+   "messages": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "legacy-summary-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 10,
+   "messages": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "project-merge-a"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 10,
+   "messages": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "project-merge-b"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 10,
+   "messages": 2,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 10,
+   "session_id": "ask-user-question-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 15,
+   "messages": 3,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 15,
+   "session_id": "interrupt-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 18,
+   "messages": 2,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 12,
+   "session_id": "synthetic-model-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 20,
+   "messages": 2,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "sdk-entrypoint-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 20,
+   "messages": 2,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 55,
+   "session_id": "assistant-options-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 20,
+   "messages": 4,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "correction-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 20,
+   "messages": 4,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "tool-error-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 25,
+   "messages": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 25,
+   "session_id": "events-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 30,
+   "messages": 3,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 60,
+   "session_id": "agent-skill-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 30,
+   "messages": 3,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 60,
+   "session_id": "basic-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 30,
+   "messages": 3,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 60,
+   "session_id": "compaction-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 30,
+   "messages": 3,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 60,
+   "session_id": "multi-cwd-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 4,
+   "messages": 4,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 4,
+   "session_id": "files-touched-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 5,
+   "messages": 1,
+   "model": "<synthetic>",
+   "output_tokens": 5,
+   "session_id": "events-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 5,
+   "messages": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "trivial-no-edits-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 50,
+   "messages": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 100,
+   "session_id": "noise-session"
+  },
+  {
+   "cache_creation_input_tokens": 100,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 13,
+   "messages": 2,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 54,
+   "session_id": "streamed-duplicate-session"
+  }
+ ],
+ "session_skills": [
+  {
+   "session_id": "agent-skill-session",
+   "skill_name": "save-session",
+   "source": "tool",
+   "use_count": 1
+  },
+  {
+   "session_id": "correction-session",
+   "skill_name": "/review",
+   "source": "slash",
+   "use_count": 1
+  },
+  {
+   "session_id": "events-session",
+   "skill_name": "/review",
+   "source": "slash",
+   "use_count": 1
+  },
+  {
+   "session_id": "events-session",
+   "skill_name": "save-session",
+   "source": "tool",
+   "use_count": 1
+  },
+  {
+   "session_id": "noise-session",
+   "skill_name": "/example-cmd",
+   "source": "slash",
+   "use_count": 1
+  }
+ ],
+ "session_tools": [
+  {
+   "session_id": "agent-skill-session",
+   "tool_name": "Agent",
+   "use_count": 1
+  },
+  {
+   "session_id": "agent-skill-session",
+   "tool_name": "Skill",
+   "use_count": 1
+  },
+  {
+   "session_id": "ask-user-question-session",
+   "tool_name": "AskUserQuestion",
+   "use_count": 1
+  },
+  {
+   "session_id": "ask-user-question-session",
+   "tool_name": "Write",
+   "use_count": 1
+  },
+  {
+   "session_id": "assistant-options-session",
+   "tool_name": "Bash",
+   "use_count": 2
+  },
+  {
+   "session_id": "basic-session",
+   "tool_name": "Bash",
+   "use_count": 1
+  },
+  {
+   "session_id": "basic-session",
+   "tool_name": "Read",
+   "use_count": 1
+  },
+  {
+   "session_id": "correction-session",
+   "tool_name": "Edit",
+   "use_count": 1
+  },
+  {
+   "session_id": "events-session",
+   "tool_name": "Agent",
+   "use_count": 1
+  },
+  {
+   "session_id": "events-session",
+   "tool_name": "Edit",
+   "use_count": 1
+  },
+  {
+   "session_id": "events-session",
+   "tool_name": "Read",
+   "use_count": 1
+  },
+  {
+   "session_id": "events-session",
+   "tool_name": "Skill",
+   "use_count": 1
+  },
+  {
+   "session_id": "events-session",
+   "tool_name": "mcp__basic-memory__bm_search",
+   "use_count": 1
+  },
+  {
+   "session_id": "files-touched-session",
+   "tool_name": "Edit",
+   "use_count": 2
+  },
+  {
+   "session_id": "files-touched-session",
+   "tool_name": "Grep",
+   "use_count": 1
+  },
+  {
+   "session_id": "files-touched-session",
+   "tool_name": "NotebookEdit",
+   "use_count": 1
+  },
+  {
+   "session_id": "files-touched-session",
+   "tool_name": "Read",
+   "use_count": 1
+  },
+  {
+   "session_id": "files-touched-session",
+   "tool_name": "Write",
+   "use_count": 1
+  },
+  {
+   "session_id": "interrupt-session",
+   "tool_name": "Bash",
+   "use_count": 1
+  },
+  {
+   "session_id": "missing-subagent-type-session",
+   "tool_name": "Agent",
+   "use_count": 1
+  },
+  {
+   "session_id": "sdk-entrypoint-session",
+   "tool_name": "Edit",
+   "use_count": 1
+  },
+  {
+   "session_id": "tool-error-session",
+   "tool_name": "Bash",
+   "use_count": 1
+  },
+  {
+   "session_id": "tool-error-session",
+   "tool_name": "Edit",
+   "use_count": 1
+  },
+  {
+   "session_id": "tool-error-session",
+   "tool_name": "Read",
+   "use_count": 1
+  }
+ ],
+ "session_topics": [
+  {
+   "captured_at": "2026-01-05T08:00:05.000Z",
+   "exchange_number": null,
+   "session_id": "legacy-summary-session",
+   "source": "compaction_summary",
+   "topic": "Legacy compaction summary"
+  },
+  {
+   "captured_at": "2026-02-01T10:35:05.000Z",
+   "exchange_number": null,
+   "session_id": "compaction-session",
+   "source": "compaction_summary",
+   "topic": "This session is being continued from a previous conversation that ran out of context. The summary below covers the earli"
+  },
+  {
+   "captured_at": "2026-07-01T09:17:00.000Z",
+   "exchange_number": null,
+   "session_id": "events-session",
+   "source": "compaction_summary",
+   "topic": "This session is being continued from a previous conversation. Summary: fixing login."
+  }
+ ],
+ "sessions": [
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/Business/Time-Tracking",
+   "duration_minutes": 0,
+   "end_time": "2026-04-01T09:00:05.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/project-merge-a.jsonl",
+   "file_size": 967,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 1,
+   "message_count": 2,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/business/time-tracking",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "project-merge-a",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-04-01T09:00:00.000Z",
+   "tags": null,
+   "title": "Log today's hours for the Acme project.",
+   "title_display": "Log today's hours for the Acme project.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-01-15T10:00:15.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/basic-session.jsonl",
+   "file_size": 3331,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 0,
+   "message_count": 6,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "basic-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-01-15T10:00:00.000Z",
+   "tags": null,
+   "title": "Please read config.py and tell me what it does.",
+   "title_display": "Please read config.py and tell me what it does.",
+   "tool_errors": 1
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-02-01T10:00:15.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/assistant-options-session.jsonl",
+   "file_size": 3499,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 1,
+   "message_count": 5,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "assistant-options-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-02-01T10:00:00.000Z",
+   "tags": null,
+   "title": "How should we handle the Fulcrum webhook mismatch?",
+   "title_display": "How should we handle the Fulcrum webhook mismatch?",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-03-01T09:00:21.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/files-touched-session.jsonl",
+   "file_size": 5371,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 0,
+   "message_count": 9,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "files-touched-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-03-01T09:00:00.000Z",
+   "tags": null,
+   "title": "Update the setup-memory-workflow skill.",
+   "title_display": "Update the setup-memory-workflow skill.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-03-01T12:00:45.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/agent-skill-session.jsonl",
+   "file_size": 3465,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 1,
+   "message_count": 6,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "agent-skill-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-03-01T12:00:00.000Z",
+   "tags": "save-session",
+   "title": "Audit this module for bugs, then save a checkpoint.",
+   "title_display": "Audit this module for bugs, then save a checkpoint.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-04-01T14:00:15.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 2,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/streamed-duplicate-session.jsonl",
+   "file_size": 3266,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 0,
+   "message_count": 6,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "streamed-duplicate-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-04-01T14:00:00.000Z",
+   "tags": null,
+   "title": "Summarize the README.",
+   "title_display": "Summarize the README.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-04-02T09:00:15.000Z",
+   "entrypoint": "sdk-cli",
+   "exchange_count": 2,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/sdk-entrypoint-session.jsonl",
+   "file_size": 2056,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 1,
+   "message_count": 4,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "sdk-entrypoint-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-04-02T09:00:00.000Z",
+   "tags": null,
+   "title": "Summarize the diff and open a PR.",
+   "title_display": "Summarize the diff and open a PR.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-04-03T09:00:05.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/trivial-no-edits-session.jsonl",
+   "file_size": 924,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 1,
+   "message_count": 2,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "trivial-no-edits-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-04-03T09:00:00.000Z",
+   "tags": null,
+   "title": "What year is it?",
+   "title_display": "What year is it?",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-05-01T10:00:12.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 2,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/synthetic-model-session.jsonl",
+   "file_size": 2470,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 0,
+   "message_count": 5,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "synthetic-model-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-05-01T10:00:00.000Z",
+   "tags": null,
+   "title": "Can you check the deploy status?",
+   "title_display": "Can you check the deploy status?",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-06-01T08:00:05.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/custom-title-session.jsonl",
+   "file_size": 1395,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 1,
+   "message_count": 2,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "custom-title-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-06-01T08:00:00.000Z",
+   "tags": "infra, tooling",
+   "title": "Demo Session",
+   "title_display": ">>> Demo Session ...... [infra, tooling]",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-07-01T00:00:01.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/missing-subagent-type-session.jsonl",
+   "file_size": 997,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 1,
+   "message_count": 2,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "missing-subagent-type-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-07-01T00:00:00.000Z",
+   "tags": null,
+   "title": "Go do something.",
+   "title_display": "Go do something.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/time-tracking",
+   "duration_minutes": 0,
+   "end_time": "2026-04-02T09:00:05.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/project-merge-b.jsonl",
+   "file_size": 962,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 1,
+   "message_count": 2,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/time-tracking",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "project-merge-b",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-04-02T09:00:00.000Z",
+   "tags": null,
+   "title": "Add a client field to the timesheet export.",
+   "title_display": "Add a client field to the timesheet export.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/private/tmp/plugin-test-run-42",
+   "duration_minutes": 0,
+   "end_time": "2026-04-01T09:00:05.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/tmp-cwd-session.jsonl",
+   "file_size": 915,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 1,
+   "message_count": 2,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/private/tmp/plugin-test-run-42",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "tmp-cwd-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-04-01T09:00:00.000Z",
+   "tags": null,
+   "title": "Run the smoke test.",
+   "title_display": "Run the smoke test.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 1,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-01-05T08:00:05.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/legacy-summary-session.jsonl",
+   "file_size": 1458,
+   "git_branch": "main",
+   "has_compaction": 1,
+   "interrupts": 0,
+   "is_automated": 1,
+   "message_count": 2,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "legacy-summary-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-01-05T08:00:00.000Z",
+   "tags": null,
+   "title": "Legacy compaction summary",
+   "title_display": "Legacy compaction summary",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 0,
+   "ask_user_questions": 0,
+   "cc_version": "9.9.9",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 0,
+   "end_time": "2026-12-01T10:00:06.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 1,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/format_drift.jsonl",
+   "file_size": 1075,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 1,
+   "message_count": 2,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "format_drift",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-12-01T10:00:00.000Z",
+   "tags": null,
+   "title": "Check the sandbox policy.",
+   "title_display": "Check the sandbox policy.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 1,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 1,
+   "end_time": "2026-05-01T09:01:05.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 3,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/noise-session.jsonl",
+   "file_size": 5841,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 1,
+   "is_automated": 0,
+   "message_count": 11,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "noise-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-05-01T09:00:00.000Z",
+   "tags": "example-cmd",
+   "title": "/example-cmd foo bar",
+   "title_display": "/example-cmd foo bar",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 10,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/widget-app",
+   "duration_minutes": 10,
+   "end_time": "2026-03-01T09:10:05.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 3,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/multi-cwd-session.jsonl",
+   "file_size": 2951,
+   "git_branch": "feature-x",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 0,
+   "message_count": 6,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/widget-app",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "multi-cwd-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-03-01T09:00:00.000Z",
+   "tags": null,
+   "title": "Let's start on the widget refactor.",
+   "title_display": "Let's start on the widget refactor.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 16,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 1,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 16,
+   "end_time": "2026-07-01T09:17:00.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 2,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/events-session.jsonl",
+   "file_size": 8390,
+   "git_branch": "main",
+   "has_compaction": 1,
+   "interrupts": 1,
+   "is_automated": 0,
+   "message_count": 16,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "events-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-07-01T09:01:00.000Z",
+   "tags": "review, save-session",
+   "title": "This session is being continued from a previous conversation. Summary: fixing...",
+   "title_display": "This session is being continued from a previous conversation. Summary: fixing...",
+   "tool_errors": 1
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 5,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 1,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 95,
+   "end_time": "2026-02-01T10:35:05.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 2,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/compaction-session.jsonl",
+   "file_size": 3907,
+   "git_branch": "main",
+   "has_compaction": 1,
+   "interrupts": 0,
+   "is_automated": 0,
+   "message_count": 6,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "compaction-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-02-01T09:00:00.000Z",
+   "tags": null,
+   "title": "This session is being continued from a previous conversation that ran out of ...",
+   "title_display": "This session is being continued from a previous conversation that ran out of ...",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 5,
+   "ask_user_questions": 1,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 5,
+   "end_time": "2026-02-10T09:06:00.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 2,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/ask-user-question-session.jsonl",
+   "file_size": 3304,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 0,
+   "message_count": 6,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "ask-user-question-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-02-10T09:01:00.000Z",
+   "tags": null,
+   "title": "Set up a release workflow for the widget package.",
+   "title_display": "Set up a release workflow for the widget package.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 6,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 6,
+   "end_time": "2026-02-10T09:07:00.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 2,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/interrupt-session.jsonl",
+   "file_size": 3483,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 1,
+   "is_automated": 0,
+   "message_count": 7,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "interrupt-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-02-10T09:01:00.000Z",
+   "tags": null,
+   "title": "Refactor the widget loader into two functions.",
+   "title_display": "Refactor the widget loader into two functions.",
+   "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 9,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 9,
+   "end_time": "2026-02-10T09:10:00.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 2,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/tool-error-session.jsonl",
+   "file_size": 5392,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 1,
+   "is_automated": 0,
+   "message_count": 10,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "tool-error-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-02-10T09:01:00.000Z",
+   "tags": null,
+   "title": "Run the widget tests and fix what fails.",
+   "title_display": "Run the widget tests and fix what fails.",
+   "tool_errors": 2
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 9,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.100",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 2,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 9,
+   "end_time": "2026-02-10T09:10:00.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 5,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/correction-session.jsonl",
+   "file_size": 4877,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 0,
+   "is_automated": 0,
+   "message_count": 10,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 16,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "correction-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-02-10T09:01:00.000Z",
+   "tags": "review",
+   "title": "Add a retry to the fetch helper.",
+   "title_display": "Add a retry to the fetch helper.",
+   "tool_errors": 0
+  }
+ ]
+}

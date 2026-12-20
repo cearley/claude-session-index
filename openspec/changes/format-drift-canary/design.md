@@ -31,8 +31,8 @@ See proposal.md for the motivation. Current shapes:
     (`trigger_full_index`).
   - It prints nothing on success, and only error text to stderr.
   - Claude Code's SessionEnd hooks share a short default budget (1.5 s, per the hooks docs), which a slow re-index
-    can already exceed. Per the same docs, a SessionEnd hook's output and a JSON `systemMessage` are shown to the
-    user only. Task 6.2 checks this live.
+    can already exceed. This design read the same docs as saying a SessionEnd hook's output and a JSON
+    `systemMessage` are shown to the user. Task 6.2 found otherwise (D6).
 - **Sizes.**
   - `parsing.py` (572 lines), `indexer.py` (814) and `cli.py` (865) are over the 500-line limit and may not grow.
   - `topic_capture.py` is at 494.
@@ -42,7 +42,7 @@ See proposal.md for the motivation. Current shapes:
 **Goals:**
 - Every parse records the format values its transcript holds, without making parsing impure, extending
   `scan_transcript`, or growing an over-limit module.
-- A value is reported until someone reviews it, and is announced at most once.
+- A value is reported until someone reviews it.
 - Archived copies feed the canary through the existing rebuild path, not a second reader.
 
 **Non-Goals:**
@@ -57,7 +57,7 @@ See proposal.md for the motivation. Current shapes:
 
   | Kind | Value | From |
   |---|---|---|
-  | `type` | `<type>` | each entry's `type`, or `(missing)` when it isn't a string |
+  | `type` | `<type>` | each entry's `type`, or `(missing)` when it isn't a non-empty string |
   | `subtype` | `<type>/<subtype>` | an entry's string `subtype` (today only `system`); for `attachment`, its `attachment.type` |
   | `block` | `<type>:<block type>` | each dict in a list `message.content`, keyed by the entry's type |
   | `field` | `<type>.<key>`, `<type>.message.<key>`, `<type>.message.usage.<key>` | an entry's top-level keys, and the keys of its `message` and `message.usage` dicts |
@@ -125,12 +125,16 @@ See proposal.md for the motivation. Current shapes:
 
   SQLite evaluates every right-hand side against the old row, so the sample check sees the old `last_seen`.
   Times compare as ISO strings, which is how every other table compares them.
-- `format_reviews`: `kind`, `value` (PK together), `notified_at`, `acked_at`, both NULL until set.
+- `format_reviews`: `kind`, `value` (PK together), `acked_at`. (A `notified_at` column for D6's notice was removed
+  with the notice, before release.)
 - **Lifecycle**: a fifth kind for DOMAIN.md invariant 3, *accumulating*. A re-parse only widens a row: it lowers
   `first_seen`, raises `last_seen`, and moves `sample_session_id` to the session with the latest sighting. No re-index, archive
   prune or session deletion removes a row. History of what the format held is the point, and it can't be rebuilt
-  for sessions whose files are gone. `format_reviews` rows are written only by `--ack` and the notice.
+  for sessions whose files are gone. `format_reviews` rows are written only by `--ack`.
 - No foreign key to `sessions`, like `archive_files`.
+- **Step 16 doesn't defer on a held lock**, unlike steps 14 and 15: a pass that ran without the tables would stamp
+  its sessions parser version 16 with nothing observed, and they'd never be observed. A writer that can't get the
+  lock within the busy timeout (5 s) fails its connect and the next pass migrates, as for steps 1-13.
 - The SQL goes in `sql/format.sql` (`FormatSQL`). Rows map to frozen records in `records/format.py` and are
   checked by `tests/test_records.py`.
 - **Alternatives.**
@@ -171,8 +175,8 @@ See proposal.md for the motivation. Current shapes:
   Observed 537 of 1,838 indexed sessions (...).
 
   KIND     VALUE                              FIRST SEEN  VERSION  SAMPLE
-  type     tool-sandbox (+14 fields, 1 block) 2026-12-19  2.1.353  a5b111c6
   field    assistant.message.usage.foo        2026-12-18  2.1.352  0c1d2e3f
+  type     tool-sandbox (+14 fields, 1 block) 2026-12-19  2.1.353  a5b111c6
 
   Look at a sample with `sessions context <sample>`, then mark them reviewed: sessions doctor format --ack
   ```
@@ -223,40 +227,24 @@ See proposal.md for the motivation. Current shapes:
   - `sessions format`: the roadmap names `doctor`, which also leaves room for later health checks.
   - Exit 1 when drift exists: a CI-style gate nobody runs yet (proposal, Not in scope).
 
-**D6. The SessionEnd notice.**
-- After `trigger_full_index`, `handle_session_end` calls `format_canary.announce(config.get_db_path())`. Like
-  the re-index, it runs only when the transcript was found (the handler returns early otherwise). A value from a
-  session whose transcript wasn't found is announced by the next SessionEnd that finds its own.
-- The import is lazy, so other events don't load the module. `topic_capture.py` has three lazy sibling imports
-  with the script-mode fallback: `trigger_full_index`'s indexer, `start_archive_copy`'s `archive_spawn`, and now
-  this one. Group 0 folds them into one `_sibling(name)` helper using `importlib`, which saves more lines than the
-  call adds (ledger in D9).
-- `announce`:
-  - opens its own connection with a 100 ms busy timeout. The shared `sql.connect` waits 5 s, longer than
-    SessionEnd's whole 1.5 s budget;
-  - opens the DB `mode=rw` only if it exists and has both tables, so it never creates or migrates;
-  - under `BEGIN IMMEDIATE`, finds the unknown values (D4, grouped as in D5) whose review row has no
-    `notified_at`, and stamps `notified_at` on them (the parts under a grouped type too);
-  - commits, then prints exactly one line to stdout as `{"systemMessage": "..."}`.
-
-  The text is `session-index: 2 new Claude Code transcript format values (first in 2.1.353). See: sessions
-  doctor format`.
-- With nothing to announce it prints nothing. It catches every `Exception`, and a busy DB counts as one, so any
-  failure prints nothing and leaves the stamps unset. The next SessionEnd tries again.
-- It runs after the re-index, so this session's own new values are included. If the hook's time budget cuts it
-  off first, the values stay unannounced and the next SessionEnd announces them.
-- It isn't tied to the ending session: any unannounced value counts, including ones the LaunchAgent recorded.
-- Announced once: an announced but unacknowledged value stays in `doctor format` and isn't announced again.
-- Neither `sessions index` nor the LaunchAgent prints a notice. Their output is unchanged.
-- **Alternatives.**
-  - Plain text on stderr: the docs say SessionEnd stderr is shown too. `systemMessage` is the channel the docs
-    name for a notice to the user. If task 6.2's live check shows it isn't visible on `/exit` or `/clear`, the
-    fallback is one plain line on stderr, with the same spec scenario. If neither is visible on either, the
-    roadmap's "reported by the hook" can't be met from SessionEnd. The work then stops at 6.2 and the user
-    decides, for example between moving the notice to SessionStart or dropping it. It isn't redesigned silently.
-  - Announce on every SessionEnd until acknowledged: a nag. Once is what the roadmap asks.
-  - Remember announcements in the hook's state file: a second store, written without a lock against concurrent
-    hooks.
+**D6. No SessionEnd notice (dropped after task 6.2).**
+- **Planned:** after its re-index, SessionEnd printed one `{"systemMessage": ...}` line counting unknown,
+  unacknowledged values not yet announced, stamped them `notified_at` under `BEGIN IMMEDIATE` on its own 100 ms
+  busy-timeout connection, and printed nothing on any failure. It was built and tested (group 5), and the
+  fallback for an invisible line was one plain stderr line.
+- **Found live (task 6.2, Claude Code 2.1.353, Herdr Desktop terminal):** the hook ran and stamped the value on
+  both `/exit` and `/clear`, but nothing was shown. The hooks docs' SessionEnd section says Claude Code "discards
+  their JSON output fields, such as `systemMessage`". Stderr is shown only on exit code 2, which would show the
+  notice as a failing hook. `terminalSequence`, which the docs say is sent even when other fields are discarded,
+  was received and parsed, then "rejected by the allowlist (only OSC 0/1/2/9/99/777 and BEL are permitted)", so
+  plain text is refused. The terminal showed neither the OSC 9 nor the OSC 777 desktop notification.
+- **Decision (the user's, as this design required):** drop the notice. `sessions doctor format` is the report,
+  and the README says to run it after a Claude Code upgrade. Group 5's commit was removed before push, and step
+  16 lost `notified_at`; the user's DB, already migrated by the branch build, had the empty column dropped once.
+- **Alternatives considered at that point.**
+  - Announce from SessionStart, whose `systemMessage` is shown: a second hook entry, a spec change, and a
+    session's delay. Possible later; nothing in the schema blocks it, since it would add its own column.
+  - Keep the code silent in case Claude Code shows SessionEnd output later: code with no visible effect.
 
 **D7. How archived copies feed the canary: a `PARSER_VERSION` bump through A1's rebuild.**
 - `PARSER_VERSION` goes 15 → 16. Then:
@@ -290,28 +278,31 @@ See proposal.md for the motivation. Current shapes:
 - `_parse_session` returns `ParsedSession | None`, a frozen record in `records/transcript.py` with one field per
   key its dict has today. `_upsert_session` and the `_upsert_*` writers read attributes, and their `cast`s go.
   `_reparse`'s `{**data, "file_path": ...}` becomes `dataclasses.replace`.
-- The `topics` value, today a list of fixed-key dicts, becomes a tuple of a frozen `TopicEntry` record (TYPES.md:
-  no fixed-key dicts in APIs).
-- Eight test modules index `_parse_session()`'s result as a dict and switch to attributes:
-  `test_assistant_text_search`, `test_automated_sessions`, `test_client_detection`, `test_error_handling`,
-  `test_files_touched`, `test_machine_and_tags`, `test_parser_version` and `test_project_entity`.
+- The `topics` value, today a list of fixed-key dicts, becomes a tuple of a frozen `SummaryTopic` record (TYPES.md:
+  no fixed-key dicts in APIs). It isn't called `TopicEntry`, because `records.search.TopicEntry` already exists.
+- Eight test modules call `_parse_session()`. Six of them index its result as a dict and switch to attributes:
+  `test_assistant_text_search`, `test_automated_sessions`, `test_client_detection`, `test_files_touched`,
+  `test_machine_and_tags` and `test_project_entity`.
+- The baseline rewrite uses `--allow-growth`, only for the two size-message rewordings this shrink causes
+  (indexer.py's branch count and line count). Every other change is a removal.
 - The record alone roughly breaks even on lines, so group 0 also moves the four snapshot writers
   (`_upsert_session_content`, `_files`, `_activity`, `_events`, indexer.py:604–646, about 43 lines) into
   `session_index/index_writers.py`, as functions of `(conn, parsed)`. `_upsert_session` calls them there.
 - No behavior change, and the comparison stays IDENTICAL. `_parse_session`'s complexity must not rise.
 - `cli.py`'s two table printers, `_print_cost_table` and `_print_memory_report` (44 lines), move unchanged into
   `session_index/cli_tables.py`.
-- `topic_capture.py`'s three lazy imports become one `_sibling(name)` helper (D6).
-- **Line ledger** (each over-limit file ends no longer than today):
+- `topic_capture.py`'s two lazy imports become one `_sibling(name)` helper, which the notice (D6, dropped) would
+  have used too.
+- **Line ledger** (each over-limit file ends no longer than today; the group columns are the estimates, End is measured):
 
   | File | Today | Group 0/1 | Groups 3–5 add | End |
   |---|---|---|---|---|
-  | `indexer.py` | 814 | about −40 (writers out, `cast` import out, `dataclasses` in) | about +5 (2 imports × 2 branches, the `observe` call; `record` goes in `index_writers.py`) | about 779 |
-  | `cli.py` | 865 | about −44 (printers out, one import in) | about +12 (`SUBCOMMANDS` entry, handler, `HANDLERS` entry, imports) | about 833 |
-  | `topic_capture.py` | 494 | about −8 (`_sibling` helper replaces two try/except imports) | about +2 (the `announce` call) | about 488 |
-  | `parsing.py` | 572 | 0 | 0 (the version bump edits one line) | 572 |
+  | `indexer.py` | 814 | about −40 (writers out, `cast` import out, `dataclasses` in) | about +5 (2 imports × 2 branches, the `observe` call; `record` goes in `index_writers.py`) | 725 |
+  | `cli.py` | 865 | about −44 (printers out, one import in) | about +12 (`SUBCOMMANDS` entry, handler, `HANDLERS` entry, imports) | 814 |
+  | `topic_capture.py` | 494 | about −2 (`_sibling` helper replaces two try/except imports) | 0 (the notice was dropped, D6) | 492 |
+  | `parsing.py` | 572 | 0 | 0 (the version bump edits one line) | 571 |
 
-  Task 0/1/5 checks re-measure these. A file that would end above today's count stops the work, and goes back to
+  Task 0/1/4 checks re-measure these. A file that would end above today's count stops the work, and goes back to
   the user.
 - **Alternatives.**
   - Leave the dict and add a key: against the ledger's rule for `_parse_session`.
@@ -320,14 +311,12 @@ See proposal.md for the motivation. Current shapes:
 ## Risks / Trade-offs
 
 - **[Noise]** Up to 13 new values in one release, mostly fields and attachment types. → Grouping under unknown
-  types (D5), one bare `--ack`, and one notice per batch (D6). If it proves too noisy, attachment types or
+  types (D5) and one bare `--ack`. If it proves too noisy, attachment types or
   non-parser entry types can drop out of D1 in a later change without a migration. Dropping a kind only means
   ignoring its rows.
-- **[A notice the user never sees]** The UI may be closing at `/exit`, and the stamp is set before the line is
-  printed. → `doctor format` stays the record, and nothing is acknowledged by being announced. Task 6.2 checks
-  `/exit` and `/clear` live.
-- **[The hook's time budget]** The re-index can use up SessionEnd's budget before the notice runs. → The notice is
-  one small query, and an unannounced value carries over to the next SessionEnd.
+- **[Drift nobody looks for]** With no notice (D6), drift is found only when someone runs `sessions doctor
+  format`. → The README says to run it after a Claude Code upgrade, and the record keeps every value, with its
+  first version and a sample, until then.
 - **[The first pass after upgrading is slower]** It re-parses the 537 sessions on disk; no copy is archive-only
   yet, so none is decompressed today. → Once only. Task 3.4 measures it on a copy of the live DB.
 - **[A seed that hides real drift]** Whatever was already odd in 2.1.352 is "known". → That's the stated baseline.

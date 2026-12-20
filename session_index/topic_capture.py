@@ -19,12 +19,14 @@ Writes to:
 2. session_topics table in sessions.db
 """
 
+import importlib
 import json
 import os
 import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import ModuleType
 from typing import cast
 
 try:
@@ -323,20 +325,20 @@ def write_topic_db(session_id: str, topic: str, source: str, exchange_number: in
         print(f"Topic DB write skipped: {e}", file=sys.stderr)
 
 
+def _sibling(name: str) -> ModuleType:
+    """Import a sibling module on first use, so events that don't need it don't load it (script mode too)."""
+    return importlib.import_module(f".{name}", __package__) if __package__ else importlib.import_module(name)
+
+
 def trigger_full_index(session_id: str, session_path: Path):
     """Trigger a full session index update."""
     try:
-        from session_index.indexer import SessionIndexer
+        indexer_class = _sibling("indexer").SessionIndexer
     except ImportError:
-        try:
-            # Fallback: try sibling import (running from package dir)
-            from .indexer import SessionIndexer
-        except ImportError:
-            print("SessionIndexer not available — skipping full index", file=sys.stderr)
-            return
-
+        print("SessionIndexer not available — skipping full index", file=sys.stderr)
+        return
     try:
-        indexer = SessionIndexer()
+        indexer = indexer_class()
         indexer.connect()
         indexer.index_session(file_path=str(session_path))
         indexer.close()
@@ -346,11 +348,7 @@ def trigger_full_index(session_id: str, session_path: Path):
 
 def start_archive_copy(session_path: Path, *, transcript_only: bool) -> None:
     """Start the detached archive copy (A1 D4); imported here so UserPromptSubmit doesn't load it."""
-    try:
-        from . import archive_spawn
-    except ImportError:
-        import archive_spawn
-    archive_spawn.start_copy(session_path, transcript_only=transcript_only)
+    _sibling("archive_spawn").start_copy(session_path, transcript_only=transcript_only)
 
 
 def handle_user_prompt_submit(session_id: str):

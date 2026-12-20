@@ -231,6 +231,8 @@ sqlite3 ~/.session-index/sessions.db "<query>"
 | `session_activity` | Active minutes per session per local calendar day (`local_date`, `active_minutes`) |
 | `session_events` | Ordered event log: `seq` (order), `ts`, `kind` (`user`, `slash`, `interrupt`, `tool`, `agent`, `skill`, `compact`, `error`), `name`, `detail` (≤100 chars) |
 | `session_content` | FTS5 full-text index, one row per `(session_id, role)`, `role` in `user`/`assistant`/`summary`; query with `MATCH` |
+| `format_observations` | Transcript-format values seen (`kind` in `type`/`subtype`/`block`/`field`, `value`), per `cc_version`, with `first_seen`, `last_seen` and `sample_session_id`; rows are never deleted |
+| `format_reviews` | Values acknowledged with `sessions doctor format --ack` (`kind`, `value`, `acked_at`), across every version |
 
 Recipes:
 
@@ -258,7 +260,10 @@ sessions tools [name]              # top tools, or sessions that used one
 sessions stats                     # database overview
 sessions index                     # index new/changed sessions (runs automatically on first use)
 sessions index --session <id>      # re-index one session
+sessions doctor format             # "has Claude Code's transcript format changed?": values the parser doesn't know yet
 ```
+
+`sessions doctor format` lists entry types, subtypes, content blocks and fields that the index has seen in transcripts but that aren't on its known list. Each value comes with the Claude Code version and date it first appeared and a sample session to open with `sessions context <sample>`. Don't run `--ack` on the user's behalf; acknowledging values is their call. Nothing announces new values, so when the user mentions upgrading Claude Code or odd parsing results, offer to run it.
 
 `recent`, `find`, search (`sessions "<query>"`), `files <path>`, `resume`, `analytics`, `activity`, `cost`, `friction`, `audit first-tool` and `report memory` all accept `--include-automated` to bring back the scratch, SDK and near-empty sessions they leave out by default.
 

@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from session_index import cli, records, resume
+from session_index import cli, records, resume, schema
 from session_index.analyzer import analytics, format_analytics
 from session_index.indexer import SessionIndexer, resolve_project_identity
 from session_index.records import ActivityDim
@@ -593,10 +593,13 @@ def test_migration_is_idempotent(indexer, project_dir):
         idx.close()
 
 
-def test_migration_waits_while_another_writer_holds_the_lock(indexer, project_dir):
+def test_migration_waits_while_another_writer_holds_the_lock(indexer, project_dir, monkeypatch):
     """A held write lock must not make connect() fail; the short id stays
-    and the migration runs on a later connect."""
+    and the migration runs on a later connect. Step 16 doesn't defer, so the
+    step list stops at 15 here (test_schema_migrations covers step 16)."""
     import sqlite3
+
+    monkeypatch.setattr(schema, "STEPS", schema.STEPS[:15])
 
     _frozen_short_id_row(indexer, project_dir)
     indexer.close()

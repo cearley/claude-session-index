@@ -13,6 +13,7 @@ Usage:
     python3 indexer.py --projects-dir ~/.claude/projects  # Override projects dir
 """
 
+import dataclasses
 import glob
 import hashlib
 import json
@@ -22,11 +23,10 @@ import sys
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import cast
 
 try:
-    from . import archive, archive_admin, config, parsing, schema, transcripts
-    from .records import DateRange, DbStats, Event, FileTouch, ModelUsage, TextEnum
+    from . import archive, archive_admin, config, format_shape, index_writers, parsing, schema, transcripts
+    from .records import DateRange, DbStats, ParsedSession, SummaryTopic, TextEnum
     from .schema import delete_orphan_projects
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from .sql import IndexerSQL
@@ -35,10 +35,12 @@ except ImportError:
     import archive
     import archive_admin
     import config
+    import format_shape
+    import index_writers
     import parsing
     import schema
     import transcripts
-    from records import DateRange, DbStats, Event, FileTouch, ModelUsage, TextEnum
+    from records import DateRange, DbStats, ParsedSession, SummaryTopic, TextEnum
     from schema import delete_orphan_projects
     from search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from sql import IndexerSQL
@@ -133,7 +135,7 @@ def _stored_project_id(conn, session_id: str) -> str | None:
     return row[0] if row else None
 
 
-def _project_name_map(names: dict) -> dict:
+def _project_name_map(names: dict[str, str]) -> dict[str, str]:
     """config.project_names with path-like keys (project ids) lowercased, so
     an override can be written in the path's natural case."""
     return {k.lower() if k.startswith("/") else k: v for k, v in names.items()}
@@ -236,7 +238,7 @@ class SessionIndexer:
             )
         return project_id, project_display
 
-    def _parse_session(self, session_path: Path, source_env: str | None = None) -> dict | None:
+    def _parse_session(self, session_path: Path, source_env: str | None = None) -> ParsedSession | None:
         """Parse a session JSONL file into indexable data. Owns one narrow
         `try` around the file I/O itself (a missing/unreadable file is this
         method's problem); a bug in `parsing.scan_transcript`'s single pass
@@ -252,7 +254,7 @@ class SessionIndexer:
             print(f"Error parsing {session_id}: {e}", file=sys.stderr)
             return None
 
-        entries = []
+        entries: list[dict[str, object]] = []
         for line in lines:
             try:
                 entries.append(json.loads(line))
@@ -314,64 +316,60 @@ class SessionIndexer:
         fts_summary_content = "\n".join(facts.summaries)
 
         # Add summaries as bonus topic data
-        topic_entries = []
-        for summary in facts.summaries:
-            topic_entries.append(
-                {
-                    "topic": summary[:120],
-                    "source": "compaction_summary",
-                    "captured_at": facts.end_time or datetime.now().isoformat(),
-                    "exchange_number": None,
-                }
-            )
+        captured_at = facts.end_time or datetime.now().isoformat()
+        topic_entries = tuple(
+            SummaryTopic(topic=s[:120], source="compaction_summary", captured_at=captured_at, exchange_number=None)
+            for s in facts.summaries
+        )
 
-        return {
-            "session_id": session_id,
-            "project": project_dir,
-            "project_name": project_name,
-            "title": facts.title,
-            "title_display": facts.title_display,
-            "tags": facts.tags,
-            "client": client,
-            "machine": socket.gethostname(),
-            "file_path": str(session_path),
-            "source_env": source_env,
-            "file_size": session_path.stat().st_size,
-            "exchange_count": facts.real_user_turns,
-            "message_count": facts.message_count,
-            "start_time": facts.start_time,
-            "end_time": facts.end_time,
-            "duration_minutes": facts.duration_minutes,
-            "active_minutes": facts.active_minutes,
-            "active_days": facts.active_days,
-            "activity_by_day": facts.activity_by_day,
-            "project_id": project_id,
-            "project_display": project_display,
-            "cwd": facts.cwd,
-            "git_branch": facts.git_branch,
-            "cc_version": facts.cc_version,
-            "entrypoint": facts.entrypoint,
-            "is_automated": 1 if is_automated else 0,
-            "interrupts": facts.interrupts,
-            "tool_errors": facts.tool_errors,
-            "ask_user_questions": facts.ask_user_questions,
-            "corrections": facts.corrections,
-            "model": facts.model,
-            "has_compaction": 1 if facts.has_compaction else 0,
-            "compaction_count": facts.compaction_count,
-            "parser_version": PARSER_VERSION,
-            "file_hash": self._file_hash(session_path),
-            "tools": facts.tools,
-            "agents": facts.agents,
-            "skills": facts.skills,
-            "models": facts.models,
-            "fts_content": fts_content,
-            "fts_assistant_content": fts_assistant_content,
-            "fts_summary_content": fts_summary_content,
-            "files": facts.files,
-            "events": facts.events,
-            "topics": topic_entries,
-        }
+        return ParsedSession(
+            session_id=session_id,
+            project=project_dir,
+            project_name=project_name,
+            title=facts.title,
+            title_display=facts.title_display,
+            tags=facts.tags,
+            client=client,
+            machine=socket.gethostname(),
+            file_path=str(session_path),
+            source_env=source_env,
+            file_size=session_path.stat().st_size,
+            exchange_count=facts.real_user_turns,
+            message_count=facts.message_count,
+            start_time=facts.start_time,
+            end_time=facts.end_time,
+            duration_minutes=facts.duration_minutes,
+            active_minutes=facts.active_minutes,
+            active_days=facts.active_days,
+            activity_by_day=facts.activity_by_day,
+            project_id=project_id,
+            project_display=project_display,
+            cwd=facts.cwd,
+            git_branch=facts.git_branch,
+            cc_version=facts.cc_version,
+            entrypoint=facts.entrypoint,
+            is_automated=is_automated,
+            interrupts=facts.interrupts,
+            tool_errors=facts.tool_errors,
+            ask_user_questions=facts.ask_user_questions,
+            corrections=facts.corrections,
+            model=facts.model,
+            has_compaction=facts.has_compaction,
+            compaction_count=facts.compaction_count,
+            parser_version=PARSER_VERSION,
+            file_hash=self._file_hash(session_path),
+            tools=facts.tools,
+            agents=facts.agents,
+            skills=facts.skills,
+            models=facts.models,
+            fts_content=fts_content,
+            fts_assistant_content=fts_assistant_content,
+            fts_summary_content=fts_summary_content,
+            files=facts.files,
+            events=facts.events,
+            topics=topic_entries,
+            sightings=format_shape.observe(entries, facts.cc_version, facts.start_time),
+        )
 
     def index_session(self, session_id: str | None = None, file_path: str | None = None) -> bool:
         """Index a single session. Provide either session_id or file_path."""
@@ -402,7 +400,7 @@ class SessionIndexer:
         """Parse and upsert the transcript at file_path, or its archive copy once it's gone (A1 D5, D6)."""
         with transcripts.readable(self.db_path, file_path, self.archive_dir, quiet=True) as path:
             data = self._parse_session(path, source_env=source_env) if path else None
-            return data is not None and self._upsert_session({**data, "file_path": file_path})
+            return data is not None and self._upsert_session(dataclasses.replace(data, file_path=file_path))
 
     def _find_session_file(self, session_id: str) -> Path | None:
         """Find a session file by ID across all configured projects directories.
@@ -480,116 +478,73 @@ class SessionIndexer:
                 (project_id, name, now, now),
             )
 
-    def _upsert_session(self, data: dict) -> bool:
+    def _upsert_session(self, data: ParsedSession) -> bool:
         """Insert or update a session in the DB."""
         try:
-            self._warn_if_env_collision(data["session_id"], data.get("source_env"))
+            self._warn_if_env_collision(data.session_id, data.source_env)
             now = datetime.now().isoformat()
 
             self.db.execute(
                 IndexerSQL.upsert_session,
                 (
-                    data["session_id"],
-                    data["project"],
-                    data["project_name"],
-                    data["title"],
-                    data["title_display"],
-                    data["tags"],
-                    data["client"],
-                    data["machine"],
-                    data["file_path"],
-                    data.get("source_env"),
-                    data["file_size"],
-                    data["exchange_count"],
-                    data["message_count"],
-                    data["start_time"],
-                    data["end_time"],
-                    data["duration_minutes"],
-                    data["model"],
-                    data["has_compaction"],
-                    data["compaction_count"],
-                    data["active_minutes"],
-                    data["active_days"],
-                    data["project_id"],
-                    data["cwd"],
-                    data["git_branch"],
-                    data["cc_version"],
-                    data["entrypoint"],
-                    data["is_automated"],
-                    data["interrupts"],
-                    data["tool_errors"],
-                    data["ask_user_questions"],
-                    data["corrections"],
-                    data["parser_version"],
+                    data.session_id,
+                    data.project,
+                    data.project_name,
+                    data.title,
+                    data.title_display,
+                    data.tags,
+                    data.client,
+                    data.machine,
+                    data.file_path,
+                    data.source_env,
+                    data.file_size,
+                    data.exchange_count,
+                    data.message_count,
+                    data.start_time,
+                    data.end_time,
+                    data.duration_minutes,
+                    data.model,
+                    data.has_compaction,
+                    data.compaction_count,
+                    data.active_minutes,
+                    data.active_days,
+                    data.project_id,
+                    data.cwd,
+                    data.git_branch,
+                    data.cc_version,
+                    data.entrypoint,
+                    data.is_automated,
+                    data.interrupts,
+                    data.tool_errors,
+                    data.ask_user_questions,
+                    data.corrections,
+                    data.parser_version,
                     now,
                     now,
-                    data["file_hash"],
+                    data.file_hash,
                 ),
             )
 
-            self._upsert_project(data.get("project_id"), data.get("project_display"), now)
+            self._upsert_project(data.project_id, data.project_display, now)
 
-            # Upsert tools
-            self.db.execute(IndexerSQL.delete_tools, (data["session_id"],))
-            for tool, count in data["tools"].items():
-                self.db.execute(
-                    IndexerSQL.insert_tool,
-                    (data["session_id"], tool, count),
-                )
-
-            # Upsert agents
-            self.db.execute(IndexerSQL.delete_agents, (data["session_id"],))
-            for agent, count in data["agents"].items():
-                self.db.execute(
-                    IndexerSQL.insert_agent,
-                    (data["session_id"], agent, count),
-                )
-
-            # Upsert skills (snapshot, like tools/agents -- F2)
-            self.db.execute(IndexerSQL.delete_skills, (data["session_id"],))
-            for (skill_name, source), count in data["skills"].items():
-                self.db.execute(
-                    IndexerSQL.insert_skill,
-                    (data["session_id"], skill_name, source, count),
-                )
-
-            # Upsert models (snapshot, like tools/agents/skills -- F6)
-            self.db.execute(IndexerSQL.delete_models, (data["session_id"],))
-            for m in cast("tuple[ModelUsage, ...]", data["models"]):
-                self.db.execute(
-                    IndexerSQL.insert_model,
-                    (
-                        cast("str", data["session_id"]),
-                        m.model,
-                        m.messages,
-                        m.input_tokens,
-                        m.output_tokens,
-                        m.cache_creation_input_tokens,
-                        m.cache_read_input_tokens,
-                    ),
-                )
-
-            self._upsert_session_content(data)
-            self._upsert_session_files(data)
-            self._upsert_session_activity(data)
-            self._upsert_session_events(data)
+            index_writers.write_snapshots(self.db, data)
 
             # Add topics from compaction summaries (don't delete existing hook-captured topics)
-            for topic in data["topics"]:
+            for topic in data.topics:
                 # Check if this exact topic already exists
                 existing = self.db.execute(
                     IndexerSQL.find_topic,
-                    (data["session_id"], topic["topic"], topic["source"]),
+                    (data.session_id, topic.topic, topic.source),
                 ).fetchone()
                 if not existing:
                     self.db.execute(
                         IndexerSQL.insert_topic,
                         (
-                            data["session_id"],
-                            topic["topic"],
-                            topic["captured_at"],
-                            topic["exchange_number"],
-                            topic["source"],
+                            data.session_id,
+                            topic.topic,
+                            topic.captured_at,
+                            topic.exchange_number,
+                            topic.source,
                         ),
                     )
 
@@ -597,53 +552,9 @@ class SessionIndexer:
             return True
 
         except Exception as e:
-            print(f"Error upserting {data['session_id']}: {e}", file=sys.stderr)
+            print(f"Error upserting {data.session_id}: {e}", file=sys.stderr)
             self.db.rollback()
             return False
-
-    def _upsert_session_content(self, data: dict) -> None:
-        """Upsert the FTS search rows -- one per role present (N1, fixes G1).
-        Snapshot lifecycle, same as tools/agents/skills/models."""
-        self.db.execute(IndexerSQL.delete_content, (data["session_id"],))
-        for role, content in (
-            ("user", data["fts_content"]),
-            ("assistant", data["fts_assistant_content"]),
-            ("summary", data["fts_summary_content"]),
-        ):
-            if content:
-                self.db.execute(
-                    IndexerSQL.insert_content,
-                    (data["session_id"], role, content),
-                )
-
-    def _upsert_session_files(self, data: dict) -> None:
-        """Upsert the files-touched rows (N2, fixes G2). Snapshot lifecycle,
-        same as tools/agents/skills/models/content."""
-        self.db.execute(IndexerSQL.delete_files, (data["session_id"],))
-        for f in cast("tuple[FileTouch, ...]", data["files"]):
-            self.db.execute(
-                IndexerSQL.insert_file,
-                (cast("str", data["session_id"]), f.path, f.rel_path, f.op, f.count, f.first_ts, f.last_ts),
-            )
-
-    def _upsert_session_activity(self, data: dict) -> None:
-        """Upsert the per-local-day active-minutes rows (N5, serves UC3).
-        Snapshot lifecycle, same as the other derived per-session tables."""
-        self.db.execute(IndexerSQL.delete_activity, (data["session_id"],))
-        for local_date, minutes in data["activity_by_day"].items():
-            self.db.execute(
-                IndexerSQL.insert_activity,
-                (data["session_id"], local_date, minutes),
-            )
-
-    def _upsert_session_events(self, data: dict) -> None:
-        """Upsert the ordered event log (N7). Snapshot lifecycle, same as
-        the other derived per-session tables -- every row is rederivable
-        from the transcript, unlike hook_* topics."""
-        self.db.execute(IndexerSQL.delete_events, (data["session_id"],))
-        events = cast("tuple[Event, ...]", data["events"])
-        rows = [(cast("str", data["session_id"]), e.seq, e.ts, e.kind.value, e.name, e.detail) for e in events]
-        self.db.executemany(IndexerSQL.insert_event, rows)
 
     def _needs_reparse(self, existing, current_hash: str, force: bool, path: Path) -> bool:
         """True if a session row must be (re)parsed: forced, missing, hash-changed,
