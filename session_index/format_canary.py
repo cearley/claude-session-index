@@ -1,5 +1,5 @@
 """The format-drift canary (A5): the known-value list, recording observations, the `sessions doctor format`
-report and its acknowledgements, and (from group 5) the SessionEnd notice."""
+report and its acknowledgements."""
 
 from __future__ import annotations
 

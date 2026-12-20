@@ -134,9 +134,15 @@ threshold other than `_parse_session` needs changes, the work stops and the ques
 
 ## 6. Live check and wrap-up (commit 6, `docs:`)
 
-- [ ] 6.1 On a tmp copy of the live DB, after a pass with this branch: run `sessions doctor format` and `--all`.
+- [x] 6.1 On a tmp copy of the live DB, after a pass with this branch: run `sessions doctor format` and `--all`.
   Expect no drift, or only values from versions newer than the seed, and record what it shows. Then `--ack` one
   value on the copy and confirm it's gone from the listing. Delete the copy afterwards.
+  - Results (2026-12-19): a copy of the live DB (schema 15) and an APFS clone of the archive; the branch's pass
+    took 34.6 s and re-parsed 537 sessions with 0 errors. `doctor format` and `--all` both showed no drift, every
+    observed value known, "Observed 537 of 1,838 indexed sessions" with the rest note. With nothing real to
+    acknowledge, one synthetic row (`field user.a5LiveCheck`, 2.1.999) was added to the copy: it was listed,
+    `announce` printed one notice line for it and then nothing, `--ack user.a5LiveCheck` acknowledged it (exit
+    0), the listing was then clean, and `--all` showed it with its ACKED date. The copy was deleted.
 - [ ] 6.2 Live check of the notice, in a throwaway Claude Code session with this branch's hook installed and
   `SESSION_INDEX_DB` pointing at a tmp copy that holds one unannounced value: end it once with `/exit` and once
   with `/clear`, and record whether the `systemMessage` line is visible each time. If it isn't visible on either,

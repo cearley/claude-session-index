@@ -532,11 +532,11 @@ because the list isn't in the DB.
 
 ### Format review — `format_reviews`, PK `(kind, value)`
 
-New in A5, schema step 16. `notified_at` (when the SessionEnd notice announced the
-value) and `acked_at` (when `sessions doctor format --ack` acknowledged it), each NULL
-until set. Keyed without a version, so an acknowledgement covers the value in every
-later Claude Code version. Written only by `--ack` and the notice; accumulating, like
-**Format observation**.
+New in A5, schema step 16. One row per acknowledged value: `acked_at`, when `sessions
+doctor format --ack` acknowledged it. Keyed without a version, so an acknowledgement
+covers the value in every later Claude Code version. Written only by `--ack`;
+accumulating, like **Format observation**. Nothing announces new values: Claude Code
+shows no SessionEnd hook output (A5 task 6.2), so `sessions doctor format` is the report.
 
 ## Derived concepts (no table — string fields and config, not entities)
 

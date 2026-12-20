@@ -17,7 +17,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_format_observations_key
 CREATE TABLE IF NOT EXISTS format_reviews (
     kind TEXT NOT NULL,
     value TEXT NOT NULL,
-    notified_at TEXT,
     acked_at TEXT,
     PRIMARY KEY (kind, value)
 );
