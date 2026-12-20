@@ -2,20 +2,24 @@
 the SessionEnd notice. Expected values are written out from the specs, not computed by the code under test."""
 
 import contextlib
+import datetime
 import io
 import json
+import re
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
 
-from session_index import archive_admin, format_canary, format_shape, parsing
+from session_index import archive_admin, cli, format_canary, format_shape, parsing
 from session_index.indexer import PARSER_VERSION, SessionIndexer
-from session_index.records import FormatKind
-from tests.conftest import FIXTURES_DIR, copy_fixture, read_entries
+from session_index.records import FormatCoverage, FormatKind, ObservationRow
+from tests.conftest import FIXTURES_DIR, copy_fixture, fixture_path, read_entries
 from tests.test_archive import SID, archive_dir, idx, session
 from tests.test_archive_reads import move_away
 from tests.test_index_rows_golden import _dump, _index_all_fixtures
+from tests.test_schema_migrations import _at_step_15
 
 __all__ = ["archive_dir", "idx", "session"]  # fixtures shared with test_archive.py
 
@@ -26,7 +30,17 @@ DRIFT_FIXTURE = "format_drift"
 FIXTURE_ONLY = {
     (FormatKind.FIELD, f"{entry_type}.{key}")
     for entry_type in ("custom-title", "summary")
-    for key in ("cwd", "entrypoint", "gitBranch", "isSidechain", "parentUuid", "timestamp", "userType", "uuid", "version")
+    for key in (
+        "cwd",
+        "entrypoint",
+        "gitBranch",
+        "isSidechain",
+        "parentUuid",
+        "timestamp",
+        "userType",
+        "uuid",
+        "version",
+    )
 } | {(FormatKind.FIELD, "summary.sessionId")}
 
 
@@ -233,7 +247,9 @@ def test_observing_changes_no_other_rows(tmp_path: Path, monkeypatch: pytest.Mon
         unobserved_db = _index_all_fixtures(tmp_path / "off")
     assert sqlite3.connect(unobserved_db).execute("SELECT count(*) FROM format_observations").fetchone()[0] == 0
     assert _dump(unobserved_db, tmp_path / "off") == observed
-    copies = "SELECT session_id, is_transcript, source_size, sha256, members, tail_sha256 FROM archive_files ORDER BY 1, 2"
+    copies = (
+        "SELECT session_id, is_transcript, source_size, sha256, members, tail_sha256 FROM archive_files ORDER BY 1, 2"
+    )
     on = sqlite3.connect(tmp_path / "on" / "sessions.db").execute(copies).fetchall()
     assert on and sqlite3.connect(unobserved_db).execute(copies).fetchall() == on
 
@@ -252,3 +268,339 @@ def test_record_reports_the_error_when_sqlite_rolled_back_the_transaction(tmp_pa
     with pytest.raises(sqlite3.IntegrityError, match="disk full"):
         format_canary.record(conn, "sid", sighting)
     assert not conn.in_transaction
+
+
+# --- `sessions doctor format` and `--ack` (group 4) ------------------------------------------------------------
+
+NO_DRIFT = "No format drift: every observed value is known or acknowledged."
+NOT_YET = "No format observations yet: run `sessions index`."
+
+
+def _doctor(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], db: Path, *args: str
+) -> tuple[int, str, str]:
+    """`sessions doctor format <args>` through cli.main: (exit code, stdout, stderr)."""
+    capsys.readouterr()
+    monkeypatch.setattr(sys, "argv", ["sessions", "--db-path", str(db), "doctor", "format", *args])
+    code = 0
+    try:
+        cli.main()
+    except SystemExit as e:
+        code = int(e.code or 0)
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+def _table(out: str) -> list[list[str]]:
+    """The report's table rows below its KIND header, split on runs of two or more spaces."""
+    lines = out.splitlines()
+    if not any(ln.startswith("KIND") for ln in lines):
+        return []
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("KIND")) + 1
+    rows = []
+    for ln in lines[start:]:
+        if not ln.strip():
+            break
+        rows.append(re.split(r"\s{2,}", ln.strip()))
+    return rows
+
+
+def _observe_row(conn: sqlite3.Connection, kind: str, value: str, version: str | None, first: str, sid: str) -> None:
+    conn.execute(
+        "INSERT INTO format_observations (kind, value, cc_version, first_seen, last_seen, sample_session_id) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (kind, value, version, first, first, sid),
+    )
+    conn.commit()
+
+
+@pytest.fixture
+def drift(indexer: SessionIndexer, project_dir: Path) -> Path:
+    """The drift fixture, indexed; the DB's path."""
+    copy_fixture(DRIFT_FIXTURE, project_dir)
+    indexer.index_incremental()
+    return indexer.db_path
+
+
+DRIFT_ROWS = [  # same date, so ordered by kind, then value
+    ["field", "assistant.driftHint", "2026-12-01", "9.9.9", "format_d"],
+    ["type", "tool-sandbox (+6 fields)", "2026-12-01", "9.9.9", "format_d"],
+]
+
+
+def test_doctor_format_reports_drift_fixture(
+    drift: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, _ = _doctor(monkeypatch, capsys, drift)
+    assert code == 0
+    lines = out.splitlines()
+    assert lines[:2] == ["Format drift: 2 values are not in the known list.", "Observed 1 of 1 indexed sessions."]
+    assert lines[3].split() == ["KIND", "VALUE", "FIRST", "SEEN", "VERSION", "SAMPLE"]
+    assert _table(out) == DRIFT_ROWS
+    assert "sandboxId" not in out
+    assert lines[-1] == (
+        "Look at a sample with `sessions context <sample>`, then mark them reviewed: sessions doctor format --ack"
+    )
+
+
+def test_lowest_version_compares_numerically(
+    indexer: SessionIndexer, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for version, first, sid in (
+        ("2.1.10", "2026-03-01T00:00:00Z", "ten-session"),
+        ("2.1.9", "2026-02-01T00:00:00Z", "nine-session"),
+        ("nightly", "2026-04-01T00:00:00Z", "nightly-session"),
+    ):
+        _observe_row(indexer.conn, "field", "user.brandNew", version, first, sid)
+    _, out, _ = _doctor(monkeypatch, capsys, indexer.db_path)
+    assert _table(out) == [["field", "user.brandNew", "2026-02-01", "2.1.9", "nightly-"]]
+
+
+def test_doctor_format_without_drift(
+    indexer: SessionIndexer, project_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    copy_fixture("basic-session", project_dir)
+    indexer.index_incremental()
+    assert _doctor(monkeypatch, capsys, indexer.db_path) == (
+        0,
+        f"{NO_DRIFT}\nObserved 1 of 1 indexed sessions.\n",
+        "",
+    )
+
+
+def test_coverage_counts_observed_sessions(
+    indexer: SessionIndexer, project_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    copy_fixture("basic-session", project_dir)
+    copy_fixture("events-session", project_dir)
+    indexer.index_incremental()
+    indexer.conn.execute("UPDATE sessions SET parser_version = 15 WHERE session_id = 'events-session'")
+    indexer.conn.commit()
+    _, out, _ = _doctor(monkeypatch, capsys, indexer.db_path)
+    assert out.splitlines()[1] == (
+        "Observed 1 of 2 indexed sessions (the rest have no source or archive copy, "
+        "or weren't re-indexed since upgrading)."
+    )
+
+
+def _step_15_db(tmp_path: Path, projects_root: Path) -> Path:
+    db = tmp_path / "old.db"
+    _at_step_15(db, projects_root)
+    return db
+
+
+def _schema_state(db: Path) -> tuple[int, list[str]]:
+    conn = sqlite3.connect(db)
+    try:
+        tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE name LIKE 'format_%'")]
+        return conn.execute("PRAGMA user_version").fetchone()[0], tables
+    finally:
+        conn.close()
+
+
+def test_doctor_format_on_unmigrated_db(
+    tmp_path: Path, projects_root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = _step_15_db(tmp_path, projects_root)
+    assert _doctor(monkeypatch, capsys, db) == (0, f"{NOT_YET}\n", "")
+    assert _doctor(monkeypatch, capsys, db, "--all") == (0, f"{NOT_YET}\n", "")
+    assert _schema_state(db) == (15, [])
+
+
+def test_doctor_is_a_subcommand(
+    drift: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert "doctor" in cli.SUBCOMMANDS
+    _, out, _ = _doctor(monkeypatch, capsys, drift)
+    assert out.startswith("Format drift:")
+
+
+def test_ack_all_clears_the_report(
+    drift: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _doctor(monkeypatch, capsys, drift, "--ack") == (
+        0,
+        "Acknowledged: field assistant.driftHint\n"
+        "Acknowledged: type tool-sandbox (+6 fields)\n"
+        "Acknowledged 2 values.\n",
+        "",
+    )
+    _, out, _ = _doctor(monkeypatch, capsys, drift)
+    assert out == f"{NO_DRIFT}\nObserved 1 of 1 indexed sessions.\n"
+    _, out, _ = _doctor(monkeypatch, capsys, drift, "--all")
+    today = datetime.date.today().isoformat()
+    assert out.splitlines()[3].split() == ["KIND", "VALUE", "FIRST", "SEEN", "VERSION", "SAMPLE", "ACKED"]
+    assert _table(out) == [[*row, today] for row in DRIFT_ROWS]
+
+
+def test_ack_named_value_only(drift: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    code, out, _ = _doctor(monkeypatch, capsys, drift, "--ack", "assistant.driftHint")
+    assert (code, out) == (0, "Acknowledged: field assistant.driftHint\nAcknowledged 1 value.\n")
+    _, out, _ = _doctor(monkeypatch, capsys, drift)
+    assert _table(out) == DRIFT_ROWS[1:]
+
+
+def test_ack_named_type_covers_its_parts(
+    drift: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _doctor(monkeypatch, capsys, drift, "--ack", "tool-sandbox")[0] == 0
+    _, out, _ = _doctor(monkeypatch, capsys, drift)
+    assert _table(out) == DRIFT_ROWS[:1]
+    assert "tool-sandbox" not in out
+
+
+def _drift_copy(project_dir: Path, sid: str, version: str, extra: dict[str, object] | None = None) -> None:
+    """The drift fixture under another session id and version, its tool-sandbox entry given `extra` fields."""
+    entries = read_entries(fixture_path(DRIFT_FIXTURE))
+    for e in entries:
+        e["version"] = version
+        if e["type"] == "tool-sandbox":
+            e.update(extra or {})
+    _write(project_dir, sid, entries)
+
+
+def test_ack_covers_later_versions(
+    drift: Path,
+    indexer: SessionIndexer,
+    project_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _doctor(monkeypatch, capsys, drift, "--ack")
+    _drift_copy(project_dir, "drift-later", "9.9.10")
+    indexer.index_incremental()
+    assert ("type", "tool-sandbox", "9.9.10") in _observations(indexer.conn)
+    _, out, _ = _doctor(monkeypatch, capsys, drift)
+    assert out.startswith(NO_DRIFT)
+
+
+def test_new_field_on_acked_type_is_reported(
+    drift: Path,
+    indexer: SessionIndexer,
+    project_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _doctor(monkeypatch, capsys, drift, "--ack")
+    _drift_copy(project_dir, "drift-quota", "9.9.10", {"quota": 3})
+    indexer.index_incremental()
+    _, out, _ = _doctor(monkeypatch, capsys, drift)
+    assert out.splitlines()[0] == "Format drift: 1 value is not in the known list."
+    assert _table(out) == [["field", "tool-sandbox.quota", "2026-12-01", "9.9.10", "drift-qu"]]
+
+
+def test_ack_unlisted_value_acks_nothing(
+    drift: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _doctor(monkeypatch, capsys, drift, "--ack", "assistant.driftHint", "nope")
+    assert (code, out) == (1, "")
+    assert "nope" in err and "assistant.driftHint" not in err
+    _, out, _ = _doctor(monkeypatch, capsys, drift)
+    assert _table(out) == DRIFT_ROWS
+
+
+def test_ack_ambiguous_value_needs_its_kind(
+    drift: Path, indexer: SessionIndexer, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _observe_row(indexer.conn, "type", "twin", "1.0.0", "2026-01-01T00:00:00Z", "s1")
+    _observe_row(indexer.conn, "block", "twin", "1.0.0", "2026-01-02T00:00:00Z", "s2")
+    code, out, err = _doctor(monkeypatch, capsys, indexer.db_path, "--ack", "twin")
+    assert (code, out) == (1, "")
+    assert "block:twin" in err and "type:twin" in err
+    assert _doctor(monkeypatch, capsys, indexer.db_path, "--ack", "block:twin")[1] == (
+        "Acknowledged: block twin\nAcknowledged 1 value.\n"
+    )
+    _, out, _ = _doctor(monkeypatch, capsys, indexer.db_path)
+    assert [row[:2] for row in _table(out)] == [["type", "twin"], *[row[:2] for row in DRIFT_ROWS]]
+
+
+def test_ack_never_migrates(
+    tmp_path: Path, projects_root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = _step_15_db(tmp_path, projects_root)
+    assert _doctor(monkeypatch, capsys, db, "--ack") == (1, f"{NOT_YET}\n", "")
+    assert _schema_state(db) == (15, [])
+
+
+def _obs(kind: str, value: str, first: str | None = "2026-01-01T00:00:00Z", acked: str | None = None) -> ObservationRow:
+    return ObservationRow(
+        kind=kind,
+        value=value,
+        cc_version="1.0",
+        first_seen=first,
+        last_seen=first,
+        sample_session_id="s",
+        acked_at=acked,
+    )
+
+
+def test_parts_fold_into_the_longest_matching_type() -> None:
+    """A type's name can hold the separator: `foo.bar.x` is a field of type `foo.bar`, not of type `foo`."""
+    rows = format_canary.drift_rows(
+        [_obs("type", "foo"), _obs("type", "foo.bar"), _obs("field", "foo.bar.x"), _obs("field", "foo.y")],
+        frozenset(),
+        include_acked=False,
+    )
+    assert [(r.value, r.parts) for r in rows] == [
+        ("foo", ((FormatKind.FIELD, "foo.y"),)),
+        ("foo.bar", ((FormatKind.FIELD, "foo.bar.x"),)),
+    ]
+
+
+def test_rows_order_by_date_with_undated_last() -> None:
+    rows = format_canary.drift_rows(
+        [
+            _obs("type", "undated", first=None),
+            _obs("type", "later", first="2026-03-01T00:00:00Z"),
+            _obs("type", "earlier", first="2026-02-01T23:59:59Z"),
+        ],
+        frozenset(),
+        include_acked=False,
+    )
+    assert [r.value for r in rows] == ["earlier", "later", "undated"]
+    lines = format_canary.report_lines(rows, FormatCoverage(indexed=1, observed=1), show_all=False)
+    assert lines[-3].split() == ["type", "undated", "?", "1.0", "s"]
+
+
+def test_all_shows_an_acked_type_beside_its_new_field() -> None:
+    rows = format_canary.drift_rows(
+        [
+            _obs("type", "t", acked="2026-01-05T00:00:00"),
+            _obs("field", "t.a", acked="2026-01-05T00:00:00"),
+            _obs("field", "t.new"),
+        ],
+        frozenset(),
+        include_acked=True,
+    )
+    table = format_canary.report_lines(rows, FormatCoverage(indexed=1, observed=1), show_all=True)[4:-2]
+    assert [re.split(r"\s{2,}", ln) for ln in table] == [
+        ["field", "t.new", "2026-01-01", "1.0", "s"],
+        ["type", "t (+1 field)", "2026-01-01", "1.0", "s", "2026-01-05"],
+    ]
+
+
+def test_bare_ack_with_nothing_listed(
+    indexer: SessionIndexer, project_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    copy_fixture("basic-session", project_dir)
+    indexer.index_incremental()
+    assert _doctor(monkeypatch, capsys, indexer.db_path, "--ack") == (0, f"{NO_DRIFT}\n", "")
+
+
+def test_listing_opens_the_db_read_only(
+    drift: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With the DB file and its folder read-only, a listing still works (a writer would fail), and --ack can't."""
+    files = [drift, *drift.parent.glob(f"{drift.name}-*")]
+    for f in files:
+        f.chmod(0o444)
+    drift.parent.chmod(0o555)
+    try:
+        code, out, _ = _doctor(monkeypatch, capsys, drift)
+        assert (code, _table(out)) == (0, DRIFT_ROWS)
+        with pytest.raises(sqlite3.OperationalError):
+            _doctor(monkeypatch, capsys, drift, "--ack")
+    finally:
+        drift.parent.chmod(0o755)
+        for f in files:
+            f.chmod(0o644)

@@ -99,21 +99,22 @@ threshold other than `_parse_session` needs changes, the work stops and the ques
 
 ## 4. `sessions doctor format` and `--ack` (commit 4, `feat:`)
 
-- [ ] 4.1 Write the tests for the requirements "`sessions doctor format` lists unreviewed values", "The report
+- [x] 4.1 Write the tests for the requirements "`sessions doctor format` lists unreviewed values", "The report
   states its coverage and its empty case", "`--ack` marks values reviewed" and "Acknowledgements hold across
   versions and fail safely" (every scenario), through `cli.main`, plus a `DoctorFormatArgs` check in
   `tests/test_cli_arg_records.py`. Watch them fail.
-- [ ] 4.2 Run the comparison first. Then implement:
+- [x] 4.2 Run the comparison first. Then implement:
   - `"doctor"` in `cli.SUBCOMMANDS`;
   - the `doctor` subparser in `cli_args.py`, and `DoctorFormatArgs`;
   - `_cmd_doctor_format` in `cli.py`;
   - the report and ack logic in `format_canary.py` (D5), with report records in `records/format.py`.
 
-  Add `doctor format` and `doctor format --all` to `scripts/cli_compare.sh`. Verify:
+  Add `doctor format` and `doctor format --all` to `scripts/cli_compare.sh` (against a ref from before this
+  group those two outputs always differ: there `doctor format` is a search). Verify:
   - the tests pass, and the ledger holds;
   - the listing opens the DB read-only, and `--ack` never migrates it;
   - the comparison reports IDENTICAL for the existing commands.
-- [ ] 4.3 Update README (§ The CLI: `doctor format`, `--all`, `--ack`, and that a bare search starting with
+- [x] 4.3 Update README (§ The CLI: `doctor format`, `--all`, `--ack`, and that a bare search starting with
   "doctor" needs `sessions search`), `skills/session-index/SKILL.md` (route "has Claude Code's format changed" to
   `doctor format`), and CLAUDE.md (the subcommand list, and `format_canary.py`/`format_shape.py` in the
   architecture).

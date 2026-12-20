@@ -18,3 +18,22 @@ WHERE kind = :kind AND value = :value AND ifnull(cc_version, '') = ifnull(:versi
 -- A value not yet recorded under this version (widen_observation matched no row).
 INSERT INTO format_observations (kind, value, cc_version, first_seen, last_seen, sample_session_id)
 VALUES (:kind, :value, :version, :first, :last, :session);
+
+-- name: has_format_tables
+-- 2 once a writer has brought the DB to schema step 16; `doctor format` never migrates it.
+SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('format_observations', 'format_reviews');
+
+-- name: observations
+-- Every recorded value under every version, with its acknowledgement (one per value, across versions).
+SELECT o.kind, o.value, o.cc_version, o.first_seen, o.last_seen, o.sample_session_id, r.acked_at
+FROM format_observations o
+LEFT JOIN format_reviews r ON r.kind = o.kind AND r.value = o.value;
+
+-- name: coverage
+-- Indexed sessions, and those last parsed by a parser that records observations (version >= ?).
+SELECT count(*) AS indexed, coalesce(sum(parser_version >= ?), 0) AS observed FROM sessions;
+
+-- name: ack_value
+-- `sessions doctor format --ack`: mark one value reviewed, in every version.
+INSERT INTO format_reviews (kind, value, acked_at) VALUES (?, ?, ?)
+ON CONFLICT (kind, value) DO UPDATE SET acked_at = excluded.acked_at;

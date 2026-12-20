@@ -174,8 +174,8 @@ See proposal.md for the motivation. Current shapes:
   Observed 537 of 1,838 indexed sessions (...).
 
   KIND     VALUE                              FIRST SEEN  VERSION  SAMPLE
-  type     tool-sandbox (+14 fields, 1 block) 2026-12-19  2.1.353  a5b111c6
   field    assistant.message.usage.foo        2026-12-18  2.1.352  0c1d2e3f
+  type     tool-sandbox (+14 fields, 1 block) 2026-12-19  2.1.353  a5b111c6
 
   Look at a sample with `sessions context <sample>`, then mark them reviewed: sessions doctor format --ack
   ```

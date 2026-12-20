@@ -47,7 +47,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 try:
-    from . import archive_admin, config, records
+    from . import archive_admin, config, format_canary, records
     from .analyzer import (
         analytics,
         format_analytics,
@@ -62,6 +62,7 @@ try:
 except ImportError:
     import archive_admin
     import config
+    import format_canary
     import records
     from analyzer import (
         analytics,
@@ -95,6 +96,7 @@ SUBCOMMANDS = {
     "friction",
     "report",
     "archive",
+    "doctor",
 }
 
 
@@ -732,6 +734,12 @@ def _cmd_archive_verify(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def _cmd_doctor_format(args: argparse.Namespace) -> None:
+    a = records.args_as(records.DoctorFormatArgs, args)
+    if format_canary.doctor(a.db_path, show_all=a.show_all, ack=a.ack):
+        sys.exit(1)
+
+
 HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
     "search": _cmd_search,
     "context": _cmd_context,
@@ -752,6 +760,7 @@ HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
     "index": _cmd_index,
     "archive status": _cmd_archive_status,
     "archive verify": _cmd_archive_verify,
+    "doctor format": _cmd_doctor_format,
 }
 
 

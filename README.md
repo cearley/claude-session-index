@@ -85,6 +85,7 @@ Every answer includes `claude --resume` links so you can jump straight back into
 6. **Synthesizes** across sessions — "What approaches have I tried for X?" via an in-session subagent on a small, fast model (no extra API key)
 7. **Tracks topics** live during sessions via Claude Code hooks
 8. **Archives** every session's files as byte-exact gzip copies, so they outlive Claude Code's cleanup (see [The raw archive](#the-raw-archive))
+9. **Notices format drift** — new entry types, fields and content blocks in Claude Code's transcripts, per version (see [Format drift](#format-drift))
 
 ---
 
@@ -146,6 +147,11 @@ sessions index --session <id>             # re-index one session
 # The raw archive
 sessions archive status                   # sessions, files, sizes, and what needs attention
 sessions archive verify                   # check every copy (--recompress, --repair)
+
+# Has Claude Code's transcript format changed?
+sessions doctor format                    # values seen in transcripts that aren't on the known list
+sessions doctor format --all              # ...and the ones already acknowledged
+sessions doctor format --ack [VALUE ...]  # mark every listed value (or only the named ones) reviewed
 ```
 
 Period flags (`--week`, `--month`, `--days N`) on `find`, `analytics`, `cost`, `friction` and `report memory` keep sessions *active* in the last 7, 30 or N days: a session counts if its last activity falls after a cutoff computed in UTC, even if it started earlier. `--days` must be at least 1, and `--week` can't be combined with `--month` or `--days`. `activity` is different: its `--week`/`--last-week`/`--from`/`--to` are local calendar days.
@@ -154,7 +160,7 @@ Period flags (`--week`, `--month`, `--days N`) on `find`, `analytics`, `cost`, `
 
 `analytics` reports active time (idle gaps over `idle_gap_minutes` left out, as in `activity`) first, with wall-clock time in parentheses. `analytics`, `activity --by project`, `cost --by project` and `friction --by project` group by project identity (`project_id`), labelled with the project's name, so folders that resolve to the same project are one row. A project's identity is the full path of its git root (or of the working folder when there's no repo), so two different repos that are both called `api` stay two rows, both labelled `api`. To tell them apart, add a `project_names` entry keyed by the full path, for example `"/Users/me/clientA/api": "Client A API"`. Old databases move to these ids automatically the next time the index is written (`sessions index`, the LaunchAgent or the SessionEnd hook).
 
-Plain text defaults to search — `sessions "webhook debugging"` just works, no subcommand needed.
+Plain text defaults to search — `sessions "webhook debugging"` just works, no subcommand needed. A search whose first word is a command name (`archive`, `doctor`, `index`, ...) needs `sessions search`: `sessions search doctor appointments`.
 
 ### CLI output
 
@@ -297,6 +303,29 @@ Both work on a database the indexer hasn't upgraded yet (they report an empty ar
 
 Measured on one machine (December 2026, gzip level 6): the first pass copied 1.2 GB (1,972 files from 496 sessions)
 into 313 MB, 3.9× smaller, in about 30 seconds.
+
+## Format drift
+
+The parser reads Claude Code's transcript format, which changes without notice: new entry types, new fields, new kinds of content block. Every parse records which of these each transcript holds, per Claude Code version, so a change is noticed instead of silently missed. `sessions doctor format` lists the values that aren't on the index's known list (`session_index/format_known.txt`, shipped with the package):
+
+```
+Format drift: 2 values are not in the known list.
+Observed 537 of 1,838 indexed sessions (the rest have no source or archive copy, or weren't re-indexed since upgrading).
+
+KIND   VALUE                      FIRST SEEN  VERSION  SAMPLE
+field  assistant.reasoningMode    2026-12-14  2.1.358  0c1d2e3f
+type   tool-sandbox (+14 fields)  2026-12-18  2.1.360  a5b111c6
+
+Look at a sample with `sessions context <sample>`, then mark them reviewed: sessions doctor format --ack
+```
+
+- **What counts:** entry types; a `system` entry's subtype and an `attachment` entry's attachment type; content-block types; and field names, per entry type: top-level keys, and the keys of `message` and `message.usage`. Nothing deeper. A new entry type is one row, with its fields and blocks counted on it.
+- **VERSION** is the earliest Claude Code version the value was seen in, and **SAMPLE** the session that saw it last.
+- **`--ack`** marks every listed row reviewed, in every Claude Code version, now and later; `--ack VALUE ...` marks only the named rows (write `kind:value` when a value alone is ambiguous). Acknowledging a type covers the fields and blocks recorded under it so far; one that appears later is listed again. A name that isn't a listed row acknowledges nothing and exits 1.
+- **`--all`** adds the acknowledged values, with the date of each acknowledgement.
+- **Coverage.** Observations start with this release's parser, so the first index pass after upgrading re-parses every session that has a transcript or an archive copy. Sessions with neither can't be observed, which the Observed line counts.
+
+The listing opens the database read-only, and neither it nor `--ack` changes the schema: on a database the indexer hasn't upgraded yet, both say there are no observations yet (`--ack` exits 1).
 
 ---
 

@@ -1,16 +1,29 @@
 """The `sessions` argument parser (typed-boundaries D4): `build_parser` and the argparse `type=` functions.
 
 `cli.main()` passes the handler for each subcommand, keyed by its name ("audit first-tool" and "report memory"
-for the nested ones, and "archive status" and "archive verify").
+for the nested ones, "archive status", "archive verify" and "doctor format").
 """
 
 import argparse
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 
 try:
     from . import records
 except ImportError:
     import records
+
+
+class _StoreTuple(argparse.Action):
+    """Store a `nargs` option's list as a tuple, the argument records' sequence type."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,  # noqa: ARG002 -- argparse's signature
+        namespace: argparse.Namespace,
+        values: str | Sequence[object] | None,
+        option_string: str | None = None,  # noqa: ARG002
+    ) -> None:
+        setattr(namespace, self.dest, tuple(values) if isinstance(values, list) else values)
 
 
 def _positive_days(value: str) -> int:
@@ -211,8 +224,17 @@ def build_parser(handlers: Mapping[str, Callable[[argparse.Namespace], None]]) -
     sp.add_argument("--session", metavar="ID", help="Index a single session")
     sp.set_defaults(func=handlers["index"])
 
+    _add_admin_parsers(subparsers.add_parser, handlers)
+
+    return parser
+
+
+def _add_admin_parsers(
+    add_parser: Callable[..., argparse.ArgumentParser], handlers: Mapping[str, Callable[[argparse.Namespace], None]]
+) -> None:
+    """The `archive` and `doctor` command groups, each with a required subcommand."""
     # archive (A1 D7)
-    sp = subparsers.add_parser("archive", help="The raw archive of session files")
+    sp = add_parser("archive", help="The raw archive of session files")
     archive_sub = sp.add_subparsers(dest="archive_command", required=True)
     sp = archive_sub.add_parser("status", help="Sessions, files and sizes archived, and what needs attention")
     sp.set_defaults(func=handlers["archive status"])
@@ -221,4 +243,16 @@ def build_parser(handlers: Mapping[str, Callable[[argparse.Namespace], None]]) -
     sp.add_argument("--repair", action="store_true", help="Then recopy each flagged file whose source is unchanged")
     sp.set_defaults(func=handlers["archive verify"])
 
-    return parser
+    # doctor (A5 D5)
+    sp = add_parser("doctor", help="Health checks of the index")
+    doctor_sub = sp.add_subparsers(dest="doctor_command", required=True)
+    sp = doctor_sub.add_parser("format", help="Transcript-format values not in the known list")
+    sp.add_argument("--all", dest="show_all", action="store_true", help="Also list acknowledged values")
+    sp.add_argument(
+        "--ack",
+        nargs="*",
+        action=_StoreTuple,
+        metavar="VALUE",
+        help="Mark every listed value reviewed, or only the named ones (kind:value when a value alone is ambiguous)",
+    )
+    sp.set_defaults(func=handlers["doctor format"])

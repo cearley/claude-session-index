@@ -279,6 +279,10 @@ class FormatSQL(Queries, file="format.sql"):
 
     widen_observation: str
     insert_observation: str
+    has_format_tables: str
+    observations: str
+    coverage: str
+    ack_value: str
 
 
 class ArchiveSQL(Queries, file="archive.sql"):

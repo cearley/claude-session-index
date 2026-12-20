@@ -33,6 +33,7 @@ from .args import (
     AuditFirstToolArgs,
     ContextArgs,
     CostArgs,
+    DoctorFormatArgs,
     FilesArgs,
     FindArgs,
     FrictionArgs,
@@ -57,7 +58,7 @@ from .base import (
     row_as,
     rows_as,
 )
-from .format import FormatKind, FormatSighting
+from .format import DriftRow, FormatCoverage, FormatKind, FormatSighting, ObservationRow
 from .search import (
     ActivityRow,
     BucketModelUsage,
@@ -105,6 +106,7 @@ __all__ = [
     "ContentMatch",
     "Context",
     "ContextArgs",
+    "DoctorFormatArgs",
     "ContextError",
     "ContextSession",
     "CopyState",
@@ -116,6 +118,7 @@ __all__ = [
     "DateRange",
     "DayTrend",
     "DbStats",
+    "DriftRow",
     "EnvTime",
     "Event",
     "EventKind",
@@ -126,6 +129,7 @@ __all__ = [
     "FindArgs",
     "FindSession",
     "FirstToolMiss",
+    "FormatCoverage",
     "FormatKind",
     "FormatSighting",
     "FoundSession",
@@ -138,6 +142,7 @@ __all__ = [
     "MemoryUse",
     "ModelTokens",
     "ModelUsage",
+    "ObservationRow",
     "Overview",
     "ParsedSession",
     "Priced",

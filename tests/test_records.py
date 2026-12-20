@@ -166,6 +166,8 @@ _COVERED = [
     (sql.ArchiveSQL.all_files, "ArchiveFile"),
     (sql.ArchiveSQL.prune_candidates, "PruneCandidate"),
     (sql.ArchiveSQL.session_files, "ArchiveFile"),
+    (sql.FormatSQL.observations, "ObservationRow"),
+    (sql.FormatSQL.coverage, "FormatCoverage"),
 ]
 
 

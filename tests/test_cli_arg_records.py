@@ -43,6 +43,7 @@ MINIMAL = {
     "index": (["index"], "IndexArgs"),
     "archive status": (["archive", "status"], "ArchiveStatusArgs"),
     "archive verify": (["archive", "verify"], "ArchiveVerifyArgs"),
+    "doctor format": (["doctor", "format"], "DoctorFormatArgs"),
 }
 
 PROJECT_COMMANDS = ["find", "analytics", "activity", "resume", "audit first-tool"]
@@ -220,6 +221,23 @@ def test_archive_verify_flags_map_to_the_record(
     assert (a.recompress, a.repair) == expected
 
 
+@pytest.mark.parametrize(
+    ("flags", "expected"),
+    [([], (False, None)), (["--ack"], (False, ())), (["--all", "--ack", "a", "b"], (True, ("a", "b")))],
+)
+def test_doctor_format_flags_map_to_the_record(
+    flags: list[str],
+    expected: tuple[bool, tuple[str, ...] | None],
+    parser: argparse.ArgumentParser,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`--ack` absent is None and bare is (), so "ack nothing" and "ack every row" stay apart (D5)."""
+    monkeypatch.chdir(tmp_path)
+    a = records.args_as(records.DoctorFormatArgs, _prepared(parser, ["doctor", "format", *flags], tmp_path))
+    assert (a.show_all, a.ack) == expected
+
+
 # --- the scan: handlers read the record, never the namespace -------------------------------------------
 
 # The functions that prepare or route the namespace before any handler maps it.
@@ -353,6 +371,7 @@ FULL = {
     "index": ["index", "--backfill", "--force", "--session", "a5b111c6"],
     "archive status": ["archive", "status"],
     "archive verify": ["archive", "verify", "--recompress", "--repair"],
+    "doctor format": ["doctor", "format", "--all", "--ack", "tool-sandbox", "field:user.x"],
 }
 
 

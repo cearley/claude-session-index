@@ -42,6 +42,8 @@ HELP_CASES = {
     "archive": ["archive"],
     "archive-status": ["archive", "status"],
     "archive-verify": ["archive", "verify"],
+    "doctor": ["doctor"],
+    "doctor-format": ["doctor", "format"],
 }
 
 ERROR_CASES = {

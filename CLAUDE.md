@@ -40,7 +40,7 @@ sessions analytics --week             # this week's stats
 sessions index --session a5b111c6
 ```
 
-Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics`, `archive status`, `archive verify [--recompress] [--repair]` — see `README.md` § The CLI.
+Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics`, `archive status`, `archive verify [--recompress] [--repair]`, `doctor format [--all] [--ack [VALUE ...]]` — see `README.md` § The CLI.
 
 The test suite lives in `tests/` (53 test modules, 1098 tests as of Dec 2026). Run `uv run pytest` before committing.
 
@@ -52,7 +52,7 @@ snapshot, and prints IDENTICAL or the diff (it uses `.venv`, so run `uv sync` fi
 
 ## Architecture
 
-The package (`session_index/`) has eighteen modules with clear separation of concerns, plus SQL files under `session_index/sql/` and typed records under `session_index/records/`:
+The package (`session_index/`) has twenty modules with clear separation of concerns, plus SQL files under `session_index/sql/` and typed records under `session_index/records/`:
 
 **`indexer.py`** — `SessionIndexer` class. Walks `~/.claude/projects/**/*.jsonl` (Claude Code session files), hands each JSONL to `parsing.py`, and writes the result to SQLite. Schema has thirteen tables: `sessions`, `projects`, `session_topics`, `session_tools`, `session_agents`, `session_skills`, `session_models`, `session_files`, `session_activity`, `session_events`, `archive_files`, `format_observations`, `format_reviews` (see `docs/DOMAIN.md`). Each file of the walk goes through `_index_file`, which first calls `archive.sweep_session`; after the walk, `_rebuild_archived` re-parses due rows whose transcript is gone from their archive copies, and `archive_admin.prune` runs when `archive_keep_days` is set. `connect()` brings the schema up to date through `schema.migrate`. Uses file hashes plus a `PARSER_VERSION` stamp for incremental updates and FTS5 virtual table for full-text search over session content.
 
@@ -65,6 +65,10 @@ The package (`session_index/`) has eighteen modules with clear separation of con
 **`parsing.py`** — Pure transcript parsing, extracted from `indexer.py`: JSONL entries in, a `TranscriptFacts` value out (titles, tools/agents/skills, files, model usage, active time per day, the ordered event log). No DB or filesystem writes — the parsing boundary (DOMAIN.md invariant 4, alongside `topic_capture.py`'s tail-reader).
 
 **`index_writers.py`** — The snapshot-table writers for one parsed session (A5 group 0, moved out of `indexer.py`): `write_snapshots(conn, parsed)` deletes and re-inserts the session's tools, agents, skills, models, FTS content, files, activity and events rows inside `_upsert_session`'s transaction. `_parse_session` returns the frozen `records.ParsedSession` it reads.
+
+**`format_shape.py`** — The format-drift canary's pure pass (A5 D2): `observe(entries, fallback_version, fallback_ts)` returns the entry types, subtypes, content-block types and field names (top level, `message`, `message.usage`) one transcript holds, as `records.FormatSighting`s per Claude Code version with first and last times. Imports only `records` and the stdlib; part of the parsing boundary (DOMAIN.md invariant 4).
+
+**`format_canary.py`** — The rest of the canary: the shipped known-value list (`format_known.txt`, package data, read by path so script mode finds it), `record` (writes a parse's sightings into `format_observations` inside the session upsert, under a savepoint, so a failed observation write never fails the session), and `sessions doctor format` (the listing opens the DB read-only; `--ack` writes `format_reviews` under `BEGIN IMMEDIATE`; neither migrates).
 
 **`text.py`** — Shared user-text rules (F1): `classify_user_entry()` sorts a `user` entry into real prompt / slash command / skill body / system noise / compaction summary / interrupt / tool-result-only, and `clean_user_text()` strips harness wrappers. Used by `parsing.py`, `analyzer.py` and `topic_capture.py` so they all agree on what counts as a real turn.
 
