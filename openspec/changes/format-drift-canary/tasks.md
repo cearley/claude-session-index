@@ -119,18 +119,12 @@ threshold other than `_parse_session` needs changes, the work stops and the ques
   `doctor format`), and CLAUDE.md (the subcommand list, and `format_canary.py`/`format_shape.py` in the
   architecture).
 
-## 5. The SessionEnd notice (commit 5, `feat:`)
+## 5. The SessionEnd notice (dropped, D6)
 
-- [ ] 5.1 Write the tests for "SessionEnd announces new format drift once" and "The drift notice is otherwise
-  silent" (every scenario; the busy case holds `BEGIN IMMEDIATE` on a second connection and asserts the hook
-  returns within half a second). Also write the format-canary "Roadmap acceptance" end-to-end test. Watch them
-  fail. Check that the existing topic-capture tests, including "Malformed payload" (nothing on stderr), still
-  pass.
-- [ ] 5.2 Implement `format_canary.announce` (D6: its own connection with a 100 ms busy timeout) and its call
-  through `_sibling` after `trigger_full_index` in `handle_session_end`. Verify that the tests pass, the ledger
-  holds, and the hook's output is one JSON line with a `systemMessage` key and nothing else.
-- [ ] 5.3 Update README's hooks section (the one notice line, and that it appears at most once per batch of new
-  values).
+- [x] 5.1–5.3 Built and tested (the notice, its silence on every failure, a 100 ms busy timeout, the README
+  lines), reviewed, then removed with its commit before push when task 6.2 showed Claude Code never displays it.
+  Step 16 lost its `notified_at` column (`refactor:` commit); the roadmap acceptance test was re-sourced without
+  the notice (`test:` commit). `topic_capture.py` ends at 492 lines.
 
 ## 6. Live check and wrap-up (commit 6, `docs:`)
 
@@ -141,15 +135,24 @@ threshold other than `_parse_session` needs changes, the work stops and the ques
     took 34.6 s and re-parsed 537 sessions with 0 errors. `doctor format` and `--all` both showed no drift, every
     observed value known, "Observed 537 of 1,838 indexed sessions" with the rest note. With nothing real to
     acknowledge, one synthetic row (`field user.a5LiveCheck`, 2.1.999) was added to the copy: it was listed,
-    `announce` printed one notice line for it and then nothing, `--ack user.a5LiveCheck` acknowledged it (exit
+    group 5's `announce` (since removed, D6) printed one line for it and then nothing, `--ack user.a5LiveCheck` acknowledged it (exit
     0), the listing was then clean, and `--all` showed it with its ACKED date. The copy was deleted.
-- [ ] 6.2 Live check of the notice, in a throwaway Claude Code session with this branch's hook installed and
+- [x] 6.2 Live check of the notice, in a throwaway Claude Code session with this branch's hook installed and
   `SESSION_INDEX_DB` pointing at a tmp copy that holds one unannounced value: end it once with `/exit` and once
   with `/clear`, and record whether the `systemMessage` line is visible each time. If it isn't visible on either,
   switch to one plain stderr line (D6's fallback) and repeat. If neither channel shows, stop and ask the user
   (D6). Record the result in DOMAIN.md.
-- [ ] 6.3 Update the roadmap (A5 done) and CLAUDE.md's test counts, and verify that
+  - Results (2026-12-20, Claude Code 2.1.353, Herdr Desktop): on `/exit` and on `/clear` the hook re-indexed the
+    session and stamped the value, but no line was shown. The hooks docs say SessionEnd's JSON output, such as
+    `systemMessage`, is discarded, and stderr is shown only on exit 2, so the stderr fallback wasn't tried. A
+    `terminalSequence` line was tried instead: the debug log shows it parsed, then rejected by the allowlist
+    (OSC 0/1/2/9/99/777 and BEL only). `printf` tests of OSC 9 and OSC 777 showed no notification in Herdr.
+    The user chose to drop the notice (D6). DOMAIN.md records it under **Format review**.
+- [x] 6.3 Update the roadmap (A5 done) and CLAUDE.md's test counts, and verify that
   `openspec validate format-drift-canary --strict` passes.
+  - Results: the roadmap marks A5 done without the hook notice; CLAUDE.md says 55 test modules, 1163 tests; the
+    proposal, design D6, the format-canary spec's acceptance scenario, README and SKILL.md drop the notice (the
+    topic-capture delta is gone); validation passes.
 
 ## Workflow follow-up
 

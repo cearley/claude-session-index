@@ -37,10 +37,10 @@ count. A1 has just finished, so archived copies of deleted sessions can feed the
    source nor an archive copy, or haven't been re-parsed since upgrading. `--all` also shows acknowledged values. `--ack` marks every listed
    value as reviewed, and `--ack VALUE ...` marks only the named ones. Acknowledgements live in a new
    `format_reviews` table and apply to a value across all versions.
-4. **A one-line SessionEnd notice.** After its re-index, the SessionEnd hook prints one line, as a hook
-   `systemMessage`, when there are unknown, unacknowledged values it hasn't announced before. The line gives their
-   count and points to `sessions doctor format`. Each value is announced once. The hook prints nothing else, and
-   any failure on this path stays silent.
+4. **No hook notice.** This proposal planned a one-line SessionEnd notice. Task 6.2's live check found that
+   Claude Code shows no SessionEnd hook output: it discards `systemMessage`, its `terminalSequence` allowlist
+   rejects plain text, and the terminal showed neither desktop-notification form. The user dropped the notice
+   (design D6). `sessions doctor format` is the report; the README says to run it after a Claude Code upgrade.
 5. **Archived copies count.** `PARSER_VERSION` goes from 15 to 16. The first pass after upgrading then re-parses
    every session that has a source or an archive copy (A1's rebuild path parses the copy), so sessions Claude Code
    deletes later are still covered. Today that's the 537 on disk; no session is archive-only yet. The 1,301 with
@@ -51,20 +51,18 @@ count. A1 has just finished, so archived copies of deleted sessions can feed the
    printers move out, and `topic_capture.py`'s lazy imports share one helper, so no over-limit module grows
    (design D9's line ledger).
 
-No change to the output of any existing command. One schema step (16) adds two tables. The roadmap's `--ack` and
-hook notice are kept as specified.
+No change to the output of any existing command. One schema step (16) adds two tables. The roadmap's `--ack` is kept as
+specified; its "reported by the hook" is dropped (item 4).
 
 ## Capabilities
 
 ### New Capabilities
 - `format-canary`: recording which transcript-format values each session holds, the known-value list, the
-  `sessions doctor format` report and its acknowledgements, and the SessionEnd notice.
+  `sessions doctor format` report and its acknowledgements.
 
 ### Modified Capabilities
 - `session-indexing`: a parse also records format observations, in the same transaction as the session's rows,
   and they are kept across re-parses, including rebuilds from an archive copy.
-- `topic-capture`: SessionEnd may print one notice line after its re-index. Today the hook never prints on
-  success.
 
 (`database-schema` doesn't change: its requirements cover how steps run, not which steps exist. A1 added step 15
 the same way.)
@@ -75,14 +73,13 @@ the same way.)
   - `session_index/format_shape.py` (new, pure, part of the parsing boundary with `parsing.py`): `observe(entries,
     fallback_version, fallback_ts)` returns the sightings for one transcript;
   - `session_index/format_canary.py` (new): it loads the known list, writes observations, builds the
-    `doctor format` report, records acknowledgements and produces the hook's notice;
+    `doctor format` report and records acknowledgements;
   - `session_index/format_known.txt` (new package data, about 450 lines);
   - `records/format.py` (new): `FormatKind`, `FormatSighting` and the report's row records;
   - `sql/format.sql` (`FormatSQL`) and `sql/migrations/0016_format_observations.sql`, plus `schema.sql`;
   - `indexer.py`: the record refactor, then one call in `_parse_session` and one in the upsert;
   - `session_index/index_writers.py` (new): the snapshot-table writers, moved out of `indexer.py`;
-  - `topic_capture.py` (494 lines): one lazy-import helper, then one call after the re-index, so it stays under
-    500;
+  - `topic_capture.py` (494 lines): its two lazy imports share one `_sibling` helper (492 lines after);
   - `cli_args.py` and `cli.py`: the `doctor format` subcommand, with `cli.py` not growing;
   - `session_index/cli_tables.py` (new): the cost and memory-report table printers, moved out of `cli.py`;
   - `parsing.py`: only the `PARSER_VERSION` bump.

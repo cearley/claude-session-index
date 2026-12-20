@@ -319,6 +319,8 @@ type   tool-sandbox (+14 fields)  2026-12-18  2.1.360  a5b111c6
 Look at a sample with `sessions context <sample>`, then mark them reviewed: sessions doctor format --ack
 ```
 
+Nothing announces new values (Claude Code doesn't show a SessionEnd hook's output, except as a hook error), so run `sessions doctor format` after upgrading Claude Code.
+
 - **What counts:** entry types; a `system` entry's subtype and an `attachment` entry's attachment type; content-block types; and field names, per entry type: top-level keys, and the keys of `message` and `message.usage`. Nothing deeper. A new entry type is one row, with its fields and blocks counted on it.
 - **VERSION** is the earliest Claude Code version the value was seen in, and **SAMPLE** the session that saw it last.
 - **`--ack`** marks every listed row reviewed, in every Claude Code version, now and later; `--ack VALUE ...` marks only the named rows (write `kind:value` when a value alone is ambiguous). Acknowledging a type covers the fields and blocks recorded under it so far; one that appears later is listed again. A name that isn't a listed row acknowledges nothing and exits 1.

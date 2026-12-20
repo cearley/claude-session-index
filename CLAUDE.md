@@ -42,7 +42,7 @@ sessions index --session a5b111c6
 
 Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics`, `archive status`, `archive verify [--recompress] [--repair]`, `doctor format [--all] [--ack [VALUE ...]]` — see `README.md` § The CLI.
 
-The test suite lives in `tests/` (53 test modules, 1098 tests as of Dec 2026). Run `uv run pytest` before committing.
+The test suite lives in `tests/` (55 test modules, 1163 tests as of Dec 2026). Run `uv run pytest` before committing.
 
 Refactors that must not change output are checked with `scripts/cli_compare.sh <old-ref> [db] [config]`: it runs
 about 70 `sessions` commands from a worktree of `<old-ref>` and from the working tree on copies of one read-only DB

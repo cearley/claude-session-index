@@ -263,7 +263,7 @@ sessions index --session <id>      # re-index one session
 sessions doctor format             # "has Claude Code's transcript format changed?": values the parser doesn't know yet
 ```
 
-`sessions doctor format` lists entry types, subtypes, content blocks and fields that the index has seen in transcripts but that aren't on its known list. Each value comes with the Claude Code version and date it first appeared and a sample session to open with `sessions context <sample>`. Don't run `--ack` on the user's behalf; acknowledging values is their call.
+`sessions doctor format` lists entry types, subtypes, content blocks and fields that the index has seen in transcripts but that aren't on its known list. Each value comes with the Claude Code version and date it first appeared and a sample session to open with `sessions context <sample>`. Don't run `--ack` on the user's behalf; acknowledging values is their call. Nothing announces new values, so when the user mentions upgrading Claude Code or odd parsing results, offer to run it.
 
 `recent`, `find`, search (`sessions "<query>"`), `files <path>`, `resume`, `analytics`, `activity`, `cost`, `friction`, `audit first-tool` and `report memory` all accept `--include-automated` to bring back the scratch, SDK and near-empty sessions they leave out by default.
 
