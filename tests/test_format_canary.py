@@ -1,12 +1,15 @@
 """The format-drift canary (A5): the known list, recording observations, `sessions doctor format`, `--ack` and
-the SessionEnd notice. Expected values are written out from the specs, not computed by the code under test."""
+the whole path through the SessionEnd hook. Expected values are written out from the specs, not computed by the
+code under test."""
 
 import contextlib
 import datetime
 import io
 import json
+import os
 import re
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 
@@ -604,3 +607,62 @@ def test_listing_opens_the_db_read_only(
         drift.parent.chmod(0o755)
         for f in files:
             f.chmod(0o644)
+
+
+# --- the whole path (roadmap acceptance) ------------------------------------------------------------------------
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _hook_session_end(tmp_path: Path, projects_root: Path, db: Path, sid: str, *, by_path: bool) -> tuple[str, str]:
+    """The SessionEnd hook as a child process, as a module or run by path (script mode): (stdout, stderr)."""
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR" and not k.startswith("SESSION_INDEX_")}
+    env |= {
+        "PYTHONPATH": str(REPO),  # the checkout, not whatever session_index is installed
+        "HOME": str(home),
+        "SESSION_INDEX_PROJECTS": str(projects_root),
+        "SESSION_INDEX_DB": str(db),
+        "SESSION_INDEX_TOPICS": str(tmp_path / "topics"),
+        "SESSION_INDEX_ARCHIVE": str(tmp_path / "hook-archive"),
+    }
+    hook = [str(REPO / "session_index" / "topic_capture.py")] if by_path else ["-m", "session_index.topic_capture"]
+    done = subprocess.run(
+        [sys.executable, *hook, "SessionEnd"],
+        input=json.dumps({"session_id": sid}),
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=tmp_path,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout, done.stderr
+
+
+@pytest.mark.parametrize("by_path", [False, True], ids=["module", "script-mode"])
+def test_drift_fixture_end_to_end(
+    by_path: bool,
+    drift: Path,
+    indexer: SessionIndexer,
+    tmp_path: Path,
+    projects_root: Path,
+    project_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Roadmap acceptance (format-canary): a pass records the drift fixture's values and the report lists them;
+    once acknowledged, a newer version of them, recorded by the SessionEnd hook's re-index, isn't reported, and the
+    hook prints nothing throughout."""
+    _, out, _ = _doctor(monkeypatch, capsys, drift)
+    assert _table(out) == DRIFT_ROWS
+    assert _hook_session_end(tmp_path, projects_root, drift, DRIFT_FIXTURE, by_path=by_path) == ("", "")
+    topics = "SELECT count(*) FROM session_topics WHERE session_id = ? AND source = 'hook_session_end'"
+    assert indexer.conn.execute(topics, (DRIFT_FIXTURE,)).fetchone()[0] == 1  # the hook found the transcript
+    assert _doctor(monkeypatch, capsys, drift, "--ack")[0] == 0
+    _drift_copy(project_dir, "drift-newer", "9.9.10")
+    assert _hook_session_end(tmp_path, projects_root, drift, "drift-newer", by_path=by_path) == ("", "")
+    assert ("type", "tool-sandbox", "9.9.10") in _observations(indexer.conn)
+    _, out, _ = _doctor(monkeypatch, capsys, drift)
+    assert out.startswith(NO_DRIFT)
