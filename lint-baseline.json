@@ -649,12 +649,6 @@
       {
         "file": "session_index/indexer.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"append\" is partially unknown Type of \"append\" is \"(object: Unknown, /) -> None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"commit\" is unknown",
         "count": 1
       },
@@ -2025,13 +2019,13 @@
       {
         "file": "session_index/indexer.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (723/500)",
+        "message": "Too many lines in module (725/500)",
         "count": 1
       },
       {
         "file": "session_index/parsing.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (572/500)",
+        "message": "Too many lines in module (571/500)",
         "count": 1
       },
       {

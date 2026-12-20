@@ -2,7 +2,8 @@
 
 Each table here has the snapshot lifecycle (DOMAIN.md invariant 3): a session's rows are deleted and
 re-inserted on every parse, since every row is rederivable from the transcript. They run inside the
-caller's transaction; `SessionIndexer._upsert_session` commits or rolls back.
+caller's transaction; `SessionIndexer._upsert_session` commits or rolls back. `write_snapshots` then records
+the session's format observations, which accumulate instead (A5 D3, D8).
 """
 
 from __future__ import annotations
@@ -10,21 +11,24 @@ from __future__ import annotations
 import sqlite3
 
 try:
+    from . import format_canary
     from .records import ParsedSession
     from .sql import IndexerSQL
 except ImportError:
+    import format_canary
     from records import ParsedSession
     from sql import IndexerSQL
 
 
 def write_snapshots(conn: sqlite3.Connection, data: ParsedSession) -> None:
-    """Replace every snapshot table's rows for `data.session_id`."""
+    """Replace every snapshot table's rows for `data.session_id`, then record its format observations."""
     _write_counts(conn, data)
     _write_models(conn, data)
     _write_content(conn, data)
     _write_files(conn, data)
     _write_activity(conn, data)
     _write_events(conn, data)
+    format_canary.record(conn, data.session_id, data.sightings)
 
 
 def _write_counts(conn: sqlite3.Connection, data: ParsedSession) -> None:

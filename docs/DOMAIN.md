@@ -74,7 +74,11 @@ forward through `schema.STEPS`, one ordered list of `.sql` files
 rewrites that need config or the filesystem, such as step 14's short-id move). Each
 step commits together with its `user_version` bump, so a step that fails or defers
 leaves the version unchanged and runs again on the next writer connect. Steps 1-13
-replay the schema's git history (source_env through the N8 friction columns). A
+replay the schema's git history (source_env through the N8 friction columns). Step
+14 is the short-id rewrite, step 15 adds `archive_files` (A1), and step 16 adds
+`format_observations` and `format_reviews` (A5). Steps 14 and 15 defer when another
+writer holds the lock; step 16 doesn't, since a pass run without its tables would stamp
+sessions `parser_version` 16 with nothing observed. A
 database from before A0 has `user_version` 0, and the one-time bootstrap
 (`schema.infer_version`) places it by checking, in order, which steps' tables and
 columns it already has: before A0 every connect applied every missing change, so a
@@ -501,6 +505,39 @@ for. Copier failures go to `<archive_dir>/.copy-errors.log` (last 200 lines), wh
 `sessions archive status` reports; `sessions archive verify` re-checks every copy
 against its chain and its unchanged source.
 
+### Format observation — `format_observations`, unique on `(kind, value, ifnull(cc_version, ''))`
+
+New in A5 (the format-drift canary), schema step 16. One row per transcript-format
+value per Claude Code version it was seen in. Each parse's entries go through
+`format_shape.observe` (a pure pass, invariant 4), and `format_canary.record` writes
+what it returns in the same transaction as the session's rows. Parser version 16 is
+the first to record them, so the upgrade re-parses every source and archive copy once.
+
+| Field | What it is |
+|---|---|
+| `kind`, `value` | `type` (an entry's `type`, or `(missing)` when that isn't a non-empty string), `subtype` (`system/<subtype>`, `attachment/<attachment.type>`), `block` (`<entry type>:<block type>`) or `field` (`<type>.<key>`, `<type>.message.<key>`, `<type>.message.usage.<key>`). Nothing deeper. Values are cut at 120 characters, and one transcript yields at most 2,000. |
+| `cc_version` | The entry's `version` when it's a non-empty string, else the session's most common version, else NULL (never `""`). |
+| `first_seen`, `last_seen` | The earliest and latest time it was seen (the entry's `timestamp`, else the session's start), as ISO strings; NULL while no sighting had a time. |
+| `sample_session_id` | The session with the latest sighting, the one least likely to have been rotated away, so `sessions context <sample>` still works. |
+
+Lifecycle: accumulating (invariant 3). A parse updates the matching row or inserts
+one: times only widen, a NULL time never replaces a real one, and the sample moves to
+a later sighting. No re-index, prune or deleted transcript removes a row. The writes
+run under a `SAVEPOINT`: a failed observation write rolls back to it and prints
+`Format observations skipped for <id>: <error>` on stderr, and the session's rows
+still commit; a failed session write takes its observations with it. No foreign key.
+A value is *unknown* when it's recorded, not in the shipped list
+(`session_index/format_known.txt`) and not acknowledged; that's computed in Python,
+because the list isn't in the DB.
+
+### Format review — `format_reviews`, PK `(kind, value)`
+
+New in A5, schema step 16. `notified_at` (when the SessionEnd notice announced the
+value) and `acked_at` (when `sessions doctor format --ack` acknowledged it), each NULL
+until set. Keyed without a version, so an acknowledgement covers the value in every
+later Claude Code version. Written only by `--ack` and the notice; accumulating, like
+**Format observation**.
+
 ## Derived concepts (no table — string fields and config, not entities)
 
 Project was in this category through v0.5.0; F5 promoted it to a real entity (see
@@ -545,6 +582,8 @@ Session 1 ──* Activity by day (snapshot, replaced on re-index)
 Session 1 ──* Ordered event   (snapshot, replaced on re-index; ordered by seq)
 Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
 Session 1 ··* Archived file   (via file_path = source_path, no FK; written by copying, outlives the source)
+Session 1 ··* Format observation (as its sample_session_id, no FK; accumulating, outlives the session)
+Format observation *··1 Format review (via kind, value, across every cc_version; no FK)
 ```
 
 ## Invariants worth naming explicitly
@@ -591,14 +630,19 @@ Session 1 ··* Archived file   (via file_path = source_path, no FK; written by 
    `session_events` (N7) picked snapshot because every row is rederivable
    from the transcript. A1's `archive_files` is a fourth kind: one row per copied
    file, upserted by the copiers rather than by a parse, never touched by a
-   re-index, and deleted only by opt-in pruning.
+   re-index, and deleted only by opt-in pruning. A5's `format_observations` and
+   `format_reviews` are a fifth kind, *accumulating*: a parse only widens a row (an
+   earlier `first_seen`, a later `last_seen`, a later sample), and nothing deletes
+   one, because what the format held can't be rebuilt for sessions whose files are
+   gone.
 4. **Raw-JSONL parsing is (mostly) boundary-isolated.** Only `SessionIndexer._parse_session`
    and `topic_capture.py`'s own tail-reader touch transcript format assumptions
    directly. `_parse_session` hands its entries to two pure modules: `parsing.py`
    (`scan_transcript`, the facts) and, since A5, `format_shape.py` (`observe`, which
    entry types, subtypes, block types and field names the entries hold, for the
-   format-drift canary). Both import only `records`, `text.py` and the stdlib. `search.py`, `analyzer.py`, `resume.py` and `cli.py` only ever query
-   SQLite — except two display readers, `analyzer.extract_exchanges` (through
+   format-drift canary). `parsing.py` imports only `records`, `text.py` and the
+   stdlib, and `format_shape.py` only `records` and the stdlib. `search.py`,
+   `analyzer.py`, `resume.py` and `cli.py` only ever query SQLite — except two display readers, `analyzer.extract_exchanges` (through
    `get_context`) and `resume.last_messages` (the resume card), which re-read a JSONL
    file, but only for display of an already-identified session, never to establish
    identity or do indexing. A1 adds no reader: `archive.py` copies raw bytes and

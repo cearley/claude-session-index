@@ -274,6 +274,13 @@ class AnalyzerSQL(Queries, file="analyzer.sql"):
     by_mcp_server: str
 
 
+class FormatSQL(Queries, file="format.sql"):
+    """session_index/format_canary.py's queries (A5 D3)."""
+
+    widen_observation: str
+    insert_observation: str
+
+
 class ArchiveSQL(Queries, file="archive.sql"):
     """session_index/archive.py's, transcripts.py's and archive_admin.py's queries."""
 

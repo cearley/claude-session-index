@@ -131,6 +131,9 @@ See proposal.md for the motivation. Current shapes:
   prune or session deletion removes a row. History of what the format held is the point, and it can't be rebuilt
   for sessions whose files are gone. `format_reviews` rows are written only by `--ack` and the notice.
 - No foreign key to `sessions`, like `archive_files`.
+- **Step 16 doesn't defer on a held lock**, unlike steps 14 and 15: a pass that ran without the tables would stamp
+  its sessions parser version 16 with nothing observed, and they'd never be observed. A writer that can't get the
+  lock within the busy timeout (5 s) fails its connect and the next pass migrates, as for steps 1-13.
 - The SQL goes in `sql/format.sql` (`FormatSQL`). Rows map to frozen records in `records/format.py` and are
   checked by `tests/test_records.py`.
 - **Alternatives.**

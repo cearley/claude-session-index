@@ -143,6 +143,26 @@ CREATE TABLE archive_files (
     archived_at TEXT NOT NULL
 );
 
+CREATE TABLE format_observations (
+    kind TEXT NOT NULL,
+    value TEXT NOT NULL,
+    cc_version TEXT,
+    first_seen TEXT,
+    last_seen TEXT,
+    sample_session_id TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_format_observations_key
+    ON format_observations(kind, value, ifnull(cc_version, ''));
+
+CREATE TABLE format_reviews (
+    kind TEXT NOT NULL,
+    value TEXT NOT NULL,
+    notified_at TEXT,
+    acked_at TEXT,
+    PRIMARY KEY (kind, value)
+);
+
 CREATE INDEX idx_activity_date ON session_activity(local_date);
 CREATE INDEX idx_events_kind_name ON session_events(kind, name);
 CREATE INDEX idx_sessions_project ON sessions(project);

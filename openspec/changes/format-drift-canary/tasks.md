@@ -68,7 +68,7 @@ threshold other than `_parse_session` needs changes, the work stops and the ques
 
 ## 3. Recording observations during parses (commit 3, `feat:`)
 
-- [ ] 3.1 Write these tests (in `tests/test_format_canary.py`) and watch them fail:
+- [x] 3.1 Write these tests (in `tests/test_format_canary.py`) and watch them fail:
   - "Unknown entry type and unknown field", using a new drift fixture `tests/fixtures/format_drift.jsonl`: an
     unknown entry type with two fields of its own, and an `assistant` entry with one unknown top-level field,
     all at version `9.9.9`;
@@ -80,18 +80,22 @@ threshold other than `_parse_session` needs changes, the work stops and the ques
     (observing switched off by patching `observe` to return `()`);
   - the schema tests: step 16 upgrades every `tests/fixtures/pre_a0_schemas/` DB to the same tables and indexes
     as a fresh install, and a read command on a step-15 DB doesn't migrate it.
-- [ ] 3.2 Add schema step 16 (`sql/migrations/0016_format_observations.sql`, `schema.STEPS`, `schema.sql`, D3),
+- [x] 3.2 Add schema step 16 (`sql/migrations/0016_format_observations.sql`, `schema.STEPS`, `schema.sql`, D3),
   `sql/format.sql` (`FormatSQL`, with D3's widening UPDATE) with its record mappings in `tests/test_records.py`,
   and `format_canary.record` inside a savepoint (D8), called from `index_writers`. Call `observe` in
   `_parse_session`. Bump `PARSER_VERSION` to 16 with a comment. Verify that the tests pass,
   `tests/test_sql_loader.py` runs `EXPLAIN` on every new query, and the ledger holds.
-- [ ] 3.3 Update `docs/DOMAIN.md`: a Format observation and Format review entity section, invariant 3's fifth
+- [x] 3.3 Update `docs/DOMAIN.md`: a Format observation and Format review entity section, invariant 3's fifth
   lifecycle (accumulating), Schema versioning's step list, and Relationships.
-- [ ] 3.4 On two tmp copies of the live DB (`SESSION_INDEX_DB`, with a tmp `archive_dir`), run one incremental
+- [x] 3.4 On two tmp copies of the live DB (`SESSION_INDEX_DB`, with a tmp `archive_dir`), run one incremental
   pass on the second only. Record its time, against a pass at parser version 15, and the row count of
   `format_observations`. Then run `scripts/cli_compare.sh`'s command list with this commit's code against both
   copies and diff the outputs. They must match, apart from output that shows index times. That checks "no output
   change" on really re-parsed data. Delete the copies afterwards.
+  Done as a stricter variant: the first copy got a forced full re-parse with group 2's code (parser 15), the second
+  this commit's incremental pass, so both hold freshly re-parsed rows and transcripts that grew since the live
+  index don't show as diffs. 537 transcripts: 29.6 s at parser 15, 32.0 s at 16 (+8%); 8,047 observation rows from
+  173 sample sessions; the command list's 74 outputs IDENTICAL between the copies.
 
 ## 4. `sessions doctor format` and `--ack` (commit 4, `feat:`)
 

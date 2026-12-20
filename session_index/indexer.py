@@ -25,7 +25,7 @@ from datetime import datetime
 from pathlib import Path
 
 try:
-    from . import archive, archive_admin, config, index_writers, parsing, schema, transcripts
+    from . import archive, archive_admin, config, format_shape, index_writers, parsing, schema, transcripts
     from .records import DateRange, DbStats, ParsedSession, SummaryTopic, TextEnum
     from .schema import delete_orphan_projects
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
@@ -35,6 +35,7 @@ except ImportError:
     import archive
     import archive_admin
     import config
+    import format_shape
     import index_writers
     import parsing
     import schema
@@ -253,7 +254,7 @@ class SessionIndexer:
             print(f"Error parsing {session_id}: {e}", file=sys.stderr)
             return None
 
-        entries = []
+        entries: list[dict[str, object]] = []
         for line in lines:
             try:
                 entries.append(json.loads(line))
@@ -367,6 +368,7 @@ class SessionIndexer:
             files=facts.files,
             events=facts.events,
             topics=topic_entries,
+            sightings=format_shape.observe(entries, facts.cc_version, facts.start_time),
         )
 
     def index_session(self, session_id: str | None = None, file_path: str | None = None) -> bool:

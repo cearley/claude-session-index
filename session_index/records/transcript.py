@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .base import TextEnum
+from .format import FormatSighting
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -154,3 +155,4 @@ class ParsedSession:
     files: tuple[FileTouch, ...]
     events: tuple[Event, ...]
     topics: tuple[SummaryTopic, ...]
+    sightings: tuple[FormatSighting, ...]
