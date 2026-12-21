@@ -106,6 +106,49 @@ all four environments (December 2026); `session_subagents` (**Subagent** below) 
   session transcript reappears, the normal walk indexes it and its children. That leaves about 610 children
   with a session.
 
+## What the model is sent (A3)
+
+What a transcript records of each API request, from a read-only survey of the 544 live transcripts in all four
+environments (2026-12-21, Claude Code 2.1.112-2.1.353). The context footprint is built from it.
+
+- **Usage:** each assistant message's `message.usage` gives `input_tokens`, `cache_read_input_tokens`,
+  `cache_creation_input_tokens` and `output_tokens`; the first three sum to the context that request sent. A
+  message streamed as several entries repeats its final usage on each. 17 assistant entries have model
+  `<synthetic>` (made by Claude Code, not the API). No message id appears in two files, so a resumed or forked
+  session doesn't repeat its parent's turns. The largest session has 953 turns; 63 turns are smaller than the one
+  before (compactions).
+- **Rendered attachments** (from 2.1.322; none of the 40 older files have them): an `attachment` entry the model
+  is sent carries `rendered`, a list of `{content}` blocks holding the exact text, and `renderedRole`. The types
+  seen most: `hook_additional_context` (10,073), `total_tokens_reminder` (6,899), `budget_usd`, `environment`,
+  `hook_success` (740 of about 80,000), `queued_command`, `silent_turn_reminder`, `deferred_tools_delta`, `date`,
+  `skill_listing`, `agent_listing_delta`, `mcp_instructions_delta`, `instructions` (CLAUDE.md and rules) and
+  `model`; 41 types in all. Without `rendered` on those versions: `hook_success` (80,017), `async_hook_response`
+  (36,982), `deferred_tools_record`, `prompt_snapshot`, `hook_non_blocking_error`, `command_permissions`,
+  `hook_system_message` and rarer ones, which the model isn't sent.
+- **Requests** (from 2.1.322): an `api-request` entry per request, with `querySource` (`repl_main_thread` 17,089,
+  `repl_main_thread:outputStyle:custom` 4,944, `sdk` 2,082, `repl_main_thread:outputStyle:Explanatory` 76) and the
+  `shapeHash` of an `api-request-shape` entry, written once per new shape, whose `shape.system` holds the system
+  prompt's text blocks and `shape.tools` the full tool definitions. Of 24,093 turns on those versions, all but 93
+  have a request since the turn before; 173 requests are retries that got no turn of their own. Other entries
+  (`atis-latch`, `last-prompt`, `mode`, `ai-title`, `api-request-route`) often sit between a request and its
+  response, and so do pieces the request didn't send: rendered `total_tokens_reminder` attachments and queued
+  prompts, which go into the next one.
+- **Request blobs:** an `api-request` lists a `keep` count of the previous request's messages and a `tail` of
+  `api-request-blob` hashes for what's new; a blob is one message's content (the previous assistant message, hook
+  context, instructions, skill bodies, tool results), the same text the transcript holds as messages and rendered
+  attachments. Blobs are often absent (no blob for about half the requests that had new tool results), so the
+  footprint doesn't read them.
+- **Meta user entries** (`isMeta`, 1,405): `text.classify_user_entry` doesn't read these fields, so they're sorted
+  by them first: `isCompactSummary`; hook feedback (`hookText` 57, `hookFeedback` 23, `hookKinds` 8);
+  skill bodies (`sourceToolUseID` 315, every one naming a `Skill` call, and `invokedSkill` 35); messages from other
+  sessions (`origin` 364). The other 652 (local-command output and the like) carry none of them.
+- **Not measurable:** thinking blocks are redacted (`display: updates`: near-empty text, large signatures);
+  images and `document` blocks have no text size.
+- **Bytes per token:** over 6,246 turn-to-turn context deltas, the bytes the turn added (its rendered
+  attachments, user content and the previous assistant message, no thinking) divided by its token growth have a
+  median of 2.15 (quartiles 1.73-2.43). Thinking's tokens are in the growth but not in the bytes, so the true
+  ratio for measured text is somewhat higher; `footprint_bytes_per_token` defaults to 2.5.
+
 ## Schema versioning
 
 `session_index/sql/schema.sql` is the current schema. A new, empty database gets it

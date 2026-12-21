@@ -30,7 +30,7 @@ registration, the work stops and the question goes back to the user. Registratio
 
 ## 1. Survey and shapes (commit 1, `docs:`)
 
-- [ ] 1.1 Re-run the survey over every live transcript in all environments, read-only (design § Context), and record in
+- [x] 1.1 Re-run the survey over every live transcript in all environments, read-only (design § Context), and record in
   DOMAIN.md: when `rendered` and `api-request-shape` appear, which attachment types carry `rendered`, whether
   the last `api-request` since the previous turn is each turn's own (checked against `api-request-blob`, D4's
   risk), the meta-entry field counts behind D6, and the bytes-per-token median and quartiles.
@@ -102,7 +102,7 @@ registration, the work stops and the question goes back to the user. Registratio
 ## 8. Acceptance
 
 - [ ] 8.1 On a tmp copy of the live DB, with tmp paths for every `SESSION_INDEX_*` variable, run an index pass, then
-  `sessions footprint` on the largest session (936 turns) and on one pre-2.1.322 session. Verify: every turn's context
+  `sessions footprint` on the largest session (953 turns as of task 1.1) and on one pre-2.1.322 session. Verify: every turn's context
   size matches the transcript's usage (a script checks all turns), the top pieces are plausible, the old session
   shows the no-shapes note, and `sessions footprint --by mcp --week` and `--by reminder --agents` print. Paste the
   output in the PR.

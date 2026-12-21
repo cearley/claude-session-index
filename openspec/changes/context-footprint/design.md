@@ -192,7 +192,8 @@ task 7.1 and not fixed here, because fixing it changes search output.
 
 Estimated tokens aren't stored: `footprint_bytes_per_token` is read by `sessions footprint`, so changing it needs no
 re-index. It is a `Config` field (`float`), checked by a positive-number `_Check` in `records/settings.py`, default
-2.5: between the survey's 2.2 (which counts thinking's tokens against the measured bytes, so reads low) and 2.7
+2.5: between the survey's 2.2 (2.15 over all 6,246 deltas in task 1.1's full survey; it counts thinking's tokens
+against the measured bytes, so reads low) and 2.7
 (which counts signature bytes the model didn't see, so reads high). The ratio is biased low, because the measured deltas include
 thinking tokens the bytes don't, so piece estimates run a little high and unexplained growth a little negative.
 Columns derived from it carry `~` and the header says they're estimates. A group's or turn's estimate is its total
