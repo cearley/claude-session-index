@@ -36,7 +36,7 @@ Most questions fall into one of five use cases. Pick the matching route, run the
 
 ### UC1: find something Claude said or decided
 
-Search covers the user's messages, Claude's replies, and compaction summaries. Extract the distinctive words from the question. Every word must match (AND), as a whole word: there is no prefix or fuzzy matching, so if nothing comes back, drop a word or try another spelling or form ("frontegg" won't match "FronteggProvider").
+Search covers the user's messages, Claude's replies, compaction summaries, and the transcripts of the subagents a session started. Extract the distinctive words from the question. Every word must match (AND), as a whole word: there is no prefix or fuzzy matching, so if nothing comes back, drop a word or try another spelling or form ("frontegg" won't match "FronteggProvider").
 
 ```bash
 sessions "browser control"                        # both words, anywhere: user text, Claude's replies, summaries
@@ -47,7 +47,7 @@ sessions "browser control" --context              # include conversation excerpt
 sessions "browser control" -n 5                   # cap results (default 20)
 ```
 
-Each hit shows the session ID prefix, title, date, `env:<name>`, project, and a snippet tagged `(assistant)` or `(summary)` when the match wasn't in the user's own text. Then read the actual exchange:
+Each hit shows the session ID prefix, title, date, `env:<name>`, project, and a snippet tagged `(assistant)` or `(summary)` when the match wasn't in the user's own text. A match in a subagent's transcript adds `↳ in subagent <type> <agent-id>: <task>` (its prompt is tagged `(prompt)`: Claude wrote it, so `--mine` never matches it), and `--context` shows that subagent's exchanges. Say which subagent found it when you report the hit. Then read the actual exchange:
 
 ```bash
 sessions context <id-prefix> "payload"          # exchanges matching a term
@@ -126,6 +126,10 @@ sessions context <id-prefix>               # read the session, then judge it you
 ```
 
 **basic-memory overhead:** `sessions report memory --days 30` (call count, share of tool calls, and how many came early; `--within K` sets "early").
+
+**What did a session's subagents do?** `sessions agents <id-prefix>` lists them as a tree (each under the agent that started it) with type, task, tool calls, minutes, tokens and how each ended (`finished`, `stopped`, `failed`, `completion not observed`). Offer it when the user asks what agents, reviewers or teammates a session ran, why a session's token use was high, or which subagent failed; `sessions search agents` searches for the word.
+
+**Counting subagents' work.** `cost`, `friction`, `tools`, `skills`, `files` and `find --file` count only sessions' own transcripts by default. Add `--agents` to count each subagent's tokens, calls, file touches and signals as its session's (session counts, filters and `--by` buckets still go by the session). Use it when the question is about total work or spend ("how many tokens did I really use", "did anything touch this file"), and say which you ran. Time (`activity`, `analytics`) never counts subagents: their time overlaps the session's.
 
 For order-of-events questions these don't cover, query `session_events` directly (see Raw SQL below).
 
@@ -216,7 +220,7 @@ When a question needs something the CLI doesn't expose, query the database direc
 sqlite3 ~/.session-index/sessions.db "<query>"
 ```
 
-(`sqlite3 -readonly` can fail to open this WAL-mode database, so don't use it.) The path is `~/.session-index/sessions.db` unless overridden by `SESSION_INDEX_DB` or `db_path` in `~/.session-index/config.json`. Child tables join on `session_id`.
+(`sqlite3 -readonly` can fail to open this WAL-mode database, so don't use it.) The path is `~/.session-index/sessions.db` unless overridden by `SESSION_INDEX_DB` or `db_path` in `~/.session-index/config.json`. Child tables join on `session_id`. That column also holds subagents' rows, under the key `<session_id>/<agent_id>`: join `sessions`, or add `session_id IN (SELECT session_id FROM sessions)`, to keep sessions' own rows only, and map a subagent's rows to its session through `session_subagents`.
 
 | Table | What it holds |
 |---|---|
@@ -230,6 +234,7 @@ sqlite3 ~/.session-index/sessions.db "<query>"
 | `session_files` | Files read or edited: `path`, `rel_path`, `op` (Read/Edit/Write/MultiEdit/NotebookEdit), `count`, `first_ts`, `last_ts` |
 | `session_activity` | Active minutes per session per local calendar day (`local_date`, `active_minutes`) |
 | `session_events` | Ordered event log: `seq` (order), `ts`, `kind` (`user`, `slash`, `interrupt`, `tool`, `agent`, `skill`, `compact`, `error`), `name`, `detail` (≤100 chars) |
+| `session_subagents` | One row per subagent transcript: `agent_key` (`<session_id>/<agent_id>`), `session_id`, `parent_agent_id`, `agent_type`, `team_name`, `description`, `prompt`, start/end, `active_minutes`, friction counts, `ended` |
 | `session_content` | FTS5 full-text index, one row per `(session_id, role)`, `role` in `user`/`assistant`/`summary`; query with `MATCH` |
 | `format_observations` | Transcript-format values seen (`kind` in `type`/`subtype`/`block`/`field`, `value`), per `cc_version`, with `first_seen`, `last_seen` and `sample_session_id`; rows are never deleted |
 | `format_reviews` | Values acknowledged with `sessions doctor format --ack` (`kind`, `value`, `acked_at`), across every version |
@@ -256,7 +261,8 @@ GROUP BY 1 ORDER BY 2 DESC;
 
 ```bash
 sessions topics <id-prefix>        # topic timeline for one session
-sessions tools [name]              # top tools, or sessions that used one
+sessions tools [name]              # top tools, or sessions that used one (--agents: subagents' calls too)
+sessions agents <id-prefix>        # a session's subagents as a tree
 sessions stats                     # database overview
 sessions index                     # index new/changed sessions (runs automatically on first use)
 sessions index --session <id>      # re-index one session

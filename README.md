@@ -113,6 +113,7 @@ sessions activity --week                  # active time per day (--by project, -
 sessions activity --from 2026-12-01 --to 2026-12-15 --by day,project
 sessions cost --month --by model          # tokens, cache-hit rate, est. cost (needs price_table)
 sessions friction --by skill --days 30    # interrupts, tool errors, questions, corrections
+sessions cost --agents                    # ...with subagents' tokens added to their sessions'
 
 # Where did we leave off?
 sessions resume --project .               # latest sessions for the current folder
@@ -133,6 +134,7 @@ sessions find --tool Task --week          # filter by tool + date
 sessions topics <session_id>              # topic timeline
 sessions find --file indexer.py          # sessions that touched a file
 sessions tools                            # top tools across sessions
+sessions tools --agents                   # ...counting the calls subagents made too
 sessions skills                           # skill/slash-command usage
 sessions files indexer.py                 # when was this file last touched?
 sessions files --session <id>             # files touched in one session
@@ -160,6 +162,8 @@ Period flags (`--week`, `--month`, `--days N`) on `find`, `analytics`, `cost`, `
 `recent`, `find`, search, `files`, `resume`, `analytics`, `activity`, `cost`, `friction`, `audit` and `report` hide automated sessions (scratch dirs, SDK runs, near-empty sessions) by default; add `--include-automated` to see them. (`files --session <id>` names one session, so it always lists that session's files.)
 
 `analytics` reports active time (idle gaps over `idle_gap_minutes` left out, as in `activity`) first, with wall-clock time in parentheses. `analytics`, `activity --by project`, `cost --by project` and `friction --by project` group by project identity (`project_id`), labelled with the project's name, so folders that resolve to the same project are one row. A project's identity is the full path of its git root (or of the working folder when there's no repo), so two different repos that are both called `api` stay two rows, both labelled `api`. To tell them apart, add a `project_names` entry keyed by the full path, for example `"/Users/me/clientA/api": "Client A API"`. Old databases move to these ids automatically the next time the index is written (`sessions index`, the LaunchAgent or the SessionEnd hook).
+
+`cost`, `friction`, `tools`, `skills`, `files` and `find --file` count sessions' own transcripts; add `--agents` to also count the subagents they started ([Subagents](#subagents) below). On `find`, only `--file` follows `--agents`.
 
 Plain text defaults to search — `sessions "webhook debugging"` just works, no subcommand needed. A search whose first word is a command name (`agents`, `archive`, `doctor`, `index`, ...) needs `sessions search`: `sessions search doctor appointments`, `sessions search agents`.
 
@@ -305,6 +309,53 @@ Both work on a database the indexer hasn't upgraded yet (they report an empty ar
 Measured on one machine (December 2026, gzip level 6): the first pass copied 1.2 GB (1,972 files from 496 sessions)
 into 313 MB, 3.9× smaller, in about 30 seconds.
 
+## Subagents
+
+A session's subagents (the `Agent`/`Task` tool, forked skills, a team's teammates) write transcripts of their own,
+in `<session>/subagents/agent-<id>.jsonl` beside the session's. The index reads each one as a *child* of its
+session: it is indexed, re-parsed and archived with its session, so a child whose file is gone keeps its rows,
+and a session rebuilt from its archive copy rebuilds its children too. Claude Code's own helper agents (prompt
+suggestions, compaction, side questions) are skipped.
+
+`sessions agents <id>` lists them as a tree, each under the agent that started it, with its type, task, tool
+calls, active minutes, tokens and how it ended:
+
+```
+Find where the transcript parser lives, then draft the onboarding copy. (5ab0c0de-0000-4000-8000-0000000000a2)
+  Explore · Find the parser · 4 tools · 2m · 375 tokens · finished
+    general-purpose · Nested lookup · 1 tools · 2m · 150 tokens · finished
+  skill:review · auth.py · 0 tools · 2m · 75 tokens · finished
+  general-purpose · Rewrite the intro · 0 tools · 2m · 75 tokens · stopped
+  general-purpose [team ux] · Draft the copy · 0 tools · 2m · 75 tokens · completion not observed
+  general-purpose · Check the links · 0 tools · 2m · 75 tokens · failed
+```
+
+**Search covers subagent transcripts.** A match in one shows its session, once, with a line saying which agent
+matched; `--context` shows that agent's exchanges. A child's prompt was written by Claude, so it is tagged
+`(prompt)` and never matches `--mine`.
+
+```
+  ◆ 5ab0c0de · Find where the transcript parser lives, then draft the onboarding c...
+    2026-11-02 · demo project · 1 exchanges · 13min
+    "Review auth.py for bugs." (prompt)
+    ↳ in subagent skill:review a4f0004: auth.py
+```
+
+**Children aren't sessions.** They never count as sessions, in `recent`, `find`, `stats` or the session counts of
+any report, and their time is never added to `activity` or `analytics` (it overlaps the session's). Totals of
+what was done (`cost`, `friction`, `tools`, `skills`, `files`, `find --file`) leave them out unless you add
+`--agents`, which counts each child's tokens, calls, file touches and signals as its session's. Filters, periods
+and `--by` buckets still go by the session.
+
+The first index pass after upgrading re-parses every session with a transcript or an archive copy and indexes
+its children (measured: 543 sessions and 616 children in 41 s). Until then, `sessions agents` finds none and
+search finds sessions only.
+
+**Going back to an older release:** it would count the child rows in some totals (`tools`, `stats`). Remove them
+first: `DROP TABLE session_subagents;` and, on each of `session_tools`, `session_agents`, `session_skills`,
+`session_models`, `session_files`, `session_activity`, `session_events` and `session_content`, `DELETE FROM
+<table> WHERE session_id LIKE '%/%';`.
+
 ## Format drift
 
 The parser reads Claude Code's transcript format, which changes without notice: new entry types, new fields, new kinds of content block. Every parse records which of these each transcript holds, per Claude Code version, so a change is noticed instead of silently missed. `sessions doctor format` lists the values that aren't on the index's known list (`session_index/format_known.txt`, shipped with the package):
@@ -440,6 +491,7 @@ Each key has one type: `projects_dir`, `db_path`, `topics_dir`, `archive_dir` an
                           │ session_files    │  files read/edited/written
                           │ session_activity │  active minutes per local day
                           │ session_events   │  ordered event log (prompts, tools, errors, compactions)
+                          │ session_subagents│  one row per subagent transcript, a child of its session
                           │ archive_files    │  one row per gzip copy in the raw archive
                           └──────────────────┘
 ```

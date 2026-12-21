@@ -2,7 +2,7 @@
 
 Status: **proposed — awaiting the user's approval per item.** A0 approved 2026-12-18 and done (#16, #17).
 A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d approved 2026-12-18 (#24) and done (#25). A1 approved 2026-12-19 (#27) and done (#28).
-A5 approved 2026-12-19 (#30) and done (#31), without the hook notice.
+A5 approved 2026-12-19 (#30) and done (#31), without the hook notice. A2 approved 2026-12-20 (#33) and done (#34).
 Follows: [`2026-12-usage-review-and-roadmap.md`](2026-12-usage-review-and-roadmap.md) (Phases 1–3, F0–S4).
 That roadmap's prerequisite is met: its open items (S3 docs pass, Final check) are done and
 `feat/session-roadmap-dec2026` was merged and released as v1.0.0.
@@ -303,7 +303,7 @@ cleanup and can always be re-parsed after a `PARSER_VERSION` bump.
 rebuilds its rows from the archive. A resumed session's archive copy is replaced when its source
 grows. `archive verify` reports zero mismatches on the live data.
 
-**A2. Subagent and agent-team transcripts (serves UC6; replaces N10, now approved).**
+**A2. Subagent and agent-team transcripts (serves UC6; replaces N10, now approved).** *Approved 2026-12-20 (#33). Done: #34. Children are excluded from totals by default and added with `--agents`; their time is never counted. OpenSpec change: `openspec/changes/subagent-transcripts/`.*
 - First verify, in each environment, where subagent transcripts live (expected
   `<project>/<session-id>/subagents/` and/or `agent-*.jsonl`) and where agent-team teammates'
   transcripts live. Record the shapes in DOMAIN.md before writing parser code.
@@ -415,7 +415,7 @@ filter by that machine, and local sessions by this one.
 2c. A0c (typed records), so A1–A4's new tables and queries return dataclasses from the start.
 2d. A0d (typed CLI arguments and config), so A1's new flags and config key are typed from the start.
 3. A1 (archive) → A5 (canary): protect the data and the maintenance budget first. Both done.
-4. A2 (subagents) → A3 (footprint) → A4 (post-mortems).
+4. A2 (subagents) → A3 (footprint) → A4 (post-mortems). A2 done.
 5. A6 when needed.
 6. A8 (machine tagging) once a second computer's sessions are synced in; any time after A0d.
 
@@ -424,7 +424,8 @@ filter by that machine, and local sessions by this one.
 - **UC5 / basic-memory:** should project status and tasks live in this index (derived from
   sessions) or stay in basic-memory with this tool supplying evidence? Decide before designing a
   `sessions status` command.
-- **A2 time accounting:** confirm that subagent time is excluded from UC3 timesheets.
+- ~~**A2 time accounting:** confirm that subagent time is excluded from UC3 timesheets.~~ Built that way (A2, #34):
+  `activity` and `analytics` never count a subagent's time, since it overlaps its session's.
 - ~~**A1 retention:** keep archive copies forever, or prune with a separate setting?~~ Answered 2026-12-19 and
   built that way: copies are kept forever by default; setting `archive_keep_days` (a whole number of 1 or more)
   opts in to pruning by age, and only sessions whose source is gone are pruned.

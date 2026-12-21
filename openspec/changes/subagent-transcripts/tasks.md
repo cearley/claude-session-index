@@ -284,7 +284,7 @@ Group 5 results:
 
 ## 6. Live check and wrap-up (commit 6, `docs:`)
 
-- [ ] 6.1 On a tmp copy of the live DB and archive (every `SESSION_INDEX_*` variable set, `env -u
+- [x] 6.1 On a tmp copy of the live DB and archive (every `SESSION_INDEX_*` variable set, `env -u
   CLAUDE_CONFIG_DIR`, projects dirs read-only), run a pass. Then:
   - check the roadmap's acceptance: pick one real multi-agent session, and check that `sessions agents <id>` lists
     every non-harness file in its `subagents/` folder with plausible counts;
@@ -295,12 +295,45 @@ Group 5 results:
     re-parse.
 
   Record the numbers in this file.
-- [ ] 6.2 Update the docs:
+
+Group 6.1 results (2026-12-20; fresh copies of the live DB, user_version 16 with 1,844 sessions, and its archive: one
+kept read-only as "before", one passed with this branch; real projects dirs read-only; old code run as
+`cli_compare.sh` does, `PYTHONPATH=<worktree of 72cbd01^> python -P -m session_index.cli`):
+- **Pass:** 543 sessions re-parsed and 616 children indexed (129 sessions) in 41.0 s, 0 errors; a second pass
+  0.9 s. Endings: 525 finished, 90 not observed, 1 stopped.
+- **Acceptance:** across all 246 sessions with a `subagents/` folder (117 hold only harness agents), every one of
+  the 616 non-harness `agent-*.jsonl` files is a `session_subagents` row, and every row's file exists.
+  `sessions agents 886c8450` lists its 30 children, one per file (code-reviewer, critic and executor runs, 12–89
+  tools, 1–32 minutes, all finished).
+- **Child-only term:** `overreach` occurs in one content row, child `a552dc1fd3fca6cc7` of `886c8450`. The new
+  search returns that session with `↳ in subagent oh-my-claudecode:code-reviewer a552dc1fd3fca6cc7: Review A0b
+  group 4 docs` and the match tagged `(prompt)`; `--context` prints the child's exchange. The old code finds
+  nothing.
+- **Search timing** (three runs each, ms; before = old code on the before copy, after = this branch after the
+  pass): `the` 290/245/242 → 216/168/154, `test` 188/173/161 → 108/111/113, `webhook` 130/120/120 →
+  101/107/106. Each returns 20 cards before and after; after, `test` has 17 agent lines and `webhook` 7.
+- **stats and activity:** the same apart from (a) this live session, which grew between the copy and the pass
+  (today 03:24 → 03:28, Bash +12, ToolSearch +1, one topic), (b) one re-parse: `edc11c22`'s row was from a parser
+  that stamped no version, and the version-17 pass picked up its `superpowers:code-reviewer` call (Agents 19 →
+  20 distinct), and (c) the order of the titles `activity` lists per day (`GROUP_CONCAT` follows row order, which
+  the re-parse changed); every day's and project's minutes and session counts match.
+- [x] 6.2 Update the docs:
   - README: `sessions agents` (and `sessions search agents` for the bare word), `--agents` (on `find`, only
     `--file` follows it), and search covering
     subagents, plus the downgrade note;
   - `skills/session-index/SKILL.md`: when to offer `sessions agents`;
   - CLAUDE.md: modules, table count and test count;
   - the roadmap: A2 done, with its PR.
-- [ ] 6.3 Run `openspec validate subagent-transcripts --strict`, the full suite, `just lint` and a final
+- [x] 6.3 Run `openspec validate subagent-transcripts --strict`, the full suite, `just lint` and a final
   comparison against the commit before group 0.
+
+Group 6 results:
+- **Docs:** README gains a Subagents section (what is indexed, `sessions agents` with sample output, search's
+  agent line, children not being sessions, `--agents` and its scope on `find`, the first pass, and going back to
+  an older release), `--agents` lines in the CLI list, and `session_subagents` in the schema sketch. SKILL.md:
+  search covering subagents, when to offer `sessions agents` and `--agents`, the owner key in Raw SQL, and the
+  table. The roadmap marks A2 done (#34) and answers its time-accounting question. CLAUDE.md's counts were
+  already current (28 modules, fourteen tables, 1359 tests).
+- **Checks:** `openspec validate subagent-transcripts --strict` valid; 1359 tests pass; `just lint` no new
+  findings; `cli_compare.sh 72cbd01^` (the commit before group 0) IDENTICAL, 76 outputs, on the v16 snapshot.
+- **Cleanup:** the tmp copies of the live DB and archive and the old-code worktree are deleted.
