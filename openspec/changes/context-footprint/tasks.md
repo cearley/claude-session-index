@@ -69,7 +69,7 @@ registration, the work stops and the question goes back to the user. Registratio
 
 ## 4. Config (commit 4, `feat:`)
 
-- [ ] 4.1 Add `footprint_bytes_per_token` to `records/settings.py` and `config.py` (D7). Verify the spec's "Token
+- [x] 4.1 Add `footprint_bytes_per_token` to `records/settings.py` and `config.py` (D7). Verify the spec's "Token
   estimate" scenarios, including `tests/test_config_records.py::test_bad_footprint_ratio_ignored`, and that a string,
   a negative number and `true` are each rejected with one warning.
 

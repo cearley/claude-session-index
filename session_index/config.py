@@ -52,6 +52,7 @@ DEFAULTS = Config(
     ),
     archive_dir=str(Path.home() / ".session-index" / "archive"),
     archive_keep_days=None,
+    footprint_bytes_per_token=2.5,
 )
 
 CONFIG_FILE = Path.home() / ".session-index" / "config.json"
@@ -179,6 +180,11 @@ def get_archive_dir(override: str | None = None) -> Path:
 def get_archive_keep_days() -> int | None:
     """Days to keep the copies of a session whose source is gone (A1 D8); None keeps them forever."""
     return get_config().archive_keep_days
+
+
+def get_footprint_bytes_per_token() -> float:
+    """Bytes per estimated token in `sessions footprint` (A3 D7); read when shown, never stored."""
+    return get_config().footprint_bytes_per_token
 
 
 def get_clients() -> list[str]:
