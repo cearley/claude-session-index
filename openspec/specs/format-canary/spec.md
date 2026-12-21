@@ -174,3 +174,11 @@ A transcript-format change SHALL travel the whole path: recorded by an index pas
 - **WHEN** the drift fixture is indexed, then `sessions doctor format` runs, then `SessionEnd` fires for it, then `--ack` runs, then `SessionEnd` fires for a newer-version copy of the fixture
 - **THEN** the report SHALL name the unknown type and field, the second `SessionEnd` SHALL record the newer version's observations, the report SHALL afterwards show no drift, and neither `SessionEnd` SHALL print anything
 - Source: `tests/test_format_canary.py::test_drift_fixture_end_to_end` (written in this change)
+
+### Requirement: Subagent transcripts are observed
+Each parse of an indexed subagent transcript (subagent-transcripts) SHALL record its format values as a session's parse does, with the child as the sample. A child sample SHALL be shown as its session's short id and its agent id, with a hint to run `sessions agents` on that session. The known list SHALL include the values the subagent transcripts on this machine held when this change was made, so that only later values are reported. The coverage line SHALL keep counting sessions only.
+
+#### Scenario: Child values recorded
+- **WHEN** a child transcript holds an entry type no session transcript holds
+- **THEN** `sessions doctor format` SHALL list it, with the sample shown as `<session prefix>/<agent id>`
+- Source: `tests/test_format_canary.py::test_child_values_recorded` (written in this change)
