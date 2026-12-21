@@ -139,6 +139,15 @@ class AgentsArgs:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class FootprintArgs:
+    db_path: Path
+    projects_dirs: tuple[Path, ...]
+    session: str | None
+    all: bool  # --all: every turn, not the largest growths and the drops
+    top: int | None  # --top: piece groups shown; None picks the form's default (A3 D9)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ActivityArgs:
     db_path: Path
     projects_dirs: tuple[Path, ...]

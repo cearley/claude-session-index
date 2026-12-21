@@ -34,15 +34,20 @@ def _add_agents_flag(sp: argparse.ArgumentParser, help_text: str) -> None:
     sp.add_argument("--agents", action="store_true", help=help_text)
 
 
-def _positive_days(value: str) -> int:
-    """argparse type for --days: a whole number of days, at least 1."""
+def _at_least_one(value: str, hint: str = "") -> int:
+    """A whole number of at least 1; `hint` follows the error."""
     try:
-        days = int(value)
+        n = int(value)
     except ValueError:
         raise argparse.ArgumentTypeError(f"invalid int value: {value!r}") from None
-    if days < 1:
-        raise argparse.ArgumentTypeError(f"must be at least 1 (got {days}); omit --days for no cutoff")
-    return days
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1 (got {n}){hint}")
+    return n
+
+
+def _positive_days(value: str) -> int:
+    """argparse type for --days: a whole number of days, at least 1."""
+    return _at_least_one(value, "; omit --days for no cutoff")
 
 
 def _activity_grouping(value: str) -> tuple[records.ActivityDim, ...]:
@@ -73,6 +78,7 @@ def build_parser(handlers: _Handlers) -> argparse.ArgumentParser:
     _add_search_parsers(subparsers.add_parser, handlers)
     _add_find_parser(subparsers.add_parser, handlers)
     _add_usage_parsers(subparsers.add_parser, handlers)
+    _add_footprint_parser(subparsers.add_parser, handlers)
     _add_time_parsers(subparsers.add_parser, handlers)
     _add_signal_parsers(subparsers.add_parser, handlers)
     _add_audit_parsers(subparsers.add_parser, handlers)
@@ -177,6 +183,15 @@ def _add_usage_parsers(add_parser: _AddParser, handlers: _Handlers) -> None:
     sp = add_parser("agents", help="A session's subagents as a tree")
     sp.add_argument("session", metavar="ID", help="Session ID or prefix")
     sp.set_defaults(func=handlers["agents"])
+
+
+def _add_footprint_parser(add_parser: _AddParser, handlers: _Handlers) -> None:
+    """`footprint` (A3 D9): one session's form; `--top`'s default depends on the form, so it parses as None."""
+    sp = add_parser("footprint", help="What filled a session's context (serves UC6)")
+    sp.add_argument("session", nargs="?", metavar="ID", help="Session ID or prefix")
+    sp.add_argument("--all", action="store_true", help="List every turn, not the 20 largest growths and the drops")
+    sp.add_argument("--top", type=_at_least_one, metavar="N", help="Piece groups per segment (default 10)")
+    sp.set_defaults(func=handlers["footprint"])
 
 
 def _add_time_parsers(add_parser: _AddParser, handlers: _Handlers) -> None:

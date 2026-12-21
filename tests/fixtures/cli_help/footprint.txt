@@ -1,0 +1,9 @@
+usage: sessions "query" | sessions <command> [options] footprint [-h] [--all] [--top N] [ID]
+
+positional arguments:
+  ID          Session ID or prefix
+
+options:
+  -h, --help  show this help message and exit
+  --all       List every turn, not the 20 largest growths and the drops
+  --top N     Piece groups per segment (default 10)

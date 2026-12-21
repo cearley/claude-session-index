@@ -202,7 +202,7 @@ against the measured bytes, so reads low) and 2.7
 (which counts signature bytes the model didn't see, so reads high). The ratio is biased low, because the measured deltas include
 thinking tokens the bytes don't, so piece estimates run a little high and unexplained growth a little negative.
 Columns derived from it carry `~` and the header says they're estimates. A group's or turn's estimate is its total
-bytes over the ratio, rounded once. Unexplained growth is computed from estimates too, so it is labeled the same
+bytes over the ratio, rounded once, half up (as Rust's `f64::round`, not Python's half-to-even `round`). Unexplained growth is computed from estimates too, so it is labeled the same
 way, and left blank on a turn whose size dropped.
 
 ### D8: The read side

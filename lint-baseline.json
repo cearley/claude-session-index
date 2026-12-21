@@ -1731,7 +1731,7 @@
       {
         "file": "session_index/cli.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (698/500)",
+        "message": "Too many lines in module (702/500)",
         "count": 1
       },
       {

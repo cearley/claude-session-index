@@ -75,14 +75,14 @@ registration, the work stops and the question goes back to the user. Registratio
 
 ## 5. `sessions footprint <session>` (commit 5, `feat:`)
 
-- [ ] 5.1 Add `sql/footprint.sql` (`FootprintSQL`), `session_index/footprint.py` and their records, with a
+- [x] 5.1 Add `sql/footprint.sql` (`FootprintSQL`), `session_index/footprint.py` and their records, with a
   `tests/test_records.py` check per query (D8). Verify `tests/test_sql_loader.py` and `tests/test_records.py` pass.
-- [ ] 5.2 Add `footprint_cli.py`, its arg record in `records/args.py` and its parser helper (D8, D9, D10). Verify the
+- [x] 5.2 Add `footprint_cli.py`, its arg record in `records/args.py` and its parser helper (D8, D9, D10). Verify the
   spec's "Footprint of one session" and "Transcripts without request shapes" and "Sessions with no footprint" scenarios in
   `tests/test_footprint_cli.py`, plus "The two forms of footprint", "Which turns and pieces are listed" and
   "Pieces count when added", the arg-record check, and that the command works in script mode. Update
   `tests/fixtures/cli_help/top.txt` and add `footprint.txt`, and check `tests/test_cli_help.py` passes.
-- [ ] 5.3 Read-only: verify `tests/test_footprint_cli.py::test_old_schema_reads_as_empty`.
+- [x] 5.3 Read-only: verify `tests/test_footprint_cli.py::test_old_schema_reads_as_empty`.
 
 ## 6. `sessions footprint --by` (commit 6, `feat:`)
 

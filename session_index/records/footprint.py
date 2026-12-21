@@ -55,3 +55,64 @@ class Footprint:
 
     turns: tuple[Turn, ...]
     pieces: tuple[Piece, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TurnRow:
+    """`FootprintSQL.turns_of`: one turn's time and context size (input plus cache-read plus cache-creation)."""
+
+    turn: int
+    ts: str | None
+    context_tokens: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PieceRow:
+    """`FootprintSQL.pieces_of`: one stored piece; `kind` is a `PieceKind` value, or one a later version adds."""
+
+    turn: int
+    kind: str
+    name: str | None
+    size: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PieceGroup:
+    """The pieces of one kind and name in a segment: how many, and their total bytes."""
+
+    kind: str
+    name: str | None
+    count: int
+    size: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TurnLine:
+    """One turn as `sessions footprint <session>` lists it. `unexplained` (estimated tokens) is None when the
+    context size dropped; `largest` is None for a turn no piece went into."""
+
+    turn: int
+    ts: str | None
+    context_tokens: int
+    growth: int
+    unexplained: int | None
+    largest: PieceRow | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Segment:
+    """The turns from one drop in context size (or the start) to the next, and their largest piece groups."""
+
+    first_turn: int
+    last_turn: int
+    top: tuple[PieceGroup, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionFootprint:
+    """One session's footprint at one bytes-per-token ratio: every turn, the segments, and whether the transcript
+    recorded request shapes (a `system` or `tool_def` piece)."""
+
+    turns: tuple[TurnLine, ...]
+    segments: tuple[Segment, ...]
+    has_shapes: bool

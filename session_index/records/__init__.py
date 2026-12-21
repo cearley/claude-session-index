@@ -37,6 +37,7 @@ from .args import (
     DoctorFormatArgs,
     FilesArgs,
     FindArgs,
+    FootprintArgs,
     FrictionArgs,
     IndexArgs,
     RecentArgs,
@@ -59,7 +60,18 @@ from .base import (
     row_as,
     rows_as,
 )
-from .footprint import Footprint, Piece, PieceKind, Turn
+from .footprint import (
+    Footprint,
+    Piece,
+    PieceGroup,
+    PieceKind,
+    PieceRow,
+    Segment,
+    SessionFootprint,
+    Turn,
+    TurnLine,
+    TurnRow,
+)
 from .format import DriftRow, FormatCoverage, FormatKind, FormatSighting, ObservationRow
 from .search import (
     ActivityRow,
@@ -148,6 +160,7 @@ __all__ = [
     "FileTouch",
     "FilesArgs",
     "FindArgs",
+    "FootprintArgs",
     "FindSession",
     "FirstToolMiss",
     "Footprint",
@@ -169,7 +182,9 @@ __all__ = [
     "ParsedChild",
     "ParsedSession",
     "Piece",
+    "PieceGroup",
     "PieceKind",
+    "PieceRow",
     "Priced",
     "ProjectTime",
     "PruneCandidate",
@@ -180,6 +195,8 @@ __all__ = [
     "SearchArgs",
     "SearchHit",
     "SearchSession",
+    "Segment",
+    "SessionFootprint",
     "SessionFile",
     "SessionHeader",
     "SkillSession",
@@ -203,6 +220,8 @@ __all__ = [
     "TopicsArgs",
     "TranscriptFacts",
     "Turn",
+    "TurnLine",
+    "TurnRow",
     "args_as",
     "check_columns",
     "row_as",

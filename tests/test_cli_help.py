@@ -29,6 +29,7 @@ HELP_CASES = {
     "skills": ["skills"],
     "files": ["files"],
     "agents": ["agents"],
+    "footprint": ["footprint"],
     "activity": ["activity"],
     "cost": ["cost"],
     "friction": ["friction"],

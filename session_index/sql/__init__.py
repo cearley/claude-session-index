@@ -279,6 +279,14 @@ class AnalyzerSQL(Queries, file="analyzer.sql"):
     by_mcp_server: str
 
 
+class FootprintSQL(Queries, file="footprint.sql"):
+    """session_index/footprint.py's queries (A3)."""
+
+    has_footprint_table: str
+    turns_of: str
+    pieces_of: str
+
+
 class SubagentSQL(Queries, file="subagent.sql"):
     """session_index/subagent_index.py's queries (A2)."""
 

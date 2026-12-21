@@ -1,4 +1,4 @@
-"""The context footprint in the index (A3 groups 3-4): turns and pieces written for sessions and their children,
+"""The context footprint in the index (A3 groups 3-5): turns and pieces written for sessions and their children,
 replaced on re-index, written on the upgrade to parser version 18, and the token estimate."""
 
 from __future__ import annotations
@@ -7,7 +7,9 @@ import shutil
 import sqlite3
 from pathlib import Path
 
+from session_index import config, footprint
 from session_index.indexer import PARSER_VERSION, SessionIndexer
+from session_index.records import PieceRow, TurnRow
 from tests.conftest import fixture_path
 from tests.test_archive import archive_dir
 from tests.test_archive_reads import move_away
@@ -97,3 +99,45 @@ def test_upgrade_records_footprints(tmp_path: Path, projects_root: Path, archive
             assert _count(idx.conn, "session_turns", owner) > 0, owner
     finally:
         idx.close()
+
+
+# --- The token estimate and unexplained growth (A3 D7) ---
+
+
+def _turns(*sizes: int) -> list[TurnRow]:
+    return [TurnRow(turn=i, ts=None, context_tokens=n) for i, n in enumerate(sizes, 1)]
+
+
+def _piece(turn: int, size: int, kind: str = "tool_result", name: str | None = "Bash") -> PieceRow:
+    return PieceRow(turn=turn, kind=kind, name=name, size=size)
+
+
+def test_default_ratio() -> None:
+    assert config.DEFAULTS.footprint_bytes_per_token == 2.5
+    assert footprint.estimate(5_000, config.DEFAULTS.footprint_bytes_per_token) == 2_000
+
+
+def test_estimate_rounds_half_up() -> None:
+    assert [footprint.estimate(n, 2.5) for n in (5, 15, 4)] == [2, 6, 2]  # 2.0, 6.0, 1.6
+    assert footprint.estimate(5, 2.0) == 3  # 2.5 rounds up, as Rust's f64::round does
+
+
+def test_unexplained_growth() -> None:
+    sizes = [1_000 * k for k in range(1, 7)] + [7_000]  # turn 7 is 1,000 larger than turn 6
+    fp = footprint.build(_turns(*sizes), [_piece(7, 1_000), _piece(7, 500, "prompt", None)], 2.5, 10)
+    assert fp.turns[6].growth == 1_000
+    assert fp.turns[6].unexplained == 400  # 1,000 - 1,500 bytes / 2.5
+    assert fp.turns[0].unexplained == 1_000  # turn 1 grows from zero
+
+
+def test_estimate_rounds_the_total_once() -> None:
+    fp = footprint.build(_turns(10), [_piece(1, 4), _piece(1, 4)], 2.5, 10)  # 3.2 rounded once, not 2 + 2
+    assert fp.turns[0].unexplained == 7
+
+
+def test_unexplained_blank_on_drop() -> None:
+    fp = footprint.build(_turns(*range(1_000, 9_000, 1_000), 2_000), [_piece(9, 100)], 2.5, 10)
+    turn9 = fp.turns[8]
+    assert turn9.growth == -6_000
+    assert turn9.unexplained is None
+    assert [(s.first_turn, s.last_turn) for s in fp.segments] == [(1, 8), (9, 9)]

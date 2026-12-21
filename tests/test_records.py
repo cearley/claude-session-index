@@ -172,6 +172,8 @@ _COVERED = [
     (sql.SubagentSQL.stored_children, "StoredChild"),
     (sql.SubagentSQL.children_of, "ChildRow"),
     (sql.FormatSQL.coverage, "FormatCoverage"),
+    (sql.FootprintSQL.turns_of, "TurnRow"),
+    (sql.FootprintSQL.pieces_of, "PieceRow"),
 ]
 
 

@@ -33,6 +33,7 @@ MINIMAL = {
     "skills": (["skills"], "SkillsArgs"),
     "files": (["files"], "FilesArgs"),
     "agents": (["agents", "a5b111c6"], "AgentsArgs"),
+    "footprint": (["footprint", "a5b111c6"], "FootprintArgs"),
     "activity": (["activity"], "ActivityArgs"),
     "cost": (["cost"], "CostArgs"),
     "friction": (["friction"], "FrictionArgs"),
@@ -246,7 +247,7 @@ NAMESPACE_OWNERS = {"main", "_prepare_args", "_resolve_dot_project"}
 
 
 # The modules holding `_cmd_*` handlers: cli.py, and the handlers moved out of it (A2 group 0).
-HANDLER_MODULES = ("cli.py", "cli_usage.py", "agents_cli.py")
+HANDLER_MODULES = ("cli.py", "cli_usage.py", "agents_cli.py", "footprint_cli.py")
 HANDLER_PREFIXES = ("_cmd_", "cmd_")  # cli.py's own handlers are private; the moved ones are imported
 
 
@@ -367,6 +368,7 @@ FULL = {
     "skills": ["skills", "tdd", "--agents"],
     "files": ["files", "cli.py", "-n", "5", "--agents"],
     "agents": ["agents", "a5b111c6"],
+    "footprint": ["footprint", "a5b111c6"],
     "activity": ["activity", "--from", "2026-11-18", "--to", "2026-12-18", "--by", "day,project", "--format", "json"],
     "cost": ["cost", "--by", "model", "--days", "30", "--agents"],
     "friction": ["friction", "--by", "skill", "--days", "30", "--agents"],
