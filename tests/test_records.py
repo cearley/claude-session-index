@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from session_index import analyzer, records, resume, sql
+from session_index import analyzer, footprint, records, resume, sql
 from session_index.indexer import SessionIndexer
 from session_index.parsing import scan_transcript
 from session_index.records import TextEnum, check_columns, row_as, rows_as
@@ -126,7 +126,10 @@ def test_text_enum_json_dumps_is_value() -> None:
 
 # --- every covered query's columns match its row record (D2) -----------------
 
+_TEMPLATE_MODULES = (footprint,)  # its Templates register on import, for _fills
+
 # (query text, row record name). Names, not classes, so a missing record fails only its own case.
+
 _COVERED = [
     (sql.SearchSQL.session_header, "SessionHeader"),
     (sql.SearchSQL.topic_timeline, "TopicEntry"),
@@ -174,6 +177,7 @@ _COVERED = [
     (sql.FormatSQL.coverage, "FormatCoverage"),
     (sql.FootprintSQL.turns_of, "TurnRow"),
     (sql.FootprintSQL.pieces_of, "PieceRow"),
+    (sql.FootprintSQL.by_group, "FootprintTotal"),
 ]
 
 

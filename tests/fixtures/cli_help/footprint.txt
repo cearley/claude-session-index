@@ -1,9 +1,21 @@
-usage: sessions "query" | sessions <command> [options] footprint [-h] [--all] [--top N] [ID]
+usage: sessions "query" | sessions <command> [options] footprint [-h]
+                                                                 [--by {kind,tool,mcp,skill,reminder,hook,tool_def}]
+                                                                 [--top N] [--all]
+                                                                 [--week | --month | --days DAYS]
+                                                                 [--include-automated] [--agents]
+                                                                 [ID]
 
 positional arguments:
-  ID          Session ID or prefix
+  ID                    Session ID or prefix (or use --by)
 
 options:
-  -h, --help  show this help message and exit
-  --all       List every turn, not the 20 largest growths and the drops
-  --top N     Piece groups per segment (default 10)
+  -h, --help            show this help message and exit
+  --by {kind,tool,mcp,skill,reminder,hook,tool_def}
+                        Rank pieces across sessions by group
+  --top N               Piece groups per segment (default 10), or with --by rows (default 20)
+  --all                 With a session: list every turn, not the largest growths
+  --week                With --by: sessions active in the last 7 days
+  --month               With --by: sessions active in the last 30 days
+  --days DAYS           With --by: sessions active in the last N days
+  --include-automated   With --by: include scratch/SDK/near-empty sessions
+  --agents              With --by: also count subagents' pieces, as their sessions'

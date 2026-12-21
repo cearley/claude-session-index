@@ -24,6 +24,18 @@ class PieceKind(TextEnum):
     OTHER = "other"
 
 
+class FootprintGrouping(TextEnum):
+    """`sessions footprint --by`, in the CLI's order (A3 D8)."""
+
+    KIND = "kind"
+    TOOL = "tool"
+    MCP = "mcp"
+    SKILL = "skill"
+    REMINDER = "reminder"
+    HOOK = "hook"
+    TOOL_DEF = "tool_def"
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Turn:
     """One API call: a distinct assistant message, numbered from 1 in transcript order, with its `usage`. Its
@@ -84,6 +96,17 @@ class PieceGroup:
     name: str | None
     count: int
     size: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FootprintTotal:
+    """One `sessions footprint --by` row (`by_group`): a group's pieces across sessions, their total bytes and
+    how many sessions they came from. `label` is None for pieces without a name."""
+
+    label: str | None
+    size: int
+    pieces: int
+    session_count: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

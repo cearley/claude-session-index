@@ -49,6 +49,12 @@ OWNER_FILLS = {
         " FROM session_models t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
         " GROUP BY COALESCE(sub.session_id, t.session_id), t.model)",
     },
+    # A3 D8: one row per piece, not summed, so `sessions footprint --by` counts pieces.
+    "footprint": {
+        "own": "session_footprint",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.kind, t.name, t.size"
+        " FROM session_footprint t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id)",
+    },
 }
 
 # A session's last activity: the column every period filter (--week, --month,

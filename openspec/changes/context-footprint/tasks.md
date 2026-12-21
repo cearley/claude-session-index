@@ -86,7 +86,7 @@ registration, the work stops and the question goes back to the user. Registratio
 
 ## 6. `sessions footprint --by` (commit 6, `feat:`)
 
-- [ ] 6.1 Add the `--by` template and its whitelisted group map, the window and automated-session filters and
+- [x] 6.1 Add the `--by` template and its whitelisted group map, the window and automated-session filters and
   `--agents` (D8, D11). Verify the spec's "Footprint across sessions", "Filters for footprint across sessions" and
   "Subagent footprints" scenarios, and
   `tests/test_sql_slots.py` with every slot filled by every fragment.

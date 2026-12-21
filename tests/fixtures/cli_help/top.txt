@@ -13,7 +13,7 @@ positional arguments:
     skills              Skill/slash-command usage
     files               Files touched
     agents              A session's subagents as a tree
-    footprint           What filled a session's context (serves UC6)
+    footprint           What filled a session's context, or sessions' by group (serves UC6)
     activity            Active time by day/project (serves UC3)
     cost                Token usage and cache-hit-rate (N4); est. cost once price_table is set in
                         config

@@ -368,7 +368,7 @@ FULL = {
     "skills": ["skills", "tdd", "--agents"],
     "files": ["files", "cli.py", "-n", "5", "--agents"],
     "agents": ["agents", "a5b111c6"],
-    "footprint": ["footprint", "a5b111c6"],
+    "footprint": ["footprint", "--by", "tool", "--days", "30", "--top", "5", "--include-automated", "--agents"],
     "activity": ["activity", "--from", "2026-11-18", "--to", "2026-12-18", "--by", "day,project", "--format", "json"],
     "cost": ["cost", "--by", "model", "--days", "30", "--agents"],
     "friction": ["friction", "--by", "skill", "--days", "30", "--agents"],

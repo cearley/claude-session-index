@@ -1,6 +1,7 @@
 """The context footprint's read side (A3 D7-D9): one session's turns and pieces from `session_turns` and
 `session_footprint`, with growth, the estimated tokens the pieces don't explain, and the largest piece groups of
-each segment. Estimates are bytes over the configured ratio, rounded once per total. Never migrates the DB."""
+each segment; and `totals`, the pieces across sessions grouped by `--by`. Estimates are bytes over the configured
+ratio, rounded once per total. Never migrates the DB."""
 
 from __future__ import annotations
 
@@ -10,15 +11,62 @@ from collections.abc import Sequence
 
 try:
     from . import records
-    from .records import PieceGroup, PieceKind, PieceRow, Segment, SessionFootprint, TurnLine, TurnRow
-    from .sql import FootprintSQL
+    from .records import (
+        FootprintGrouping,
+        FootprintTotal,
+        PieceGroup,
+        PieceKind,
+        PieceRow,
+        Segment,
+        SessionFootprint,
+        TurnLine,
+        TurnRow,
+    )
+    from .search_filters import OWNER_FILLS, Filters
+    from .sql import FootprintSQL, Template
 except ImportError:  # script mode: session_index/ itself on sys.path
     import records
-    from records import PieceGroup, PieceKind, PieceRow, Segment, SessionFootprint, TurnLine, TurnRow
-    from sql import FootprintSQL
+    from records import (
+        FootprintGrouping,
+        FootprintTotal,
+        PieceGroup,
+        PieceKind,
+        PieceRow,
+        Segment,
+        SessionFootprint,
+        TurnLine,
+        TurnRow,
+    )
+    from search_filters import OWNER_FILLS, Filters
+    from sql import FootprintSQL, Template
 
 LISTED_GROWTHS = 20  # D9: the turns with the largest growth listed by default, beside every drop
 _SHAPE_KINDS = frozenset({PieceKind.SYSTEM.value, PieceKind.TOOL_DEF.value})
+
+# Whitelist map (A0, A3 D8): a `--by` key -> the group expression and the rows it keeps. An MCP tool's server is the
+# part of its name between `mcp__` and the next `__` (a server name holding `__` is cut short; none seen live).
+_MCP_REST = "substr(fp.name, 6)"
+_BY = {
+    "kind": {"group_col": "fp.kind", "rows": "1=1"},
+    "tool": {"group_col": "fp.name", "rows": "fp.kind IN ('tool_result', 'mcp_result')"},
+    "mcp": {
+        "group_col": f"CASE WHEN instr({_MCP_REST}, '__') > 0"
+        f" THEN substr({_MCP_REST}, 1, instr({_MCP_REST}, '__') - 1) ELSE {_MCP_REST} END",
+        "rows": "fp.kind = 'mcp_result'",  # footprint_shape names only `mcp__` tools so
+    },
+    **{
+        kind: {"group_col": "fp.name", "rows": f"fp.kind = '{kind}'"}
+        for kind in ("skill", "reminder", "hook", "tool_def")
+    },
+}
+_BY_GROUP = Template(
+    FootprintSQL.by_group,
+    choices={
+        f"{key}|{who}": {**parts, "owner": rows}
+        for key, parts in _BY.items()
+        for who, rows in OWNER_FILLS["footprint"].items()
+    },
+)
 
 
 def estimate(size: int, ratio: float) -> int:
@@ -87,3 +135,15 @@ def listed(turns: Sequence[TurnLine]) -> list[TurnLine]:
     grown = sorted((t for t in turns if t.growth >= 0), key=lambda t: (-t.growth, t.turn))[:LISTED_GROWTHS]
     keep = {t.turn for t in grown} | {t.turn for t in turns if t.growth < 0}
     return [t for t in turns if t.turn in keep]
+
+
+def totals(
+    conn: sqlite3.Connection, by: FootprintGrouping, where: Filters, *, agents: bool, top: int
+) -> list[FootprintTotal]:
+    """The `top` largest groups across the sessions `where` keeps (the window and automated filters, as
+    `sessions cost` uses); with `agents`, children's pieces count as their sessions'. Empty when the DB predates
+    the footprint tables."""
+    if not conn.execute(FootprintSQL.has_footprint_table).fetchone():
+        return []
+    sql = _BY_GROUP.render(where, f"{by}|{'agents' if agents else 'own'}")
+    return records.rows_as(FootprintTotal, conn.execute(sql, [*where.params, top]))

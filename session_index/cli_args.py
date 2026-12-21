@@ -186,11 +186,28 @@ def _add_usage_parsers(add_parser: _AddParser, handlers: _Handlers) -> None:
 
 
 def _add_footprint_parser(add_parser: _AddParser, handlers: _Handlers) -> None:
-    """`footprint` (A3 D9): one session's form; `--top`'s default depends on the form, so it parses as None."""
-    sp = add_parser("footprint", help="What filled a session's context (serves UC6)")
-    sp.add_argument("session", nargs="?", metavar="ID", help="Session ID or prefix")
-    sp.add_argument("--all", action="store_true", help="List every turn, not the 20 largest growths and the drops")
-    sp.add_argument("--top", type=_at_least_one, metavar="N", help="Piece groups per segment (default 10)")
+    """`footprint` (A3 D9): one session, or `--by` across sessions. Each form's flags are checked by the handler,
+    and `--top`'s default depends on the form, so it parses as None."""
+    sp = add_parser("footprint", help="What filled a session's context, or sessions' by group (serves UC6)")
+    sp.add_argument("session", nargs="?", metavar="ID", help="Session ID or prefix (or use --by)")
+    sp.add_argument(
+        "--by", choices=[e.value for e in records.FootprintGrouping], help="Rank pieces across sessions by group"
+    )
+    sp.add_argument(
+        "--top",
+        type=_at_least_one,
+        metavar="N",
+        help="Piece groups per segment (default 10), or with --by rows (default 20)",
+    )
+    sp.add_argument("--all", action="store_true", help="With a session: list every turn, not the largest growths")
+    period = sp.add_mutually_exclusive_group()
+    period.add_argument("--week", action="store_true", help="With --by: sessions active in the last 7 days")
+    period.add_argument("--month", action="store_true", help="With --by: sessions active in the last 30 days")
+    period.add_argument("--days", type=_positive_days, help="With --by: sessions active in the last N days")
+    sp.add_argument(
+        "--include-automated", action="store_true", help="With --by: include scratch/SDK/near-empty sessions"
+    )
+    _add_agents_flag(sp, "With --by: also count subagents' pieces, as their sessions'")
     sp.set_defaults(func=handlers["footprint"])
 
 

@@ -285,6 +285,7 @@ class FootprintSQL(Queries, file="footprint.sql"):
     has_footprint_table: str
     turns_of: str
     pieces_of: str
+    by_group: str
 
 
 class SubagentSQL(Queries, file="subagent.sql"):

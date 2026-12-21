@@ -62,6 +62,8 @@ from .base import (
 )
 from .footprint import (
     Footprint,
+    FootprintGrouping,
+    FootprintTotal,
     Piece,
     PieceGroup,
     PieceKind,
@@ -164,6 +166,8 @@ __all__ = [
     "FindSession",
     "FirstToolMiss",
     "Footprint",
+    "FootprintGrouping",
+    "FootprintTotal",
     "FormatCoverage",
     "FormatKind",
     "FormatSighting",

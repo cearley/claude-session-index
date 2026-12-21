@@ -1,51 +1,83 @@
-"""`sessions footprint <session>` (A3 D8, D9): what filled one session's context, turn by turn, and the largest
-pieces of each segment between drops in context size. `cli.HANDLERS` registers `cmd_footprint`."""
+"""`sessions footprint` (A3 D8, D9): `<session>`, what filled one session's context, turn by turn, and the largest
+pieces of each segment between drops in context size; or `--by <group>`, pieces across sessions ranked by group.
+`cli.HANDLERS` registers `cmd_footprint`."""
 
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 
 try:
     from . import config, footprint, records
-    from .records import PieceGroup, PieceRow, SessionFootprint, TurnLine
+    from .cli_usage import cost_since
+    from .records import FootprintArgs, FootprintTotal, PieceGroup, PieceRow, SessionFootprint, TurnLine
     from .search import SessionSearch
+    from .search_filters import Filters
     from .sql import connect as sql_connect
 except ImportError:  # script mode: session_index/ itself on sys.path
     import config
     import footprint
     import records
-    from records import PieceGroup, PieceRow, SessionFootprint, TurnLine
+    from cli_usage import cost_since
+    from records import FootprintArgs, FootprintTotal, PieceGroup, PieceRow, SessionFootprint, TurnLine
     from search import SessionSearch
+    from search_filters import Filters
     from sql import connect as sql_connect
 
 NO_FOOTPRINT = "No footprint recorded for this session."
 SESSION_TOP = 10  # D9: piece groups per segment
+BY_TOP = 20  # D9: rows for --by
+NO_TOTALS = "No footprint pieces in range."
 COUNTED_ONCE = "Pieces count once, on the turn they were added, not on every turn that resends them."
 NO_SHAPES = (
     "This transcript records no request shapes: the system prompt and tool definitions (and, before rendered"
     " attachments, the attachments) aren't measured, so they show as unexplained growth."
 )
 _TABLE = "{:>4}  {:<16}  {:>9}  {:>9}  {:>12}  {}"
+_BY_TABLE = "{:<{width}}  {:>14}  {:>12}  {:>7}  {:>8}"
+_BY_WIDTH = (16, 64)  # the label column: as wide as the widest label shown, within these bounds
+_BY_HEADING = {"kind": "Kind", "mcp": "MCP server", "tool_def": "Tool definition"}  # else the --by value, capitalized
 
 
 def cmd_footprint(args: argparse.Namespace) -> None:
     a = records.args_as(records.FootprintArgs, args)
-    if a.session is None:
-        print("sessions footprint: give a session id", file=sys.stderr)
+    if problem := form_error(a):
+        print(f"sessions footprint: {problem}", file=sys.stderr)
         sys.exit(2)
     ratio = config.get_footprint_bytes_per_token()
+    if a.by is not None:
+        print("\n".join(by_lines(a, records.FootprintGrouping(a.by), ratio)))
+    elif a.session is not None:
+        session_form(a, a.session, ratio)
+
+
+def form_error(a: FootprintArgs) -> str | None:
+    """Why the command line mixes the two forms (D9), or None: exactly one of a session and --by, and each form
+    only its own flags."""
+    if (a.session is None) == (a.by is None):
+        return "give a session id or --by, not both" if a.session is not None else "give a session id or --by"
+    if a.session is not None:
+        by_only = (a.week, a.month, a.days is not None, a.include_automated, a.agents)
+        flags = ("--week", "--month", "--days", "--include-automated", "--agents")
+        given = [flag for flag, on in zip(flags, by_only, strict=True) if on]
+        return f"{given[0]} goes only with --by" if given else None
+    return "--all goes only with a session id" if a.all else None
+
+
+def session_form(a: FootprintArgs, session: str, ratio: float) -> None:
+    """`sessions footprint <session>`."""
     searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
-        session_id = searcher.resolve_session_prefix(a.session)
+        session_id = searcher.resolve_session_prefix(session)
         header = searcher.session_header(session_id) if session_id else None
         if session_id is None or header is None:  # a full-length id or child key is returned unchecked
-            print(f"No indexed session matches {a.session!r}.", file=sys.stderr)
+            print(f"No indexed session matches {session!r}.", file=sys.stderr)
             sys.exit(1)
     finally:
         searcher.close()
-    conn = sql_connect(f"{a.db_path.absolute().as_uri()}?mode=ro", uri=True)  # D8: read only, never migrated
+    conn = _read_only(a)
     try:
         found = footprint.load(conn, session_id, ratio, a.top or SESSION_TOP)
     finally:
@@ -55,6 +87,38 @@ def cmd_footprint(args: argparse.Namespace) -> None:
         print(NO_FOOTPRINT)
         return
     print("\n".join(session_lines(found, ratio, show_all=a.all)))
+
+
+def _read_only(a: FootprintArgs) -> sqlite3.Connection:
+    return sql_connect(f"{a.db_path.absolute().as_uri()}?mode=ro", uri=True)  # D8: read only, never migrated
+
+
+def by_lines(a: FootprintArgs, by: records.FootprintGrouping, ratio: float) -> list[str]:
+    """`sessions footprint --by <group>`: the notes and the table."""
+    since = cost_since(a.days, week=a.week, month=a.month)
+    where = Filters().since(since).automated(a.include_automated)
+    conn = _read_only(a)
+    try:
+        rows = footprint.totals(conn, by, where, agents=a.agents, top=a.top or BY_TOP)
+    finally:
+        conn.close()
+    out = [f"Columns marked ~ are estimates, at {ratio:g} bytes per token.", COUNTED_ONCE, ""]
+    if not rows:
+        return [*out, NO_TOTALS]
+    heading = _BY_HEADING.get(by.value, by.value.capitalize())
+    low, high = _BY_WIDTH
+    width = min(high, max(low, len(heading), *(len(_label(t)) for t in rows)))
+    out.append(_BY_TABLE.format(heading, "Bytes", "~Tokens", "Pieces", "Sessions", width=width))
+    return out + [total_line(t, ratio, width) for t in rows]
+
+
+def _label(t: FootprintTotal) -> str:
+    return "(unnamed)" if t.label is None else t.label
+
+
+def total_line(t: FootprintTotal, ratio: float, width: int) -> str:
+    tokens = footprint.estimate(t.size, ratio)
+    return _BY_TABLE.format(_label(t), f"{t.size:,}", f"~{tokens:,}", t.pieces, t.session_count, width=width)
 
 
 def session_lines(fp: SessionFootprint, ratio: float, *, show_all: bool) -> list[str]:

@@ -14,6 +14,7 @@ import pytest
 
 from session_index import cli
 from session_index.indexer import SessionIndexer
+from session_index.search_filters import period_cutoff
 from tests.test_footprint_shape import assistant, prompt, request, result, shape, tool_def, tool_use
 
 SID = "f00d0000-0000-4000-8000-00000000a3a3"
@@ -114,14 +115,6 @@ def test_header_and_summary(
     assert "2.5 bytes per token" in out
     assert "estimate" in out
     assert "Turns: 3 · peak 83,100 · final 83,100 · compactions 0" in out
-
-
-def test_pieces_count_when_added_note(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
-) -> None:
-    db = _index(indexer, project_dir, _bash_session())
-    _, out, _ = _run(monkeypatch, capsys, db, "footprint", SID)
-    assert "count once, on the turn they were added" in out
 
 
 def test_configured_ratio_used(
@@ -284,8 +277,9 @@ def test_session_required(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
 ) -> None:
     db = _index(indexer, project_dir, _bash_session())
-    code, _, err = _run(monkeypatch, capsys, db, "footprint")
-    assert code == 2 and "footprint" in err
+    code, out, err = _run(monkeypatch, capsys, db, "footprint")
+    assert code == 2 and out == ""
+    assert "give a session id or --by" in err
 
 
 def test_old_schema_reads_as_empty(
@@ -324,3 +318,261 @@ def test_footprint_in_script_mode(indexer: SessionIndexer, project_dir: Path, tm
     )
     assert out.returncode == 0, out.stderr
     assert "tool_result Bash" in out.stdout
+    by = [sys.executable, str(script), "footprint", "--by", "tool", "--agents", "--include-automated"]
+    out = subprocess.run(by, capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert out.returncode == 0, out.stderr
+    assert "Bash" in out.stdout
+
+
+# --- sessions footprint --by --------------------------------------------------------------------------------------
+
+SID2 = "f00d0000-0000-4000-8000-00000000b4b4"
+
+
+def _tool_session(*calls: tuple[str, int]) -> list[dict]:
+    """Two prompts (one would make the session automated, N6) and a result of `size` bytes per (tool, size)."""
+    entries: list[dict] = [prompt("look into it"), prompt("and the rest")]
+    for k, (tool, size) in enumerate(calls, 1):
+        entries += [assistant(f"m{k}", [tool_use(f"t{k}", tool)], **_ctx(1_000 * k)), result(f"t{k}", "x" * size)]
+    entries.append(assistant("mz", **_ctx(1_000 * (len(calls) + 1))))
+    return entries
+
+
+def _index_two(indexer: SessionIndexer, project_dir: Path, first: list[dict], second: list[dict]) -> Path:
+    _write(project_dir, first)
+    _write(project_dir, second, SID2)
+    indexer.index_incremental()
+    return indexer.db_path
+
+
+def _by_rows(out: str) -> dict[str, list[str]]:
+    """The --by table's rows by group, split on two or more spaces; the header row is left out."""
+    rows: dict[str, list[str]] = {}
+    in_table = False
+    for line in out.splitlines():
+        cells = [c.strip() for c in line.strip().split("  ") if c]
+        if cells and cells[-1] == "Sessions":
+            in_table = True
+        elif in_table and cells:
+            rows[cells[0]] = cells[1:]
+    return rows
+
+
+def test_by_tool_ranks(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    db = _index_two(
+        indexer, project_dir, _tool_session(("Bash", 50_000), ("Read", 60_000)), _tool_session(("Bash", 30_000))
+    )
+    code, out, err = _run(monkeypatch, capsys, db, "footprint", "--by", "tool")
+    assert (code, err) == (0, "")
+    rows = _by_rows(out)
+    assert list(rows) == ["Bash", "Read"]
+    assert rows["Bash"] == ["80,000", "~32,000", "2", "2"]  # bytes, ~tokens at 2.5, pieces, sessions
+    assert rows["Read"] == ["60,000", "~24,000", "1", "1"]
+
+
+def test_by_mcp_groups_server(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    calls = [("mcp__basic-memory__bm_search", 7_000), ("mcp__basic-memory__bm_read", 3_000), ("Bash", 9_000)]
+    db = _index_two(indexer, project_dir, _tool_session(*calls), _tool_session(("mcp__other__go", 100)))
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "mcp")
+    rows = _by_rows(out)
+    assert list(rows) == ["basic-memory", "other"]
+    assert rows["basic-memory"] == ["10,000", "~4,000", "2", "1"]
+
+
+def test_by_kind_and_name_groups(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    db = _index_two(indexer, project_dir, _tool_session(("Bash", 50_000), ("mcp__s__x", 20_000)), _tool_session())
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "kind")
+    rows = _by_rows(out)
+    assert list(rows)[:2] == ["tool_result", "mcp_result"]
+    assert rows["tool_result"][0] == "50,000"
+    assert rows["prompt"][-1] == "2"  # both sessions' prompts
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "tool_def")
+    assert "No footprint pieces in range." in out
+
+
+def test_by_top_limits_rows(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    calls = [(f"Tool{k:02}", 100 * k) for k in range(1, 23)]
+    db = _index_two(indexer, project_dir, _tool_session(*calls), _tool_session())
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "tool")
+    rows = _by_rows(out)
+    assert len(rows) == 20  # D9: 20 rows by default for --by
+    assert next(iter(rows)) == "Tool22"
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "tool", "--top", "3")
+    assert list(_by_rows(out)) == ["Tool22", "Tool21", "Tool20"]
+
+
+def _set_last_active(db: Path, sid: str, ts: str) -> None:
+    conn = sqlite3.connect(db)
+    with conn:
+        conn.execute("UPDATE sessions SET start_time = ?, end_time = ? WHERE session_id = ?", (ts, ts, sid))
+    conn.close()
+
+
+def test_by_window(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    db = _index_two(indexer, project_dir, _tool_session(("Bash", 5_000)), _tool_session(("Bash", 7_000)))
+    _set_last_active(db, SID, period_cutoff(3))
+    _set_last_active(db, SID2, period_cutoff(40))
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "tool", "--month")
+    assert _by_rows(out)["Bash"] == ["5,000", "~2,000", "1", "1"]
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "tool", "--days", "50")
+    assert _by_rows(out)["Bash"][-1] == "2"
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "tool")
+    assert _by_rows(out)["Bash"][-1] == "2"
+
+
+def test_by_leaves_out_automated(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    lone = [prompt("one prompt only"), *_tool_session(("Bash", 7_000))[2:]]  # one real turn, no files: automated
+    db = _index_two(indexer, project_dir, _tool_session(("Bash", 5_000)), lone)
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "tool")
+    assert _by_rows(out)["Bash"][0] == "5,000"
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "tool", "--include-automated")
+    assert _by_rows(out)["Bash"][0] == "12,000"
+
+
+def _with_child(project_dir: Path, parent: list[dict], child: list[dict], sid: str = SID) -> None:
+    """A session and one subagent transcript beside it, as Claude Code lays them out."""
+    _write(project_dir, parent, sid)
+    path = project_dir / sid / "subagents" / "agent-ab0001.jsonl"
+    path.parent.mkdir(parents=True)
+    lines = [json.dumps({"sessionId": sid, "isSidechain": True, "agentId": "ab0001", **e}) for e in child]
+    path.write_text("\n".join(lines) + "\n")
+
+
+def test_by_agents_adds_children(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    _with_child(project_dir, _tool_session(("Bash", 1_000)), _tool_session(("Grep", 40_000), ("Bash", 2_000)))
+    indexer.index_incremental()
+    assert indexer.conn.execute(
+        "SELECT 1 FROM session_footprint WHERE session_id = ? AND name = 'Grep'", (f"{SID}/ab0001",)
+    ).fetchone()
+    _, out, _ = _run(monkeypatch, capsys, indexer.db_path, "footprint", "--by", "tool")
+    rows = _by_rows(out)
+    assert "Grep" not in rows
+    assert rows["Bash"] == ["1,000", "~400", "1", "1"]
+    _, out, _ = _run(monkeypatch, capsys, indexer.db_path, "footprint", "--by", "tool", "--agents")
+    rows = _by_rows(out)
+    assert rows["Grep"] == ["40,000", "~16,000", "1", "1"]
+    assert rows["Bash"] == ["3,000", "~1,200", "2", "1"]  # one piece each, both the session's
+
+
+def test_by_agents_children_follow_their_session_filters(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    _with_child(project_dir, _tool_session(("Bash", 1_000)), _tool_session(("Grep", 40_000)))
+    lone = [prompt("one prompt only"), *_tool_session(("Bash", 7_000))[2:]]  # automated (N6)
+    _with_child(project_dir, lone, _tool_session(("Glob", 9_000)), SID2)
+    indexer.index_incremental()
+    _set_last_active(indexer.db_path, SID, period_cutoff(40))
+    _, out, _ = _run(monkeypatch, capsys, indexer.db_path, "footprint", "--by", "tool", "--agents", "--month")
+    assert "Grep" not in _by_rows(out)  # its session is outside the window
+    _, out, _ = _run(monkeypatch, capsys, indexer.db_path, "footprint", "--by", "tool", "--agents")
+    rows = _by_rows(out)
+    assert "Grep" in rows and "Glob" not in rows  # its session is automated
+    _, out, _ = _run(
+        monkeypatch, capsys, indexer.db_path, "footprint", "--by", "tool", "--agents", "--include-automated"
+    )
+    assert "Glob" in _by_rows(out)
+
+
+def test_by_label_column_fits_long_names(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    long_name = "mcp__plugin_oh-my-claudecode_t__lsp_diagnostics_directory"
+    db = _index_two(indexer, project_dir, _tool_session((long_name, 5_000), ("Bash", 300)), _tool_session())
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "tool")
+    table = [line for line in out.splitlines() if line.endswith(("Sessions", " 1"))]
+    assert len(table) == 3
+    assert len({len(line) for line in table}) == 1  # every row as wide as the header: the columns line up
+
+
+def test_by_header_and_counted_once_note(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    db = _index_two(indexer, project_dir, _tool_session(("Bash", 5_000)), _tool_session())
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "kind")
+    assert "count once, on the turn they were added" in out
+    assert "2.5 bytes per token" in out
+
+
+def test_by_old_schema_reads_as_empty(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    db = _index_two(indexer, project_dir, _tool_session(("Bash", 5_000)), _tool_session())
+    indexer.close()
+    conn = sqlite3.connect(db)
+    conn.executescript("DROP TABLE session_turns; DROP TABLE session_footprint; PRAGMA user_version = 17;")
+    conn.close()
+    code, out, _ = _run(monkeypatch, capsys, db, "footprint", "--by", "tool", "--agents")
+    assert code == 0
+    assert "No footprint pieces in range." in out
+    conn = sqlite3.connect(db)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 17  # read, never migrated
+    finally:
+        conn.close()
+    indexer.connect()  # the fixture closes it
+
+
+def test_session_and_by_exclusive(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    db = _index(indexer, project_dir, _bash_session())
+    code, out, err = _run(monkeypatch, capsys, db, "footprint", SID[:8], "--by", "tool")
+    assert code == 2 and out == ""
+    assert "not both" in err
+
+
+@pytest.mark.parametrize(
+    "flags", [["--week"], ["--month"], ["--days", "3"], ["--include-automated"], ["--agents"]], ids=lambda f: f[0]
+)
+def test_session_form_rejects_by_flags(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    indexer: SessionIndexer,
+    project_dir: Path,
+    flags: list[str],
+) -> None:
+    db = _index(indexer, project_dir, _bash_session())
+    code, out, err = _run(monkeypatch, capsys, db, "footprint", SID[:8], *flags)
+    assert code == 2 and out == ""
+    assert f"{flags[0]} goes only with --by" in err
+
+
+def test_by_form_rejects_all(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    db = _index(indexer, project_dir, _bash_session())
+    code, out, err = _run(monkeypatch, capsys, db, "footprint", "--by", "tool", "--all")
+    assert code == 2 and out == ""
+    assert "--all goes only with a session id" in err
+
+
+def test_by_rejects_an_unknown_group(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    db = _index(indexer, project_dir, _bash_session())
+    code, _, err = _run(monkeypatch, capsys, db, "footprint", "--by", "prompt")
+    assert code == 2 and "--by" in err
+
+
+def test_counted_once_note(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    """Both forms print the note (spec: Pieces count when added)."""
+    db = _index(indexer, project_dir, _tool_session(("Bash", 5_000)))
+    for args in ([SID], ["--by", "kind"]):
+        _, out, _ = _run(monkeypatch, capsys, db, "footprint", *args)
+        assert "count once, on the turn they were added" in out, args
