@@ -30,9 +30,9 @@ except ImportError:
 
 # Bump whenever a parse's output changes in a way existing rows should pick up: a row stamped older is re-parsed
 # even when its file's hash hasn't changed (DOMAIN.md invariant 2). 15: project_id became the full git-root/cwd
-# path. 16: the first to record format observations (A5 D7); scan_transcript's output is unchanged, so the
-# re-parse rebuilds every other table as it was and observes every source and archive copy once.
-PARSER_VERSION = 16
+# path. 16: records format observations (A5 D7); scan_transcript's output is unchanged, so its re-parse rebuilt
+# every table as it was and observed each source and archive copy once. 17: indexes subagent transcripts (A2 D6).
+PARSER_VERSION = 17
 
 
 # First-line patterns that make bad auto-titles.

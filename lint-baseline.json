@@ -87,15 +87,9 @@
         "count": 3
       },
       {
-        "file": "session_index/cli.py",
-        "rule": "PLR0912",
-        "message": "Too many branches (13 > 8)",
-        "count": 1
-      },
-      {
         "file": "session_index/cli_args.py",
         "rule": "PLR0915",
-        "message": "Too many statements (120 > 35)",
+        "message": "Too many statements (129 > 35)",
         "count": 1
       },
       {
@@ -167,12 +161,6 @@
       {
         "file": "session_index/indexer.py",
         "rule": "PLR0912",
-        "message": "Too many branches (12 > 8)",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "PLR0912",
         "message": "Too many branches (9 > 8)",
         "count": 1
       },
@@ -184,15 +172,9 @@
       },
       {
         "file": "session_index/indexer.py",
-        "rule": "PLR0915",
-        "message": "Too many statements (40 > 35)",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
         "rule": "PLR1702",
         "message": "Too many nested blocks (4 > 3)",
-        "count": 2
+        "count": 1
       },
       {
         "file": "session_index/parsing.py",
@@ -229,30 +211,6 @@
         "rule": "PLR1702",
         "message": "Too many nested blocks (4 > 3)",
         "count": 2
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "ANN001",
-        "message": "Missing type annotation for function argument `conn`",
-        "count": 4
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "ANN001",
-        "message": "Missing type annotation for function argument `param`",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "ANN001",
-        "message": "Missing type annotation for function argument `value`",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "ANN002",
-        "message": "Missing type annotation for `*params`",
-        "count": 1
       },
       {
         "file": "session_index/search.py",
@@ -445,12 +403,6 @@
       {
         "file": "session_index/analyzer.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"env\" is partially unknown Type of \"env\" is \"(conn: Unknown, env: str | None) -> Filters\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
         "count": 7
       },
@@ -459,18 +411,6 @@
         "rule": "reportUnknownMemberType",
         "message": "Type of \"get\" is unknown",
         "count": 11
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"params\" is partially unknown Type of \"params\" is \"list[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/analyzer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"value\" is partially unknown Type of \"value\" is \"(name: str, value: Unknown) -> Filters\"",
-        "count": 1
       },
       {
         "file": "session_index/analyzer.py",
@@ -572,7 +512,7 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"join\" Argument type is \"list[Unknown]\"",
-        "count": 3
+        "count": 1
       },
       {
         "file": "session_index/cli.py",
@@ -596,19 +536,13 @@
         "file": "session_index/cli.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"append\" is partially unknown Type of \"append\" is \"(object: Unknown, /) -> None\"",
-        "count": 15
+        "count": 2
       },
       {
         "file": "session_index/cli.py",
         "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"db_path\" is unknown",
         "count": 3
-      },
-      {
-        "file": "session_index/cli.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"env_dirs\" is partially unknown Type of \"env_dirs\" is \"(conn: Unknown) -> list[str]\"",
-        "count": 2
       },
       {
         "file": "session_index/config.py",
@@ -662,12 +596,6 @@
         "file": "session_index/indexer.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"fetchone\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/indexer.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"scan_transcript\" is partially unknown Type of \"scan_transcript\" is \"(entries: list[dict[Unknown, Unknown]], idle_gap_minutes: int, correction_patterns: list[str] = ()) -> TranscriptFacts\"",
         "count": 1
       },
       {
@@ -1531,12 +1459,6 @@
       {
         "file": "session_index/resume.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"clean_user_text\" is partially unknown Type of \"clean_user_text\" is \"(entry: dict[Unknown, Unknown]) -> (str | None)\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/resume.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"extract_text_from_content\" is partially unknown Type of \"extract_text_from_content\" is \"(content: Unknown) -> str\"",
         "count": 1
       },
@@ -1554,219 +1476,15 @@
       },
       {
         "file": "session_index/search.py",
-        "rule": "reportMissingImports",
-        "message": "Import \"session_indexer\" could not be resolved",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportMissingParameterType",
-        "message": "Type annotation is missing for parameter \"conn\"",
-        "count": 4
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportMissingParameterType",
-        "message": "Type annotation is missing for parameter \"param\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportMissingParameterType",
-        "message": "Type annotation is missing for parameter \"params\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportMissingParameterType",
-        "message": "Type annotation is missing for parameter \"value\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportMissingTypeArgument",
-        "message": "Expected type arguments for generic class \"list\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"__init__\" Argument type is \"list[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"join\" Argument type is \"list[Unknown]\"",
         "count": 1
       },
       {
         "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"sorted\" Argument type is \"Generator[Unknown, None, None]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"obj\" in function \"len\" Argument type is \"tuple[Unknown, ...]\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"parameters\" in function \"execute\" Argument type is \"list[Unknown | int]\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"parameters\" in function \"execute\" Argument type is \"list[Unknown | str | int]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"parameters\" in function \"execute\" Argument type is \"list[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"parameters\" in function \"execute\" Argument type is \"list[int | str | Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"parameters\" in function \"execute\" Argument type is \"list[str | int | Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"conn\" in function \"env_condition\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"conn\" in function \"env_dirs\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"params\" in function \"add\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"_each\" is partially unknown Type of \"_each\" is \"(name: str, param: Unknown) -> Filters\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"add\" is partially unknown Type of \"add\" is \"(name: str, *params: Unknown) -> Filters\"",
-        "count": 6
-      },
-      {
-        "file": "session_index/search.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"append\" is partially unknown Type of \"append\" is \"(object: Unknown, /) -> None\"",
         "count": 3
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"env\" is partially unknown Type of \"env\" is \"(conn: Unknown, env: str | None) -> Filters\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"execute\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"extend\" is partially unknown Type of \"extend\" is \"(iterable: Iterable[Unknown], /) -> None\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"fetchall\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"params\" is partially unknown Type of \"params\" is \"list[Unknown]\"",
-        "count": 9
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"value\" is partially unknown Type of \"value\" is \"(name: str, value: Unknown) -> Filters\"",
-        "count": 4
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Return type, \"tuple[str, list[Unknown]]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"conn\" is unknown",
-        "count": 4
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"param\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"params\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"value\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Return type, \"tuple[str, list[Unknown]]\", is partially unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"SessionIndexer\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"r\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/search.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"rows\" is unknown",
-        "count": 1
       },
       {
         "file": "session_index/sql/__init__.py",
@@ -1790,7 +1508,7 @@
         "file": "session_index/text.py",
         "rule": "reportMissingTypeArgument",
         "message": "Expected type arguments for generic class \"dict\"",
-        "count": 2
+        "count": 1
       },
       {
         "file": "session_index/text.py",
@@ -1850,7 +1568,7 @@
         "file": "session_index/text.py",
         "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"entry\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 2
+        "count": 1
       },
       {
         "file": "session_index/text.py",
@@ -2001,25 +1719,31 @@
         "rule": "reportUnknownVariableType",
         "message": "Type of \"state\" is partially unknown Type of \"state\" is \"dict[Unknown, Unknown]\"",
         "count": 3
+      },
+      {
+        "file": "session_index/transcript_scan.py",
+        "rule": "reportUnknownMemberType",
+        "message": "Type of \"scan_transcript\" is partially unknown Type of \"scan_transcript\" is \"(entries: list[dict[Unknown, Unknown]], idle_gap_minutes: int, correction_patterns: list[str] = ()) -> TranscriptFacts\"",
+        "count": 1
       }
     ],
     "pylint": [
       {
         "file": "session_index/analyzer.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (616/500)",
+        "message": "Too many lines in module (586/500)",
         "count": 1
       },
       {
         "file": "session_index/cli.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (814/500)",
+        "message": "Too many lines in module (698/500)",
         "count": 1
       },
       {
         "file": "session_index/indexer.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (725/500)",
+        "message": "Too many lines in module (641/500)",
         "count": 1
       },
       {
@@ -2031,7 +1755,7 @@
       {
         "file": "session_index/search.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (734/500)",
+        "message": "Too many lines in module (655/500)",
         "count": 1
       }
     ]
@@ -2053,19 +1777,9 @@
       "score": 25
     },
     {
-      "file": "session_index/cli.py",
-      "function": "format_result",
-      "score": 16
-    },
-    {
       "file": "session_index/config.py",
       "function": "get_project_names",
       "score": 18
-    },
-    {
-      "file": "session_index/indexer.py",
-      "function": "SessionIndexer::_parse_session",
-      "score": 24
     },
     {
       "file": "session_index/parsing.py",

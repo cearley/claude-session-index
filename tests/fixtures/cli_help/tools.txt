@@ -1,7 +1,8 @@
-usage: sessions "query" | sessions <command> [options] tools [-h] [tool_name]
+usage: sessions "query" | sessions <command> [options] tools [-h] [--agents] [tool_name]
 
 positional arguments:
   tool_name   Specific tool
 
 options:
   -h, --help  show this help message and exit
+  --agents    Also count subagents' calls, as their sessions'

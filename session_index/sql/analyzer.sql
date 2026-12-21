@@ -2,7 +2,7 @@
 --
 -- The analytics queries carry {slots}: session_index.sql.Template fills them
 -- only from the whitelist fragments in search.py and analyzer.py, and values
--- stay ? parameters. {where} is analytics()'s filters (search.Filters).
+-- stay ? parameters. {where} is analytics()'s filters (search_filters.Filters).
 
 -- name: context_session
 SELECT session_id, file_path, title_display, project_name, client, start_time, exchange_count, duration_minutes FROM sessions WHERE session_id = ?

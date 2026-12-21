@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import shutil
 import sqlite3
@@ -19,32 +20,59 @@ from pathlib import Path
 try:
     from . import config
     from .archive_store import CopyError, open_copy
-    from .records import ArchivedTranscript, ArchiveFile, row_as, rows_as
-    from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
-    from .sql import ArchiveSQL
+    from .records import ArchivedTranscript, ArchiveFile, ContextSession, row_as, rows_as
+    from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId, resolve_session_id
+    from .sql import AnalyzerSQL, ArchiveSQL, SubagentSQL
     from .sql import connect as sql_connect
 except ImportError:  # script mode: session_index/ itself on sys.path
     import config
     from archive_store import CopyError, open_copy
-    from records import ArchivedTranscript, ArchiveFile, row_as, rows_as
-    from search import FULL_SESSION_ID_LEN, AmbiguousSessionId
-    from sql import ArchiveSQL
+    from records import ArchivedTranscript, ArchiveFile, ContextSession, row_as, rows_as
+    from search import FULL_SESSION_ID_LEN, AmbiguousSessionId, resolve_session_id
+    from sql import AnalyzerSQL, ArchiveSQL, SubagentSQL
     from sql import connect as sql_connect
+
+
+def context_session(db_path: Path, session_id: str, *, child: str | None = None) -> ContextSession | None:
+    """The `sessions context` header row of the session `session_id` names (a full id or a prefix, as
+    `resolve_session_id` resolves it; AmbiguousSessionId propagates), or None when no session matches (moved out
+    of `analyzer.get_context` in A2 group 0). With `child` (an agent id, A2 D8) the row's `file_path` is that
+    subagent's transcript, and None when the session has no such child."""
+    conn = sql_connect(db_path)
+    try:
+        resolved = resolve_session_id(conn, session_id)
+        row = None if resolved is None else conn.execute(AnalyzerSQL.context_session, (resolved,)).fetchone()
+        child_path: str | None = None
+        if row is not None and child is not None:
+            found = conn.execute(SubagentSQL.child_file, (f"{resolved}/{child}",)).fetchone()
+            child_path = None if found is None else str(found[0])
+    finally:
+        conn.close()
+    if row is None or (child is not None and child_path is None):
+        return None
+    info = row_as(ContextSession, row)
+    return dataclasses.replace(info, file_path=child_path) if child_path else info
 
 
 @contextmanager
 def readable(
-    db_path: Path, file_path: str | Path | None, archive_dir: Path | None = None, *, quiet: bool = False
+    db_path: Path,
+    file_path: str | Path | None,
+    archive_dir: Path | None = None,
+    *,
+    quiet: bool = False,
+    child: bool = False,
 ) -> Generator[Path | None, None, None]:
     """A plain path to read the transcript at file_path from: the source if it exists; otherwise its archive copy
     decompressed into a temp folder as `<tmp>/<project-dir>/<session_id>.jsonl` with the source's mtime (so a parse
     sees the same stem, folder name, size and hash), deleted on exit; otherwise None. `archive_dir` defaults to
     the configured one. A copy that can't be read counts as none and prints one stderr line, unless `quiet` (the
-    indexer's rebuild, which counts it as an error instead)."""
+    indexer's rebuild, which counts it as an error instead). Only a transcript's copy qualifies; with `child` (the
+    subagent indexer, A2 D5) a subagent transcript's copy or its metadata's does too."""
     if not file_path or Path(file_path).exists():
         yield Path(file_path) if file_path else None
         return
-    row = _transcript_row(db_path, str(file_path))
+    row = _transcript_row(db_path, str(file_path), child=child)
     if row is None:
         yield None
         return
@@ -55,7 +83,17 @@ def readable(
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def _transcript_row(db_path: Path, source_path: str) -> ArchiveFile | None:
+def _is_child_file(source_path: str) -> bool:
+    """A path in a `<session_id>/subagents/` folder named `agent-<id>.jsonl` or `agent-<id>.meta.json`."""
+    path = Path(source_path)
+    return (
+        path.parent.name == "subagents"
+        and path.name.startswith("agent-")
+        and path.name.endswith((".jsonl", ".meta.json"))
+    )
+
+
+def _transcript_row(db_path: Path, source_path: str, *, child: bool = False) -> ArchiveFile | None:
     """The transcript's `archive_files` row, read with a read-only connection. None without a DB, on a DB without
     the table (not migrated yet), with no row, or when the DB can't be read."""
     if not Path(db_path).exists():
@@ -71,7 +109,8 @@ def _transcript_row(db_path: Path, source_path: str) -> ArchiveFile | None:
     except sqlite3.Error:
         return None
     row = None if found is None else row_as(ArchiveFile, found)
-    return row if row is not None and row.is_transcript else None
+    wanted = row is not None and (row.is_transcript or (child and _is_child_file(row.source_path)))
+    return row if wanted else None
 
 
 def _decompress(row: ArchiveFile, archive_dir: Path, folder: Path, quiet: bool) -> Path | None:

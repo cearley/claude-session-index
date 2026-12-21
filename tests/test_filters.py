@@ -1,4 +1,4 @@
-"""The shared WHERE builder (A0 step 3): `search.Filters` adds whitelisted
+"""The shared WHERE builder (A0 step 3): `search_filters.Filters` adds whitelisted
 conditions from `Filters.CONDITIONS` and keeps every value a `?` parameter.
 `env_condition` passes the matched environments as one JSON array."""
 
@@ -8,7 +8,7 @@ import sqlite3
 
 import pytest
 
-from session_index.search import PROJECT_MATCH, Filters, env_condition
+from session_index.search_filters import PROJECT_MATCH, Filters, env_condition
 
 
 def test_no_conditions_is_always_true():

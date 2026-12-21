@@ -1,0 +1,10 @@
+{
+  "agentType": "general-purpose",
+  "isBuiltIn": true,
+  "description": "Nested lookup",
+  "toolUseId": "toolu_n3",
+  "spawnDepth": 2,
+  "parentAgentId": "a1f0001",
+  "model": "claude-sonnet-5-20261001",
+  "finished": true
+}

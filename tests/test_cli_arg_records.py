@@ -32,6 +32,7 @@ MINIMAL = {
     "tools": (["tools"], "ToolsArgs"),
     "skills": (["skills"], "SkillsArgs"),
     "files": (["files"], "FilesArgs"),
+    "agents": (["agents", "a5b111c6"], "AgentsArgs"),
     "activity": (["activity"], "ActivityArgs"),
     "cost": (["cost"], "CostArgs"),
     "friction": (["friction"], "FrictionArgs"),
@@ -244,9 +245,14 @@ def test_doctor_format_flags_map_to_the_record(
 NAMESPACE_OWNERS = {"main", "_prepare_args", "_resolve_dot_project"}
 
 
+# The modules holding `_cmd_*` handlers: cli.py, and the handlers moved out of it (A2 group 0).
+HANDLER_MODULES = ("cli.py", "cli_usage.py", "agents_cli.py")
+HANDLER_PREFIXES = ("_cmd_", "cmd_")  # cli.py's own handlers are private; the moved ones are imported
+
+
 def _cli_functions(source: str | None = None) -> list[ast.FunctionDef]:
-    tree = ast.parse(Path(cli.__file__).read_text() if source is None else source)
-    return [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
+    sources = [source] if source is not None else [Path(cli.__file__).with_name(m).read_text() for m in HANDLER_MODULES]
+    return [n for src in sources for n in ast.walk(ast.parse(src)) if isinstance(n, ast.FunctionDef)]
 
 
 def _is_mapping_line(stmt: ast.stmt) -> bool:
@@ -274,7 +280,7 @@ def _reads_args(nodes: list[ast.stmt]) -> list[int]:
 def _scan_problems(source: str | None = None) -> list[str]:
     problems: list[str] = []
     for fn in _cli_functions(source):
-        if fn.name.startswith("_cmd_"):
+        if fn.name.startswith(HANDLER_PREFIXES):
             if not fn.body or not _is_mapping_line(fn.body[0]):
                 problems.append(f"{fn.name}: first statement isn't `a = records.args_as(records.XArgs, args)`")
             problems.extend(f"{fn.name}: reads args on line {line}" for line in _reads_args(fn.body[1:]))
@@ -293,7 +299,7 @@ def _scan_problems(source: str | None = None) -> list[str]:
 
 
 def test_handlers_map_first_and_read_only_the_record() -> None:
-    handlers = [fn.name for fn in _cli_functions() if fn.name.startswith("_cmd_")]
+    handlers = [fn.name for fn in _cli_functions() if fn.name.startswith(HANDLER_PREFIXES)]
     assert len(handlers) == len(MINIMAL)
     assert _scan_problems() == []
 
@@ -336,7 +342,7 @@ def test_the_scan_catches_each_kind_of_namespace_read() -> None:
 
 def test_handlers_are_annotated_with_the_namespace() -> None:
     for fn in _cli_functions():
-        if fn.name.startswith("_cmd_"):
+        if fn.name.startswith(HANDLER_PREFIXES):
             (param,) = fn.args.args
             assert param.annotation is not None
             assert ast.unparse(param.annotation) == "argparse.Namespace", fn.name
@@ -356,13 +362,14 @@ FULL = {
     "context": ["context", "a5b111c6", "pyright", "-n", "3"],
     "analytics": ["analytics", "--month", "--project", "api", "--client", "Acme", "--env", "work"],
     "recent": ["recent", "15", "--env", "work", "--include-automated"],
-    "find": ["find", "--days", "30", "--tool", "Bash", "--skill", "tdd", "--file", "cli.py", "-n", "10"],
-    "tools": ["tools", "Bash"],
-    "skills": ["skills", "tdd"],
-    "files": ["files", "cli.py", "-n", "5"],
+    "find": ["find", "--days", "30", "--tool", "Bash", "--skill", "tdd", "--file", "cli.py", "-n", "10", "--agents"],
+    "tools": ["tools", "Bash", "--agents"],
+    "skills": ["skills", "tdd", "--agents"],
+    "files": ["files", "cli.py", "-n", "5", "--agents"],
+    "agents": ["agents", "a5b111c6"],
     "activity": ["activity", "--from", "2026-11-18", "--to", "2026-12-18", "--by", "day,project", "--format", "json"],
-    "cost": ["cost", "--by", "model", "--days", "30"],
-    "friction": ["friction", "--by", "skill", "--days", "30"],
+    "cost": ["cost", "--by", "model", "--days", "30", "--agents"],
+    "friction": ["friction", "--by", "skill", "--days", "30", "--agents"],
     "resume": ["resume", "--project", "api"],
     "audit first-tool": ["audit", "first-tool", "--match", "basic-memory", "--before-edit", "--within", "5"],
     "report memory": ["report", "memory", "--days", "7", "--within", "5"],

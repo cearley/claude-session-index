@@ -11,7 +11,7 @@ Call sites read `conn.execute(IndexerSQL.insert_event, params)`.
 A dynamic query carries named `{slots}` (`{where}`, `{group_by}`, `{col}`, ...).
 Only a `Template` fills them, from fragments whitelisted when it is made
 (fixed parts, and the parts each `--by`-style choice selects); `{where}`
-comes from `search.Filters`. Values always stay `?` parameters. A whole-line
+comes from `search_filters.Filters`. Values always stay `?` parameters. A whole-line
 `--` comment may name a slot without being one; a trailing `-- …` comment
 after SQL on the same line is still scanned, so don't write slots there.
 """
@@ -120,7 +120,7 @@ def fill(text: str, parts: Mapping[str, str]) -> str:
 
 
 class Where(Protocol):
-    """What fills a `{where}` slot: search.Filters, whose conditions are all
+    """What fills a `{where}` slot: search_filters.Filters, whose conditions are all
     whitelisted fragments and whose values are all `?` parameters."""
 
     @property
@@ -130,7 +130,7 @@ class Where(Protocol):
 class Template:
     """A dynamic query and the only fragments its slots may hold: `fixed`
     parts (always the same), one of `choices` (a `--by`-style key -> the
-    parts that key selects), and `{where}` from a `Where` (search.Filters).
+    parts that key selects), and `{where}` from a `Where` (search_filters.Filters).
     The slots are checked against the whitelist when the template is made.
     Every template registers itself, so one test can EXPLAIN each slot
     filled with each of its fragments."""
@@ -248,6 +248,7 @@ class SearchSQL(Queries, file="search.sql"):
     latest_compaction_summary: str
     topics_compact: str
     search_content: str
+    search_snippets: str
     find_sessions: str
     activity: str
     cost: str
@@ -272,6 +273,16 @@ class AnalyzerSQL(Queries, file="analyzer.sql"):
     by_model: str
     by_skill: str
     by_mcp_server: str
+
+
+class SubagentSQL(Queries, file="subagent.sql"):
+    """session_index/subagent_index.py's queries (A2)."""
+
+    has_subagent_table: str
+    stored_children: str
+    upsert_child: str
+    children_of: str
+    child_file: str
 
 
 class FormatSQL(Queries, file="format.sql"):

@@ -95,7 +95,7 @@ See proposal.md for the motivation. Current shapes:
 - **Precedence:** metadata, then the parent call found through the agent id, then the parent call found through
   `meta.toolUseId`, then nothing.
 - **How it ended:** `stopped` if `meta.stoppedByUser` is true, otherwise `failed` if the call's result is an
-  error, otherwise `finished` if `meta.finished` or the result exists, otherwise `not observed`. It is a `records.TextEnum` `AgentEnd`.
+  error, otherwise `finished` if `meta.finished` or the result reports the work, otherwise `not observed`. A result whose `toolUseResult.status` is `async_launched` or `teammate_spawned`, or a fork with `background: true`, only says the agent started (363 of 522 `Agent` results are `async_launched`), so it doesn't count; those agents' metadata records `finished` (found in group 1). It is a `records.TextEnum` `AgentEnd`.
 - **Orphans:** a `subagents/` folder whose session transcript is gone and that has no indexed session isn't
   indexed. There is no session to attach it to, and a stub session would put a fake row in every session count.
 - **Alternative:** extending `scan_transcript` to collect the links. That's against §4.0 with a complexity of 78,

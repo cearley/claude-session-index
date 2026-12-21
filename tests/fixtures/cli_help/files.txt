@@ -1,5 +1,6 @@
 usage: sessions "query" | sessions <command> [options] files [-h] [--session ID]
                                                              [--include-automated] [-n LIMIT]
+                                                             [--agents]
                                                              [path]
 
 positional arguments:
@@ -10,3 +11,4 @@ options:
   --session ID          List files touched in one session
   --include-automated   Include scratch/SDK/near-empty sessions
   -n LIMIT, --limit LIMIT
+  --agents              Also list subagents' touches, as their sessions'

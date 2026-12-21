@@ -136,7 +136,7 @@ def classify_user_entry(entry: dict) -> CleanedEntry:
     return result
 
 
-def clean_user_text(entry: dict) -> str | None:
+def clean_user_text(entry: dict[str, object]) -> str | None:
     """The cleaned real-text form of a user entry, or None if it isn't genuine
     user-authored content (noise, a skill body, a tool result, an interrupt, ...).
 

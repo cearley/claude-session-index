@@ -27,9 +27,11 @@ WHERE session_id = ?
 ORDER BY captured_at
 
 -- name: sessions_using_tool
+-- {owner} (here and below) is the table, or with --agents (A2 D7) its rows summed per owner: a child's rows count
+-- as its session's (search.py _OWNER).
 SELECT s.session_id, s.title, s.title_display, s.start_time,
        st.tool_name, st.use_count
-FROM session_tools st
+FROM {owner} st
 JOIN sessions s ON s.session_id = st.session_id
 WHERE st.tool_name LIKE ?
 ORDER BY st.use_count DESC
@@ -38,7 +40,9 @@ LIMIT ?
 -- name: top_tools
 SELECT tool_name, SUM(use_count) as total,
        COUNT(DISTINCT session_id) as session_count
-FROM session_tools
+FROM {owner}
+-- Sessions' own rows only (A2 D7): a child's rows carry its child key.
+WHERE session_id IN (SELECT session_id FROM sessions)
 GROUP BY tool_name
 ORDER BY total DESC
 LIMIT ?
@@ -46,7 +50,7 @@ LIMIT ?
 -- name: sessions_using_skill
 SELECT s.session_id, s.title, s.title_display, s.start_time,
        sk.skill_name, sk.source, sk.use_count
-FROM session_skills sk
+FROM {owner} sk
 JOIN sessions s ON s.session_id = sk.session_id
 WHERE sk.skill_name LIKE ?
 ORDER BY sk.use_count DESC
@@ -55,22 +59,23 @@ LIMIT ?
 -- name: top_skills
 SELECT skill_name, source, SUM(use_count) as total,
        COUNT(DISTINCT session_id) as session_count
-FROM session_skills
+FROM {owner}
+WHERE session_id IN (SELECT session_id FROM sessions)
 GROUP BY skill_name, source
 ORDER BY total DESC
 LIMIT ?
 
 -- name: files_in_session
 SELECT session_id, path, rel_path, op, count, first_ts, last_ts
-FROM session_files
-WHERE session_id = ?
+FROM {owner}
+WHERE session_id = ? AND session_id IN (SELECT session_id FROM sessions)
 ORDER BY last_ts DESC
 
 -- name: sessions_touching_path
 -- Either path form matches; the caller escapes % and _. The ? before OR is include_automated.
 SELECT s.session_id, s.title, s.title_display, s.start_time,
        sf.path, sf.rel_path, sf.op, sf.count, sf.last_ts
-FROM session_files sf
+FROM {owner} sf
 JOIN sessions s ON s.session_id = sf.session_id
 WHERE (sf.path LIKE ? ESCAPE '\' OR sf.rel_path LIKE ? ESCAPE '\')
   AND (? OR COALESCE(s.is_automated, 0) = 0)
@@ -91,16 +96,36 @@ ORDER BY captured_at
 LIMIT 10
 
 -- name: search_content
--- Full-text matches, best-ranked first. The first two ? are the role to keep
--- (NULL for every role); the third is include_automated.
-SELECT session_id, role,
-       snippet(session_content, 2, '>>>', '<<<', '...', 40) as snippet
-FROM session_content
-WHERE session_content MATCH ?
-  AND (? IS NULL OR role = ?)
-  AND (? OR session_id IN (SELECT session_id FROM sessions s WHERE COALESCE(s.is_automated, 0) = 0))
-ORDER BY rank
+-- Full-text matches, one per session: each content row's owner is its session, or for a child key (A2 D8) the
+-- session in session_subagents. Params: the query; the role to keep, twice (NULL for every role); sessions' own
+-- rows only (--mine: a child's prompts aren't the user's); include_automated; the limit. The best-ranked row of
+-- each owner is kept in SQL, so a session with many children can't crowd out the rest; snippets come after
+-- (search_snippets), for the kept rows only. agent_* are set when the kept row is a child's. {children} is
+-- session_subagents, or an empty stand-in on a DB short of schema step 17 (read paths never migrate).
+WITH hits AS (
+    SELECT rowid AS content_rowid, session_id AS matched_id, role, rank AS score
+    FROM session_content
+    WHERE session_content MATCH ? AND (? IS NULL OR role = ?)
+), owned AS (
+    SELECT h.content_rowid, h.matched_id, h.role, h.score, COALESCE(c.session_id, h.matched_id) AS owner_id,
+           c.agent_id, c.agent_type, c.description AS agent_description
+    FROM hits h LEFT JOIN {children} c ON c.agent_key = h.matched_id
+), ranked AS (
+    SELECT o.*, ROW_NUMBER() OVER (PARTITION BY o.owner_id ORDER BY o.score, o.content_rowid) AS n
+    FROM owned o JOIN sessions s ON s.session_id = o.owner_id
+    WHERE (? = 0 OR o.agent_id IS NULL) AND (? OR COALESCE(s.is_automated, 0) = 0)
+)
+SELECT content_rowid, owner_id, role, agent_id, agent_type, agent_description
+FROM ranked
+WHERE n = 1
+ORDER BY score, content_rowid
 LIMIT ?
+
+-- name: search_snippets
+-- The snippets of search_content's kept rows (a JSON list of rowids): the same MATCH, so the marks are the query's.
+SELECT rowid AS content_rowid, snippet(session_content, 2, '>>>', '<<<', '...', 40) AS snippet
+FROM session_content
+WHERE session_content MATCH ? AND rowid IN (SELECT value FROM json_each(?))
 
 -- name: find_sessions
 SELECT s.session_id, s.project_name, s.title, s.title_display,
@@ -135,7 +160,7 @@ LIMIT ?
 SELECT {select_col} AS label, {col} AS group_key, {usage_sums},
        SUM(sm.messages) AS messages,
        COUNT(DISTINCT sm.session_id) AS session_count
-FROM session_models sm
+FROM {owner} sm
 JOIN sessions s ON s.session_id = sm.session_id
 {project_join}
 WHERE {where}
@@ -145,19 +170,19 @@ LIMIT ?
 
 -- name: cost_per_model
 -- Token sums per (bucket, model) pair, for pricing: rates are per model.
+-- {owner} as in cost, so the prices cover the same rows as the tokens.
 SELECT {col} AS bucket, sm.model AS model, {usage_sums}
-FROM session_models sm
+FROM {owner} sm
 JOIN sessions s ON s.session_id = sm.session_id
 WHERE {where}
 GROUP BY {col}, sm.model
 
 -- name: friction
--- Rows not re-parsed since N8 (counts still NULL) are left out.
+-- Rows not re-parsed since N8 (counts still NULL) are left out. {signals} counts the session's own signals, or with
+-- --agents (A2 D7) the session's or any child's.
 SELECT {select_col} AS label,
        COUNT(*) AS session_count,
-       SUM(s.interrupts > 0) AS interrupted,
-       SUM(s.tool_errors > 0) AS tool_errored,
-       SUM(s.ask_user_questions > 0) AS asked_user,
+       {signals},
        SUM(s.corrections > 0) AS corrected
 FROM sessions s
 {project_join}

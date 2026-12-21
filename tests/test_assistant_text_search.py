@@ -15,7 +15,7 @@ def parse(indexer, name, project_dir):
 def test_assistant_text_is_extracted_excluding_tool_use_blocks(indexer, project_dir):
     data = parse(indexer, "assistant-options-session", project_dir)
 
-    assistant_text = data.fts_assistant_content
+    assistant_text = data.snapshots.fts_assistant_content
     assert "Option A (code modification)" in assistant_text
     assert "Option B (payload change)" in assistant_text
     assert "Fulcrum schema change" in assistant_text
@@ -27,7 +27,7 @@ def test_duplicate_streamed_assistant_chunks_are_not_indexed_twice(indexer, proj
     # msg_opt1 appears twice in the fixture (a streamed duplicate, same message.id).
     data = parse(indexer, "assistant-options-session", project_dir)
 
-    assistant_text = data.fts_assistant_content
+    assistant_text = data.snapshots.fts_assistant_content
     assert assistant_text.count("Option A (code modification)") == 1
 
 
@@ -36,7 +36,7 @@ def test_compaction_summary_text_is_collected_for_the_summary_role(indexer, proj
 
     # Matches whatever classify-and-pick-the-clean-text already resolves to for
     # topics (F3): title wins over the longer summary field when both are present.
-    assert "Legacy compaction summary" in data.fts_summary_content
+    assert "Legacy compaction summary" in data.snapshots.fts_summary_content
 
 
 def test_session_content_has_one_row_per_role(indexer, project_dir):

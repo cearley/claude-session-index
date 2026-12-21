@@ -3,6 +3,8 @@
 # `custom-title` and the legacy `summary` type aren't in that sample; their parser-read fields (plus custom-title's
 # sessionId, as on ai-title, and summary's leafUuid) are listed by hand.
 # Add a value when it has been reviewed, normally in the PR that changes the parser for it, if any.
+# A2 (2026-12-20) added the values 612 subagent transcripts hold that sessions' don't (agentId, toolLimits,
+# fork-context-ref, attachment/team_context, ...), found the same way.
 block api-request-blob:image
 block api-request-blob:text
 block api-request-blob:thinking
@@ -21,6 +23,7 @@ field agent-name.type
 field ai-title.aiTitle
 field ai-title.sessionId
 field ai-title.type
+field api-request-blob.agentId
 field api-request-blob.hash
 field api-request-blob.message
 field api-request-blob.message.content
@@ -32,6 +35,7 @@ field api-request-route.credential
 field api-request-route.provider
 field api-request-route.sessionId
 field api-request-route.type
+field api-request-shape.agentId
 field api-request-shape.sessionId
 field api-request-shape.shape
 field api-request-shape.shapeHash
@@ -39,6 +43,7 @@ field api-request-shape.timestamp
 field api-request-shape.type
 field api-request-shape.version
 field api-request.account
+field api-request.agentId
 field api-request.base
 field api-request.cacheControl
 field api-request.echoWireToolInputs
@@ -55,9 +60,11 @@ field api-request.timestamp
 field api-request.type
 field api-request.version
 field assistant.advisorModel
+field assistant.agentId
 field assistant.apiBlockIndex
 field assistant.apiError
 field assistant.apiErrorParams
+field assistant.attributionAgent
 field assistant.attributionMcpServer
 field assistant.attributionMcpTool
 field assistant.attributionPlugin
@@ -83,6 +90,7 @@ field assistant.message.id
 field assistant.message.input_transformations
 field assistant.message.model
 field assistant.message.role
+field assistant.message.safeguard_results
 field assistant.message.stop_details
 field assistant.message.stop_reason
 field assistant.message.stop_sequence
@@ -117,6 +125,7 @@ field assistant.thinkingDisplay
 field assistant.thinkingDurationMs
 field assistant.timestamp
 field assistant.toolInputStreamMs
+field assistant.toolLimits
 field assistant.type
 field assistant.userType
 field assistant.uuid
@@ -126,6 +135,7 @@ field assistant.wireToolInputs
 field atis-latch.atis
 field atis-latch.sessionId
 field atis-latch.type
+field attachment.agentId
 field attachment.attachment
 field attachment.cwd
 field attachment.dataFlowOn
@@ -141,6 +151,7 @@ field attachment.sessionId
 field attachment.session_id
 field attachment.slug
 field attachment.timestamp
+field attachment.toolLimits
 field attachment.type
 field attachment.userType
 field attachment.uuid
@@ -169,6 +180,7 @@ field cost-state.type
 field custom-title.customTitle
 field custom-title.sessionId
 field custom-title.type
+field data-flow-records.agentId
 field data-flow-records.records
 field data-flow-records.sessionId
 field data-flow-records.snapshot
@@ -191,6 +203,11 @@ field file-history-snapshot.isSnapshotUpdate
 field file-history-snapshot.messageId
 field file-history-snapshot.snapshot
 field file-history-snapshot.type
+field fork-context-ref.agentId
+field fork-context-ref.contextLength
+field fork-context-ref.parentLastUuid
+field fork-context-ref.parentSessionId
+field fork-context-ref.type
 field last-prompt.explicit
 field last-prompt.lastPrompt
 field last-prompt.leafUuid
@@ -227,6 +244,7 @@ field session-owner.via
 field summary.leafUuid
 field summary.summary
 field summary.type
+field system.agentId
 field system.commandOutcome
 field system.commandRun
 field system.commands
@@ -264,6 +282,7 @@ field system.tag
 field system.taskId
 field system.taskKind
 field system.timestamp
+field system.toolLimits
 field system.toolUseID
 field system.type
 field system.userType
@@ -273,6 +292,8 @@ field tools-used.sessionId
 field tools-used.tools
 field tools-used.type
 field user.acceptedSuggestion
+field user.agentId
+field user.brief
 field user.classifierBoundary
 field user.cwd
 field user.dataFlowOn
@@ -292,6 +313,9 @@ field user.isCompactSummary
 field user.isMeta
 field user.isSidechain
 field user.isVisibleInTranscriptOnly
+field user.joinedNoticeLengths
+field user.joinedNoticeOwn
+field user.joinedNoticeRunIds
 field user.mcpCallNotReadOnly
 field user.mcpMeta
 field user.message
@@ -321,12 +345,15 @@ field user.slug
 field user.sourceToolAssistantUUID
 field user.sourceToolUseID
 field user.summarizedTurnPromptUuids
+field user.textAuthors
 field user.timestamp
 field user.toolCallEnded
 field user.toolDenialAskedLater
 field user.toolDenialBeforeRun
 field user.toolDenialKind
+field user.toolEndsTurn
 field user.toolInputInvalid
+field user.toolLimits
 field user.toolRefusal
 field user.toolResultFileRefusal
 field user.toolResultParts
@@ -401,6 +428,7 @@ subtype attachment/skill_listing
 subtype attachment/skill_mention
 subtype attachment/task_reminder
 subtype attachment/task_status
+subtype attachment/team_context
 subtype attachment/thinking_drop
 subtype attachment/total_tokens_reminder
 subtype attachment/ultrathink_effort
@@ -430,6 +458,7 @@ type declined-call
 type derived-from
 type file-history-delta
 type file-history-snapshot
+type fork-context-ref
 type last-prompt
 type mode
 type permission-mode

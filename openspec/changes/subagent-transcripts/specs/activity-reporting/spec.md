@@ -8,4 +8,4 @@ Active time in `sessions activity`, `sessions analytics` and every other time to
 #### Scenario: Child time not counted
 - **WHEN** a session has 10 active minutes and its child 8, on the same day
 - **THEN** `sessions activity` SHALL report 10 minutes for that day
-- Source: `tests/test_subagents.py::test_child_time_not_in_activity` (written in this change)
+- Source: `tests/test_subagents_not_sessions.py::test_child_time_not_counted` (written in this change)

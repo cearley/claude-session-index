@@ -51,7 +51,7 @@ The system SHALL, for `sessions files <path>`, list every (session, path, operat
 #### Scenario: No match
 - **WHEN** no recorded path contains the substring
 - **THEN** the system SHALL print `No matching files.`
-- Source: (untested) `session_index/cli.py` `_cmd_files`
+- Source: (untested) `session_index/cli_usage.py` `cmd_files`
 
 #### Scenario: Wildcard characters are literal
 - **WHEN** the user runs `sessions files %` or `sessions files setup_memory` and no recorded path contains that literal text

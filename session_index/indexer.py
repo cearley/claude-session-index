@@ -25,8 +25,21 @@ from datetime import datetime
 from pathlib import Path
 
 try:
-    from . import archive, archive_admin, config, format_shape, index_writers, parsing, schema, transcripts
-    from .records import DateRange, DbStats, ParsedSession, SummaryTopic, TextEnum
+    from . import (
+        archive,
+        archive_admin,
+        config,
+        index_stats,
+        index_writers,
+        parsing,
+        schema,
+        subagent_index,
+        subagent_shape,
+        transcript_scan,
+        transcripts,
+    )
+    from .project_identity import is_under_scratch_dir, resolve_project_identity
+    from .records import ChildBatch, DbStats, ParsedSession, SummaryTopic, TextEnum
     from .schema import delete_orphan_projects
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from .sql import IndexerSQL
@@ -35,12 +48,16 @@ except ImportError:
     import archive
     import archive_admin
     import config
-    import format_shape
+    import index_stats
     import index_writers
     import parsing
     import schema
+    import subagent_index
+    import subagent_shape
+    import transcript_scan
     import transcripts
-    from records import DateRange, DbStats, ParsedSession, SummaryTopic, TextEnum
+    from project_identity import is_under_scratch_dir, resolve_project_identity
+    from records import ChildBatch, DbStats, ParsedSession, SummaryTopic, TextEnum
     from schema import delete_orphan_projects
     from search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from sql import IndexerSQL
@@ -59,66 +76,6 @@ class IndexOutcome(TextEnum):
     INDEXED = "indexed"
     UNCHANGED = "unchanged"
     ERROR = "errors"
-
-
-def resolve_project_identity(cwd_path: str | None, known_id: str | None = None) -> tuple[str | None, str | None]:
-    """Derive a stable project identity from a session's working directory (F5,
-    fixes B6/G6). Returns (project_id, display_name) -- project_id is the
-    project root's full path, lowercased, so e.g. '/w/Time-Tracking' and
-    '/w/time-tracking' collapse to one project while '/a/api' and '/b/api' stay
-    two; display_name is the root's last segment with spaces instead of
-    hyphens/underscores.
-
-    When cwd exists the root is its enclosing git root, else cwd itself. When
-    cwd is gone (repo moved or deleted, DB from another machine) the walk
-    can't run, so `known_id` -- the id stored on the session before -- picks
-    the root among cwd's ancestors: the one whose path it is, or, for a
-    pre-full-path short id, the one whose display name it is. No match leaves
-    the root at cwd.
-    """
-    if not cwd_path:
-        return None, None
-    path = Path(cwd_path)
-    root = _git_root(path) if path.exists() else _hinted_root(path, known_id)
-    return str(root).lower(), _display_name(root)
-
-
-def _display_name(root: Path) -> str:
-    """A project root's display name; also, lowercased, the short project_id
-    used before full paths."""
-    return root.name.replace("-", " ").replace("_", " ").strip() or root.name or str(root)
-
-
-def _git_root(path: Path) -> Path:
-    """The nearest ancestor of `path` (itself included) holding `.git`, else `path`."""
-    for current in (path, *path.parents):
-        if (current / ".git").exists():
-            return current
-    return path
-
-
-def _hinted_root(path: Path, known_id: str | None) -> Path:
-    """The ancestor of `path` (itself included) that `known_id` names: by full
-    path when it is one, else by display name. `path` when none does. Checked
-    outermost first: an old short id came from the git root, which sits above
-    any nested folder of the same name (/w/app/packages/app -> /w/app)."""
-    if not known_id:
-        return path
-    for current in (*reversed(path.parents), path):
-        key = str(current) if known_id.startswith("/") else _display_name(current)
-        if key.lower() == known_id:
-            return current
-    return path
-
-
-# Scratch/plugin-test roots, not an insecure-tempfile use (nothing is created
-# or opened -- a session's recorded cwd is compared against them).
-SCRATCH_DIRS = ("/tmp", "/private/tmp")  # noqa: S108
-
-
-def _is_under_scratch_dir(cwd: str) -> bool:
-    """True when cwd is a scratch root or a path under one (`/tmpfoo` is not)."""
-    return any(cwd == root or cwd.startswith(root + "/") for root in SCRATCH_DIRS)
 
 
 def _prune_projects(conn) -> None:
@@ -164,6 +121,7 @@ class SessionIndexer:
         self.exclude_projects = config.get_exclude_projects()
         self.correction_patterns = config.get_correction_patterns()
         self.conn: sqlite3.Connection | None = None
+        self.child_errors = 0  # this pass's unreadable child files, added to its errors (A2 D4)
 
     # Seconds to wait for another writer before deferring the short-id migration.
     migration_timeout = 5.0
@@ -207,7 +165,7 @@ class SessionIndexer:
         cwd = context.get("cwd")
         # Scratch/plugin-test cwd, not an actual insecure-tempfile use (no file
         # is created or opened here -- just a prefix check on an existing path).
-        if cwd and _is_under_scratch_dir(cwd):
+        if cwd and is_under_scratch_dir(cwd):
             return True
         if context.get("entrypoint") == "sdk-cli":
             return True
@@ -239,49 +197,15 @@ class SessionIndexer:
         return project_id, project_display
 
     def _parse_session(self, session_path: Path, source_env: str | None = None) -> ParsedSession | None:
-        """Parse a session JSONL file into indexable data. Owns one narrow
-        `try` around the file I/O itself (a missing/unreadable file is this
-        method's problem); a bug in `parsing.scan_transcript`'s single pass
-        is not caught here and propagates, so it surfaces as a test/CI
-        failure instead of silently dropping the file from the index."""
+        """Parse a session JSONL file into indexable data: `transcript_scan`'s read and scan (None when the file
+        can't be read; a scan bug propagates), then the session-only part (client, project, automation, the
+        `sessions` row and the compaction-summary topics)."""
         session_id = session_path.stem
         project_dir = session_path.parent.name
-
-        try:
-            with open(session_path, encoding="utf-8", errors="ignore") as f:
-                lines = f.readlines()
-        except OSError as e:
-            print(f"Error parsing {session_id}: {e}", file=sys.stderr)
+        entries = transcript_scan.read_entries(session_path, session_id)
+        if entries is None:
             return None
-
-        entries: list[dict[str, object]] = []
-        for line in lines:
-            try:
-                entries.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue
-        facts = parsing.scan_transcript(entries, config.get_idle_gap_minutes(), self.correction_patterns)
-
-        # Detect client from user prompts + file paths in tool calls (config
-        # policy, so it stays here rather than in parsing.py).
-        client = None
-        if self.clients:
-            all_text = " ".join(facts.user_prompts[:10]).lower()
-            for c in self.clients:
-                if c.lower() in all_text:
-                    client = c
-                    break
-            # Also check project name
-            if not client:
-                project_name = self.project_name_map.get(project_dir, project_dir)
-                for c in self.clients:
-                    if c.lower() in project_name.lower():
-                        client = c
-                        break
-            # No configured client matched -- this is your own tooling or other
-            # non-billable work, not "unknown" (F7, fixes B7).
-            if not client:
-                client = self.default_client
+        facts, snapshots = transcript_scan.scan(entries, self.correction_patterns)
 
         project_id, project_display = self._resolve_project_display(
             facts.cwd, project_dir, _stored_project_id(self.db, session_id)
@@ -299,22 +223,6 @@ class SessionIndexer:
             self.exclude_projects,
         )
 
-        # Build FTS content from user prompts (truncated to avoid huge entries)
-        fts_content = "\n".join(facts.user_prompts[:50])
-        if len(fts_content) > 100000:
-            fts_content = fts_content[:100000]
-
-        # Claude's reply text, excluding tool_use blocks (N1, fixes G1/serves UC1).
-        # Unlike user prompts above, truncation keeps the *end* -- the most recent
-        # exchanges matter more than the start of a long session.
-        assistant_cap = config.get_assistant_text_cap()
-        fts_assistant_content = "\n".join(facts.assistant_texts)
-        if len(fts_assistant_content) > assistant_cap:
-            fts_assistant_content = fts_assistant_content[-assistant_cap:]
-
-        # Compaction summaries, full text (not the 120-char topic preview below).
-        fts_summary_content = "\n".join(facts.summaries)
-
         # Add summaries as bonus topic data
         captured_at = facts.end_time or datetime.now().isoformat()
         topic_entries = tuple(
@@ -329,7 +237,7 @@ class SessionIndexer:
             title=facts.title,
             title_display=facts.title_display,
             tags=facts.tags,
-            client=client,
+            client=self._detect_client(facts.user_prompts, project_name),
             machine=socket.gethostname(),
             file_path=str(session_path),
             source_env=source_env,
@@ -341,7 +249,6 @@ class SessionIndexer:
             duration_minutes=facts.duration_minutes,
             active_minutes=facts.active_minutes,
             active_days=facts.active_days,
-            activity_by_day=facts.activity_by_day,
             project_id=project_id,
             project_display=project_display,
             cwd=facts.cwd,
@@ -358,18 +265,24 @@ class SessionIndexer:
             compaction_count=facts.compaction_count,
             parser_version=PARSER_VERSION,
             file_hash=self._file_hash(session_path),
-            tools=facts.tools,
-            agents=facts.agents,
-            skills=facts.skills,
-            models=facts.models,
-            fts_content=fts_content,
-            fts_assistant_content=fts_assistant_content,
-            fts_summary_content=fts_summary_content,
-            files=facts.files,
-            events=facts.events,
+            snapshots=snapshots,
             topics=topic_entries,
-            sightings=format_shape.observe(entries, facts.cc_version, facts.start_time),
+            agent_calls=subagent_shape.agent_calls(entries),
         )
+
+    def _detect_client(self, user_prompts: tuple[str, ...], project_name: str) -> str | None:
+        """The configured client named in the first 10 user prompts, else in the project name, else the default
+        client (config policy, so it stays here rather than in parsing.py). With no clients configured, None. A
+        session matching no configured client is your own tooling or other non-billable work, not "unknown"
+        (F7, fixes B7)."""
+        if not self.clients:
+            return None
+        all_text = " ".join(user_prompts[:10]).lower()
+        for haystack in (all_text, project_name.lower()):
+            for c in self.clients:
+                if c.lower() in haystack:
+                    return c
+        return self.default_client
 
     def index_session(self, session_id: str | None = None, file_path: str | None = None) -> bool:
         """Index a single session. Provide either session_id or file_path."""
@@ -400,7 +313,20 @@ class SessionIndexer:
         """Parse and upsert the transcript at file_path, or its archive copy once it's gone (A1 D5, D6)."""
         with transcripts.readable(self.db_path, file_path, self.archive_dir, quiet=True) as path:
             data = self._parse_session(path, source_env=source_env) if path else None
-            return data is not None and self._upsert_session(dataclasses.replace(data, file_path=file_path))
+            if data is None:
+                return False
+            # Children come from the recorded path, never the temp copy a rebuild reads (A2 D4).
+            children = self._parse_children(file_path, data)
+            return self._upsert_session(dataclasses.replace(data, file_path=file_path), children)
+
+    def _parse_children(self, recorded: str, data: ParsedSession) -> ChildBatch:
+        """The session's children, read and parsed before its upsert (A2 D4); unreadable ones count as errors."""
+        source = subagent_index.ChildSource(
+            db_path=self.db_path, archive_dir=self.archive_dir, correction_patterns=tuple(self.correction_patterns)
+        )
+        batch = subagent_index.parse_children(self.db, source, Path(recorded), data.source_env, data.agent_calls)
+        self.child_errors += batch.errors
+        return batch
 
     def _find_session_file(self, session_id: str) -> Path | None:
         """Find a session file by ID across all configured projects directories.
@@ -478,8 +404,8 @@ class SessionIndexer:
                 (project_id, name, now, now),
             )
 
-    def _upsert_session(self, data: ParsedSession) -> bool:
-        """Insert or update a session in the DB."""
+    def _upsert_session(self, data: ParsedSession, children: ChildBatch | None = None) -> bool:
+        """Insert or update a session and its children in the DB, in one transaction (A2 D4)."""
         try:
             self._warn_if_env_collision(data.session_id, data.source_env)
             now = datetime.now().isoformat()
@@ -527,7 +453,9 @@ class SessionIndexer:
 
             self._upsert_project(data.project_id, data.project_display, now)
 
-            index_writers.write_snapshots(self.db, data)
+            index_writers.write_snapshots(self.db, data.session_id, data.snapshots)
+            if children is not None:
+                subagent_index.write_children(self.db, children.children)
 
             # Add topics from compaction summaries (don't delete existing hook-captured topics)
             for topic in data.topics:
@@ -587,10 +515,12 @@ class SessionIndexer:
     def _index_file(self, path: Path, source_env: str, force: bool, existing: sqlite3.Row | None) -> IndexOutcome:
         """The per-file step of a pass: `_needs_reparse`, then parse and upsert."""
         archive.sweep_session(self.db, path, source_env, self.archive_dir)  # failures are retried next pass
-        if not self._needs_reparse(existing, self._file_hash(path), force, path):
+        if not self._needs_reparse(existing, self._file_hash(path), force, path) and not (
+            subagent_index.children_due(self.db, path, path.stem)
+        ):
             return IndexOutcome.UNCHANGED
         data = self._parse_session(path, source_env=source_env)
-        if data and self._upsert_session(data):
+        if data and self._upsert_session(data, self._parse_children(str(path), data)):
             return IndexOutcome.INDEXED
         return IndexOutcome.ERROR
 
@@ -606,6 +536,7 @@ class SessionIndexer:
         """
         session_files = list(self._session_files())
         stats = {"total": len(session_files), "indexed": 0, "skipped": 0, "errors": 0}
+        self.child_errors = 0
         print(f"Found {stats['total']} session files to index")
 
         for i, (session_path, source_env) in enumerate(session_files):
@@ -619,6 +550,7 @@ class SessionIndexer:
                 self.db.commit()
             stats["skipped" if outcome is IndexOutcome.UNCHANGED else outcome.value] += 1
         self._rebuild_archived({path.stem for path, _ in session_files}, force, stats)
+        stats["errors"] += self.child_errors
         archive_admin.prune(self.db, self.archive_dir, config.get_archive_keep_days())  # D8: only when set
 
         _prune_projects(self.db)
@@ -631,38 +563,22 @@ class SessionIndexer:
         """Index new or modified sessions since last run."""
         stats = {"checked": 0, "indexed": 0, "unchanged": 0, "errors": 0}
         visited: set[str] = set()
+        self.child_errors = 0
         for session_path, source_env in self._session_files():
             stats["checked"] += 1
             visited.add(session_path.stem)
             existing = self.db.execute(IndexerSQL.incremental_existing, (session_path.stem,)).fetchone()
             stats[self._index_file(session_path, source_env, force, existing).value] += 1
         self._rebuild_archived(visited, force, stats)
+        stats["errors"] += self.child_errors
         archive_admin.prune(self.db, self.archive_dir, config.get_archive_keep_days())  # D8: only when set
 
         _prune_projects(self.db)
         return stats
 
     def get_stats(self) -> DbStats:
-        """Get database statistics."""
-
-        def count(query: str) -> int:
-            return self.db.execute(query).fetchone()[0]
-
-        row = self.db.execute(IndexerSQL.date_range).fetchone()
-        return DbStats(
-            total_sessions=count(IndexerSQL.count_sessions),
-            total_topics=count(IndexerSQL.count_topics),
-            total_tools=count(IndexerSQL.count_tools),
-            total_agents=count(IndexerSQL.count_agents),
-            by_project={r[0]: r[1] for r in self.db.execute(IndexerSQL.sessions_by_project)},
-            by_client={r[0]: r[1] for r in self.db.execute(IndexerSQL.sessions_by_client)},
-            top_tools={r[0]: r[1] for r in self.db.execute(IndexerSQL.top_tools)},
-            sessions_with_topics=count(IndexerSQL.sessions_with_topics),
-            date_range=DateRange(
-                earliest=row["earliest"][:10] if row["earliest"] else None,
-                latest=row["latest"][:10] if row["latest"] else None,
-            ),
-        )
+        """Get database statistics (`index_stats.db_stats`)."""
+        return index_stats.db_stats(self.db)
 
     def add_topic(self, session_id: str, topic: str, source: str, exchange_number: int | None = None):
         """Add a topic entry for a session."""

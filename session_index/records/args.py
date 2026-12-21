@@ -101,6 +101,7 @@ class FindArgs:
     env: str | None
     include_automated: bool
     limit: int
+    agents: bool  # --agents (A2 D7): children's rows counted as their sessions'
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -108,6 +109,7 @@ class ToolsArgs:
     db_path: Path
     projects_dirs: tuple[Path, ...]
     tool_name: str | None
+    agents: bool  # --agents (A2 D7): children's rows counted as their sessions'
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -115,6 +117,7 @@ class SkillsArgs:
     db_path: Path
     projects_dirs: tuple[Path, ...]
     skill_name: str | None
+    agents: bool  # --agents (A2 D7): children's rows counted as their sessions'
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -125,6 +128,14 @@ class FilesArgs:
     session: str | None
     include_automated: bool
     limit: int
+    agents: bool  # --agents (A2 D7): children's rows counted as their sessions'
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AgentsArgs:
+    db_path: Path
+    projects_dirs: tuple[Path, ...]
+    session: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -152,6 +163,7 @@ class CostArgs:
     days: int | None
     by: str  # a CostGrouping value
     include_automated: bool
+    agents: bool  # --agents (A2 D7): children's rows counted as their sessions'
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -161,6 +173,7 @@ class FrictionArgs:
     by: str  # a FrictionGrouping value
     days: int | None
     include_automated: bool
+    agents: bool  # --agents (A2 D7): children's rows counted as their sessions'
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

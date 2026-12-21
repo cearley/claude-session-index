@@ -77,6 +77,7 @@ OBSERVED_FROM = 16  # the first parser version that records observations: what "
 NO_DRIFT = "No format drift: every observed value is known or acknowledged."
 NOT_YET = "No format observations yet: run `sessions index`."
 HINT = "Look at a sample with `sessions context <sample>`, then mark them reviewed: sessions doctor format --ack"
+CHILD_HINT = "A sample shown as <session>/<agent> is a subagent's transcript: `sessions agents <session>` lists them."
 REST = " (the rest have no source or archive copy, or weren't re-indexed since upgrading)"
 _PART_OF = {FormatKind.SUBTYPE: "/", FormatKind.BLOCK: ":", FormatKind.FIELD: "."}  # separator after the type
 _PART_NOUNS = ((FormatKind.FIELD, "field"), (FormatKind.BLOCK, "block"), (FormatKind.SUBTYPE, "subtype"))
@@ -158,6 +159,13 @@ def label(row: DriftRow) -> str:
     return f"{row.value} (+{', '.join(shown)})" if shown else row.value
 
 
+def sample_label(sample_id: str) -> str:
+    """A sample's SAMPLE cell: a session id's first 8 characters, or `<parent[:8]>/<agent-id>` for a child key
+    (A2 D10), whose first 8 characters would name its parent."""
+    session_id, slash, agent_id = sample_id.partition("/")
+    return f"{session_id[:8]}/{agent_id}" if slash else sample_id[:8]
+
+
 def _plural(n: int, noun: str) -> str:
     return f"{n} {noun}{'' if n == 1 else 's'}"
 
@@ -170,7 +178,7 @@ def _table(rows: Sequence[DriftRow], show_all: bool) -> list[str]:
             label(r),
             (r.first_seen or "?")[:10],
             r.version or "?",
-            r.sample_session_id[:8],
+            sample_label(r.sample_session_id),
             *([(r.acked_at or "")[:10]] if show_all else []),
         ]
         for r in rows
@@ -188,7 +196,10 @@ def report_lines(rows: Sequence[DriftRow], coverage: FormatCoverage, *, show_all
     lines = [headline, f"Observed {coverage.observed:,} of {coverage.indexed:,} indexed sessions{rest}."]
     if rows:
         lines += ["", *_table(rows, show_all)]
-    return lines + (["", HINT] if pending else [])
+    if not pending:
+        return lines
+    child = any("/" in r.sample_session_id for r in rows if r.acked_at is None)
+    return [*lines, "", HINT, *([CHILD_HINT] if child else [])]
 
 
 def _open(db_path: Path, *, write: bool) -> sqlite3.Connection | None:

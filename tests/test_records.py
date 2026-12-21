@@ -17,7 +17,8 @@ from session_index import analyzer, records, resume, sql
 from session_index.indexer import SessionIndexer
 from session_index.parsing import scan_transcript
 from session_index.records import TextEnum, check_columns, row_as, rows_as
-from session_index.search import Filters, SessionSearch
+from session_index.search import SessionSearch
+from session_index.search_filters import Filters
 from tests.conftest import copy_fixture
 
 
@@ -131,6 +132,7 @@ _COVERED = [
     (sql.SearchSQL.topic_timeline, "TopicEntry"),
     (sql.SearchSQL.topics_compact, "TopicBrief"),
     (sql.SearchSQL.search_content, "ContentMatch"),
+    (sql.SearchSQL.search_snippets, "ContentSnippet"),
     (sql.SearchSQL.search_result_session, "SearchSession"),
     (sql.SearchSQL.find_sessions, "FindSession"),
     (sql.SearchSQL.sessions_using_tool, "ToolSession"),
@@ -167,6 +169,8 @@ _COVERED = [
     (sql.ArchiveSQL.prune_candidates, "PruneCandidate"),
     (sql.ArchiveSQL.session_files, "ArchiveFile"),
     (sql.FormatSQL.observations, "ObservationRow"),
+    (sql.SubagentSQL.stored_children, "StoredChild"),
+    (sql.SubagentSQL.children_of, "ChildRow"),
     (sql.FormatSQL.coverage, "FormatCoverage"),
 ]
 

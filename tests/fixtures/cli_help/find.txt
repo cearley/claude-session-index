@@ -6,6 +6,7 @@ usage: sessions "query" | sessions <command> [options] find [-h] [--client CLIEN
                                                             [--exclude-project EXCLUDE_PROJECT]
                                                             [--compacted] [--env ENV]
                                                             [--include-automated] [-n LIMIT]
+                                                            [--agents]
 
 options:
   -h, --help            show this help message and exit
@@ -25,3 +26,4 @@ options:
   --env ENV             Environment name as shown in env:<name>, a config dir path, or "current"
   --include-automated   Include scratch/SDK/near-empty sessions
   -n LIMIT, --limit LIMIT
+  --agents              --file also matches files a session's subagents touched

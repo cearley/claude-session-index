@@ -1,4 +1,4 @@
 usage: sessions "query" | sessions <command> [options] friction [-h] [--by {project,skill}]
                                                                 [--days DAYS]
-                                                                [--include-automated]
+                                                                [--include-automated] [--agents]
 sessions "query" | sessions <command> [options] friction: error: argument --by: invalid choice: 'model' (choose from project, skill)

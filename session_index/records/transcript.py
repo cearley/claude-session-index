@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from .base import TextEnum
 from .format import FormatSighting
+from .subagent import AgentCall
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -107,8 +108,27 @@ class SummaryTopic:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Snapshots:
+    """One transcript's per-session-table rows, written under one owner key: a session id, or a subagent's child
+    key (A2 D1, D3). `index_writers.write_snapshots` writes them."""
+
+    tools: dict[str, int]
+    agents: dict[str, int]
+    skills: dict[tuple[str, str], int]
+    models: tuple[ModelUsage, ...]
+    fts_content: str
+    fts_assistant_content: str
+    fts_summary_content: str
+    files: tuple[FileTouch, ...]
+    events: tuple[Event, ...]
+    activity_by_day: dict[str, int]
+    sightings: tuple[FormatSighting, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ParsedSession:
-    """One parsed transcript, shaped for the writers: the `sessions` row plus its snapshot tables' rows."""
+    """One parsed session transcript, shaped for the writers: the `sessions` row, its snapshot tables' rows and its
+    compaction-summary topics."""
 
     session_id: str
     project: str
@@ -128,7 +148,6 @@ class ParsedSession:
     duration_minutes: int | None
     active_minutes: int
     active_days: int
-    activity_by_day: dict[str, int]
     project_id: str | None
     project_display: str | None
     cwd: str | None
@@ -145,14 +164,6 @@ class ParsedSession:
     compaction_count: int
     parser_version: int
     file_hash: str
-    tools: dict[str, int]
-    agents: dict[str, int]
-    skills: dict[tuple[str, str], int]
-    models: tuple[ModelUsage, ...]
-    fts_content: str
-    fts_assistant_content: str
-    fts_summary_content: str
-    files: tuple[FileTouch, ...]
-    events: tuple[Event, ...]
+    snapshots: Snapshots
     topics: tuple[SummaryTopic, ...]
-    sightings: tuple[FormatSighting, ...]
+    agent_calls: tuple[AgentCall, ...]  # the transcript's Agent and Skill calls, for linking its children (A2)

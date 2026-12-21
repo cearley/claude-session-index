@@ -160,7 +160,7 @@ The two other places untyped values come in follow the same rule: check once, th
   ones. A handler's first line maps argparse's namespace to it, and the handler reads only the record after that:
 
   ```python
-  def _cmd_cost(args: argparse.Namespace) -> None:
+  def cmd_cost(args: argparse.Namespace) -> None:
       a = records.args_as(records.CostArgs, args)
       group = records.CostGrouping(a.by)  # a choices= option stays str; the handler makes the enum
   ```

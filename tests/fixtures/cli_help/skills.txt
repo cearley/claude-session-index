@@ -1,7 +1,8 @@
-usage: sessions "query" | sessions <command> [options] skills [-h] [skill_name]
+usage: sessions "query" | sessions <command> [options] skills [-h] [--agents] [skill_name]
 
 positional arguments:
   skill_name  Specific skill or slash command
 
 options:
   -h, --help  show this help message and exit
+  --agents    Also count subagents' calls, as their sessions'

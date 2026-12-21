@@ -26,6 +26,11 @@ class _StoreTuple(argparse.Action):
         setattr(namespace, self.dest, tuple(values) if isinstance(values, list) else values)
 
 
+def _add_agents_flag(sp: argparse.ArgumentParser, help_text: str) -> None:
+    """`--agents` (A2 D7): add the subagent transcripts' rows to their sessions'. Without it, sessions' own only."""
+    sp.add_argument("--agents", action="store_true", help=help_text)
+
+
 def _positive_days(value: str) -> int:
     """argparse type for --days: a whole number of days, at least 1."""
     try:
@@ -121,16 +126,19 @@ def build_parser(handlers: Mapping[str, Callable[[argparse.Namespace], None]]) -
     )
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.add_argument("-n", "--limit", type=int, default=20)
+    _add_agents_flag(sp, "--file also matches files a session's subagents touched")
     sp.set_defaults(func=handlers["find"])
 
     # tools
     sp = subparsers.add_parser("tools", help="Tool usage")
     sp.add_argument("tool_name", nargs="?", help="Specific tool")
+    _add_agents_flag(sp, "Also count subagents' calls, as their sessions'")
     sp.set_defaults(func=handlers["tools"])
 
     # skills
     sp = subparsers.add_parser("skills", help="Skill/slash-command usage")
     sp.add_argument("skill_name", nargs="?", help="Specific skill or slash command")
+    _add_agents_flag(sp, "Also count subagents' calls, as their sessions'")
     sp.set_defaults(func=handlers["skills"])
 
     # files
@@ -139,7 +147,13 @@ def build_parser(handlers: Mapping[str, Callable[[argparse.Namespace], None]]) -
     sp.add_argument("--session", metavar="ID", help="List files touched in one session")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     sp.add_argument("-n", "--limit", type=int, default=20)
+    _add_agents_flag(sp, "Also list subagents' touches, as their sessions'")
     sp.set_defaults(func=handlers["files"])
+
+    # agents (A2 D9)
+    sp = subparsers.add_parser("agents", help="A session's subagents as a tree")
+    sp.add_argument("session", metavar="ID", help="Session ID or prefix")
+    sp.set_defaults(func=handlers["agents"])
 
     # activity
     sp = subparsers.add_parser("activity", help="Active time by day/project (serves UC3)")
@@ -167,6 +181,7 @@ def build_parser(handlers: Mapping[str, Callable[[argparse.Namespace], None]]) -
     period.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
     sp.add_argument("--by", default="model", choices=[e.value for e in records.CostGrouping], help="Group by")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
+    _add_agents_flag(sp, "Also count subagents' tokens, in their sessions' buckets")
     sp.set_defaults(func=handlers["cost"])
 
     # friction (N8)
@@ -174,6 +189,7 @@ def build_parser(handlers: Mapping[str, Callable[[argparse.Namespace], None]]) -
     sp.add_argument("--by", default="project", choices=[e.value for e in records.FrictionGrouping], help="Group by")
     sp.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
+    _add_agents_flag(sp, "Also count a signal any of a session's subagents had")
     sp.set_defaults(func=handlers["friction"])
 
     # resume

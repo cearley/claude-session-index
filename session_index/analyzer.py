@@ -26,37 +26,19 @@ from typing import TypeVar
 
 try:
     from . import config, records
-    from .search import (
-        LAST_ACTIVE,
-        PROJECT_JOIN,
-        PROJECT_KEY,
-        PROJECT_LABEL,
-        Filters,
-        estimate_costs,
-        period_cutoff,
-        resolve_session_id,
-        usage_per_model,
-    )
+    from .search import estimate_costs, usage_per_model
+    from .search_filters import LAST_ACTIVE, PROJECT_JOIN, PROJECT_KEY, PROJECT_LABEL, Filters, period_cutoff
     from .sql import AnalyzerSQL, Template
     from .sql import connect as sql_connect
-    from .transcripts import readable
+    from .transcripts import context_session, readable
 except ImportError:
     import config
     import records
-    from search import (
-        LAST_ACTIVE,
-        PROJECT_JOIN,
-        PROJECT_KEY,
-        PROJECT_LABEL,
-        Filters,
-        estimate_costs,
-        period_cutoff,
-        resolve_session_id,
-        usage_per_model,
-    )
+    from search import estimate_costs, usage_per_model
+    from search_filters import LAST_ACTIVE, PROJECT_JOIN, PROJECT_KEY, PROJECT_LABEL, Filters, period_cutoff
     from sql import AnalyzerSQL, Template
     from sql import connect as sql_connect
-    from transcripts import readable
+    from transcripts import context_session, readable
 
 _Row = TypeVar("_Row", records.EnvTime, records.ModelTokens)
 _T = TypeVar("_T")
@@ -247,27 +229,15 @@ def extract_exchanges(
 
 
 def get_context(
-    session_id: str, query: str | None = None, limit: int = 10, db_path: Path | None = None
+    session_id: str, query: str | None = None, limit: int = 10, db_path: Path | None = None, *, child: str | None = None
 ) -> records.Context | records.ContextError:
-    """Get conversation context for a session: its info and its (matching) exchanges."""
-    if db_path is None:
-        db_path = config.get_db_path()
-
-    conn = sql_connect(db_path)
-
-    try:
-        resolved = resolve_session_id(conn, session_id)
-        row = None
-        if resolved is not None:
-            row = conn.execute(AnalyzerSQL.context_session, (resolved,)).fetchone()
-    finally:
-        conn.close()
-
-    if not row:
+    """Get conversation context for a session: its info and its (matching) exchanges; with `child` (an agent id,
+    a search hit's, A2 D8) that subagent's transcript's exchanges."""
+    db_path = db_path or config.get_db_path()
+    session_info = context_session(db_path, session_id, child=child)
+    if session_info is None:
         return records.ContextError(error=f"Session not found: {session_id}")
-
-    session_info = records.row_as(records.ContextSession, row)
-    with readable(db_path, session_info.file_path) as path:
+    with readable(db_path, session_info.file_path, child=child is not None) as path:
         exchanges = extract_exchanges(path or session_info.file_path, query=query, limit=limit)
     return records.Context(session=session_info, query=query, exchanges=exchanges, total_matches=len(exchanges))
 

@@ -8,208 +8,39 @@ entry point now points at cli.main too -- see pyproject.toml).
 """
 
 import json
-import os
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from types import MappingProxyType
-from typing import TYPE_CHECKING, cast
+from typing import Literal
 
 try:
-    from . import config, records
-    from .sql import SearchSQL, Template
+    from . import config, index_stats, records
+    from .search_filters import (
+        PROJECT_JOIN,
+        PROJECT_KEY,
+        PROJECT_LABEL,
+        Filters,
+        like_contains,
+        like_literal,
+        window_cutoff,
+    )
+    from .sql import SearchSQL, SubagentSQL, Template
     from .sql import connect as sql_connect
 except ImportError:
     import config
+    import index_stats
     import records
-    from sql import SearchSQL, Template
-    from sql import connect as sql_connect
-
-if TYPE_CHECKING:
-    from .indexer import SessionIndexer as Indexer
-
-
-# A session's last activity: the column every period filter (--week, --month,
-# --days) tests, so a long or resumed session counts in any window it was
-# active in, not only the one it started in.
-LAST_ACTIVE = "COALESCE(s.end_time, s.start_time)"
-
-# Project reports group by project identity (DOMAIN.md, Project), not the
-# legacy per-folder project_name, so folders that resolve to one project_id
-# land in one bucket. Rows from before project_id fall back to project_name.
-# The label is the project's name; without a projects row, the id's last path
-# segment (not the full path, which would put home paths in exports); without
-# an id, project_name. Queries using PROJECT_LABEL need PROJECT_JOIN.
-PROJECT_KEY = "COALESCE(s.project_id, s.project_name)"
-_ID_LAST_SEGMENT = "NULLIF(replace(s.project_id, rtrim(s.project_id, replace(s.project_id, '/', '')), ''), '')"
-PROJECT_LABEL = f"COALESCE(p.name, {_ID_LAST_SEGMENT}, s.project_name)"
-PROJECT_JOIN = "LEFT JOIN projects p ON p.project_id = s.project_id"
-
-# `--project <text>`: a substring of the legacy project_name, the raw folder,
-# or the project's name (so a label copied from a report works). The columns
-# are COALESCEd to '' and EXISTS is 0 or 1, so the condition is never NULL
-# and `NOT` of it is safe (`NULL OR FALSE` would be NULL, dropping the row).
-PROJECT_MATCH = (
-    "(COALESCE(s.project_name, '') LIKE ? OR COALESCE(s.project, '') LIKE ? OR EXISTS "
-    "(SELECT 1 FROM projects pm WHERE pm.project_id = s.project_id AND pm.name LIKE ?))"
-)
-
-
-def project_match_params(text: str) -> list[str]:
-    """PROJECT_MATCH's params for `--project <text>`."""
-    return [f"%{text}%"] * 3
-
-
-def _env_dir(path: str) -> str:
-    """An environment's config dir from a `source_env` (its `projects` dir)
-    or a user-given path: `~` expanded, trailing `/` and `/projects` dropped."""
-    p = os.path.expanduser(path).rstrip("/")
-    return p[: -len("/projects")] if p.endswith("/projects") else p
-
-
-def env_name(source_env: str) -> str:
-    """The name shown as `env:<name>`: `~/.claude-work/projects` -> `work`,
-    `~/.claude/projects` -> `claude`, any other dir -> its last segment."""
-    name = _env_dir(source_env).split("/")[-1]
-    if name.startswith(".claude-"):
-        return name[len(".claude-") :]
-    return "claude" if name == ".claude" else name
-
-
-def env_matches(source_env: str, env: str) -> bool:
-    """`--env` rule: a value containing `/` names one directory exactly;
-    anything else must equal the env name."""
-    if "/" in env:
-        return _env_dir(source_env) == _env_dir(env)
-    return env_name(source_env) == env
-
-
-def env_dirs(conn) -> list[str]:
-    """Sorted `source_env` values (projects dirs) that have indexed sessions."""
-    rows = conn.execute(SearchSQL.env_dirs).fetchall()
-    return sorted(r[0] for r in rows)
-
-
-def env_names(conn) -> list[str]:
-    """Sorted names of the environments that have indexed sessions."""
-    return sorted({env_name(d) for d in env_dirs(conn)})
-
-
-def env_condition(conn, env: str) -> tuple[str, list]:
-    """SQL condition (and its one param, a JSON array of the matched projects
-    dirs) keeping sessions from the environment(s) `env` names. `env` is
-    already resolved (see cli._resolve_env): a name, or an absolute config-dir
-    path; this does no validation. No match gives `[]`, which keeps nothing."""
-    matched = [d for d in env_dirs(conn) if env_matches(d, env)]
-    return Filters.CONDITIONS["env"], [json.dumps(matched)]
-
-
-class Filters:
-    """The WHERE clause shared by find(), activity(), cost(), friction(),
-    first_tool_audit(), memory_report() and analyzer.analytics(): an AND of
-    conditions taken only from CONDITIONS (the whitelist), with every value
-    a `?` parameter. Each method adds its condition only when given a value,
-    and returns the Filters, so calls chain. `where` fills a template's
-    `{where}` slot (sql.Template); pass `params` in the same order.
-
-    Every condition refers only to `s` (sessions), so it compiles in any
-    query that has `sessions s` in scope (the slot EXPLAIN test checks this)."""
-
-    CONDITIONS = MappingProxyType(
-        {
-            "not_automated": "COALESCE(s.is_automated, 0) = 0",
-            "client": "s.client LIKE ?",
-            "tag": "s.tags LIKE ?",
-            "tool": "s.session_id IN (SELECT session_id FROM session_tools WHERE tool_name LIKE ?)",
-            "agent": "s.session_id IN (SELECT session_id FROM session_agents WHERE agent_name LIKE ?)",
-            "skill": "s.session_id IN (SELECT session_id FROM session_skills WHERE skill_name LIKE ?)",
-            "file": (
-                "s.session_id IN (SELECT session_id FROM session_files"
-                " WHERE path LIKE ? ESCAPE '\\' OR rel_path LIKE ? ESCAPE '\\')"
-            ),
-            "project": PROJECT_MATCH,
-            "not_project": f"NOT {PROJECT_MATCH}",
-            "project_id": "s.project_id = ?",
-            "date": "s.start_time LIKE ?",
-            "active_since": f"{LAST_ACTIVE} >= ?",
-            "has_compaction": "s.has_compaction = ?",
-            "env": "s.source_env IN (SELECT value FROM json_each(?))",
-            "branch": "s.git_branch LIKE ?",
-        }
+    from search_filters import (
+        PROJECT_JOIN,
+        PROJECT_KEY,
+        PROJECT_LABEL,
+        Filters,
+        like_contains,
+        like_literal,
+        window_cutoff,
     )
-
-    def __init__(self) -> None:
-        self._conditions: list[str] = []
-        self.params: list = []
-
-    @property
-    def where(self) -> str:
-        return " AND ".join(self._conditions) or "1=1"
-
-    def copy(self) -> "Filters":
-        other = Filters()
-        other._conditions = list(self._conditions)
-        other.params = list(self.params)
-        return other
-
-    def add(self, name: str, *params) -> "Filters":
-        """Condition `name` (a CONDITIONS key; KeyError otherwise) with one
-        param per `?` in it (ValueError otherwise)."""
-        fragment = self.CONDITIONS[name]
-        if len(params) != fragment.count("?"):
-            raise ValueError(f"{name}: {len(params)} params for {fragment.count('?')} placeholders")
-        self._conditions.append(fragment)
-        self.params.extend(params)
-        return self
-
-    def _each(self, name: str, param) -> "Filters":
-        """`name` with `param` for every `?` in it."""
-        return self.add(name, *[param] * self.CONDITIONS[name].count("?"))
-
-    def value(self, name: str, value) -> "Filters":
-        """`name` with `value` as its param, unless value is None or ''."""
-        return self if value is None or value == "" else self.add(name, value)
-
-    def flag(self, name: str, value: bool | None) -> "Filters":
-        """`name` with 1 or 0, unless value is None."""
-        return self if value is None else self.add(name, 1 if value else 0)
-
-    def like(self, name: str, text: str | None) -> "Filters":
-        """`name` with `%text%` (wildcards in text left active), if text."""
-        return self._each(name, f"%{text}%") if text else self
-
-    def contains(self, name: str, text: str | None) -> "Filters":
-        """`name` with text as a literal substring (for `ESCAPE '\\'`), if text."""
-        return self._each(name, _like_contains(text)) if text else self
-
-    def prefix(self, name: str, text: str | None) -> "Filters":
-        """`name` with `text%`, if text."""
-        return self.add(name, f"{text}%") if text else self
-
-    def since(self, cutoff: str | None) -> "Filters":
-        """Sessions last active (LAST_ACTIVE) at or after `cutoff`, if given."""
-        return self.value("active_since", cutoff)
-
-    def automated(self, include: bool) -> "Filters":
-        """Leave automated sessions (N6) out unless `include`."""
-        return self if include else self.add("not_automated")
-
-    def env(self, conn, env: str | None) -> "Filters":
-        """Sessions from the environment(s) `env` names (env_condition), if given."""
-        return self.add("env", *env_condition(conn, env)[1]) if env else self
-
-
-def period_cutoff(days: int) -> str:
-    """The UTC cutoff for "the last `days` days", comparable with the stored
-    UTC (`Z`-suffixed) timestamps."""
-    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
-
-
-def _window_cutoff(week: bool, days: int | None) -> str | None:
-    """`--days N` wins, else `--week` means 7, else no window (None)."""
-    window = days or (7 if week else None)
-    return period_cutoff(window) if window else None
+    from sql import SearchSQL, SubagentSQL, Template
+    from sql import connect as sql_connect
 
 
 class AmbiguousSessionId(LookupError):
@@ -220,16 +51,6 @@ class AmbiguousSessionId(LookupError):
         self.matches = matches
         shown = ", ".join(matches[:5]) + (", ..." if len(matches) > 5 else "")
         super().__init__(f"Ambiguous session ID '{prefix}' matches {len(matches)} sessions: {shown}")
-
-
-def _like_contains(text: str) -> str:
-    """A LIKE pattern matching `text` as a literal substring: `%`, `_` and the
-    escape character itself are escaped. Pair it with `ESCAPE '\\'`."""
-    return "%" + _like_literal(text) + "%"
-
-
-def _like_literal(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 FULL_SESSION_ID_LEN = 36  # a UUID; shorter IDs are treated as prefixes
@@ -245,7 +66,7 @@ def resolve_session_id(conn: sqlite3.Connection, sid: str) -> str | None:
         return sid
     rows = conn.execute(
         SearchSQL.session_ids_with_prefix,
-        (_like_literal(sid) + "%",),
+        (like_literal(sid) + "%",),
     ).fetchall()
     matches = [r[0] for r in rows]
     if sid in matches:
@@ -295,6 +116,9 @@ def _escape_fts_query(query: str) -> str:
     return " ".join(tokens)
 
 
+# Which rows the --agents queries read (A2 D7): sessions' own, or with their children's added.
+Owner = Literal["own", "agents"]
+
 _USAGE_SUMS = """
     SUM(sm.input_tokens) AS input_tokens,
     SUM(sm.output_tokens) AS output_tokens,
@@ -303,6 +127,66 @@ _USAGE_SUMS = """
     SUM(sm.input_tokens + sm.output_tokens + sm.cache_creation_input_tokens
         + sm.cache_read_input_tokens) AS total_tokens
 """
+
+# `--agents` (A2 D7): each per-session table's {owner} fill, the table itself ("own") or its rows summed per owner
+# ("agents"), a child's rows counted as its session's; and in _SIGNALS friction's {signals}, which with --agents also
+# counts a signal any of the session's children had. A row with no session_subagents entry keeps its child key, so
+# `sessions` drops it.
+_OWNER = {
+    "tools": {
+        "own": "session_tools",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.tool_name,"
+        " SUM(t.use_count) AS use_count"
+        " FROM session_tools t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
+        " GROUP BY COALESCE(sub.session_id, t.session_id), t.tool_name)",
+    },
+    "skills": {
+        "own": "session_skills",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.skill_name, t.source,"
+        " SUM(t.use_count) AS use_count"
+        " FROM session_skills t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
+        " GROUP BY COALESCE(sub.session_id, t.session_id), t.skill_name, t.source)",
+    },
+    "files": {
+        "own": "session_files",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.path, MIN(t.rel_path) AS rel_path,"
+        " t.op, SUM(t.count) AS count, MIN(t.first_ts) AS first_ts, MAX(t.last_ts) AS last_ts"
+        " FROM session_files t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
+        " GROUP BY COALESCE(sub.session_id, t.session_id), t.path, t.op)",
+    },
+    "models": {
+        "own": "session_models",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.model,"
+        " SUM(t.messages) AS messages, SUM(t.input_tokens) AS input_tokens, SUM(t.output_tokens) AS output_tokens,"
+        " SUM(t.cache_creation_input_tokens) AS cache_creation_input_tokens,"
+        " SUM(t.cache_read_input_tokens) AS cache_read_input_tokens"
+        " FROM session_models t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
+        " GROUP BY COALESCE(sub.session_id, t.session_id), t.model)",
+    },
+}
+_SIGNALS = {
+    "own": "SUM(s.interrupts > 0) AS interrupted, SUM(s.tool_errors > 0) AS tool_errored,"
+    " SUM(s.ask_user_questions > 0) AS asked_user",
+    "agents": "SUM(s.interrupts > 0 OR EXISTS (SELECT 1 FROM session_subagents c"
+    " WHERE c.session_id = s.session_id AND c.interrupts > 0)) AS interrupted,"
+    " SUM(s.tool_errors > 0 OR EXISTS (SELECT 1 FROM session_subagents c"
+    " WHERE c.session_id = s.session_id AND c.tool_errors > 0)) AS tool_errored,"
+    " SUM(s.ask_user_questions > 0 OR EXISTS (SELECT 1 FROM session_subagents c"
+    " WHERE c.session_id = s.session_id AND c.ask_user_questions > 0)) AS asked_user",
+}
+
+
+def _owned(table: str) -> dict[str, dict[str, str]]:
+    """A query's choices that differ only in its {owner} fill: "own" or "agents"."""
+    return {who: {"owner": rows} for who, rows in _OWNER[table].items()}
+
+
+def _by_owner(
+    by: Mapping[str, Mapping[str, str]], fills: Mapping[str, str], slot: str = "owner"
+) -> dict[str, dict[str, str]]:
+    """Choices "<by key>|<own or agents>": each `--by` fill with each "own"/"agents" fill of `slot`."""
+    return {f"{key}|{who}": {**parts, slot: frag} for key, parts in by.items() for who, frag in fills.items()}
+
 
 # Whitelist maps (A0): a `--by` key -> the fragments it puts in the query's
 # slots. sql.Template rejects any other key, and checks that each key fills
@@ -351,11 +235,15 @@ _COST_BY = {
         "order_by": "label DESC",
     },
 }
-_COST = Template(SearchSQL.cost, fixed={"usage_sums": _USAGE_SUMS, "project_join": PROJECT_JOIN}, choices=_COST_BY)
+_COST = Template(
+    SearchSQL.cost,
+    fixed={"usage_sums": _USAGE_SUMS, "project_join": PROJECT_JOIN},
+    choices=_by_owner(_COST_BY, _OWNER["models"]),
+)
 _COST_PER_MODEL = Template(
     SearchSQL.cost_per_model,
     fixed={"usage_sums": _USAGE_SUMS},
-    choices={group: {"col": parts["col"]} for group, parts in _COST_BY.items()},
+    choices=_by_owner({group: {"col": parts["col"]} for group, parts in _COST_BY.items()}, _OWNER["models"]),
 )
 
 # `sessions friction` (N8). A session with several skills counts once under
@@ -376,9 +264,26 @@ _FRICTION_BY = {
         "order_by": "session_count DESC, label",
     },
 }
-_FRICTION = Template(SearchSQL.friction, fixed={"project_join": PROJECT_JOIN}, choices=_FRICTION_BY)
+_FRICTION = Template(
+    SearchSQL.friction, fixed={"project_join": PROJECT_JOIN}, choices=_by_owner(_FRICTION_BY, _SIGNALS, "signals")
+)
+_TOOL_SESSIONS = Template(SearchSQL.sessions_using_tool, choices=_owned("tools"))
+_TOP_TOOLS = Template(SearchSQL.top_tools, choices=_owned("tools"))
+_SKILL_SESSIONS = Template(SearchSQL.sessions_using_skill, choices=_owned("skills"))
+_TOP_SKILLS = Template(SearchSQL.top_skills, choices=_owned("skills"))
+_SESSION_FILES = Template(SearchSQL.files_in_session, choices=_owned("files"))
+_PATH_SESSIONS = Template(SearchSQL.sessions_touching_path, choices=_owned("files"))
 
 _FIND = Template(SearchSQL.find_sessions)
+# A2 D8: search maps a child's match through session_subagents; a DB short of step 17 has none to map.
+_SEARCH_CHILDREN = {
+    "children": {"children": "session_subagents"},
+    "none": {
+        "children": "(SELECT NULL AS agent_key, NULL AS session_id, NULL AS agent_id, NULL AS agent_type,"
+        " NULL AS description WHERE 0)"
+    },
+}
+_SEARCH = Template(SearchSQL.search_content, choices=_SEARCH_CHILDREN)
 _FIRST_TOOL_AUDIT = Template(SearchSQL.first_tool_audit)
 _MEMORY_REPORT = Template(SearchSQL.memory_report)
 
@@ -399,9 +304,12 @@ def _estimate_cost(row: records.BucketModelUsage, rates: Mapping[str, float]) ->
     ) / 1_000_000
 
 
-def usage_per_model(conn: sqlite3.Connection, group: str, filters: Filters) -> list[records.BucketModelUsage]:
-    """Token sums per (bucket, model) pair under `filters`, bucketed as `sessions cost --by group`."""
-    sql = _COST_PER_MODEL.render(filters, group)
+def usage_per_model(
+    conn: sqlite3.Connection, group: str, filters: Filters, owner: Owner = "own"
+) -> list[records.BucketModelUsage]:
+    """Token sums per (bucket, model) pair under `filters`, bucketed as `sessions cost --by group`; `owner` is
+    "agents" to add children's rows to their sessions' (SessionSearch._owner)."""
+    sql = _COST_PER_MODEL.render(filters, f"{group}|{owner}")
     return records.rows_as(records.BucketModelUsage, conn.execute(sql, filters.params))
 
 
@@ -430,8 +338,11 @@ def _role_filter(mine: bool, claude: bool) -> str | None:
 
 
 class SessionSearch:
-    def __init__(self, db_path: Path | None = None):
+    def __init__(self, db_path: Path | None = None, *, agents: bool = False):
+        """`agents` (`--agents`, A2 D7): tools, skills, files, `find --file`, cost and friction add each subagent
+        transcript's rows to its session's. Without it, they read sessions' own rows only."""
         self.db_path = db_path or config.get_db_path()
+        self.agents = agents
         self.conn: sqlite3.Connection | None = None
 
     @property
@@ -457,40 +368,48 @@ class SessionSearch:
         By default searches every role (user/assistant/summary -- N1, fixes G1).
         `mine` restricts to the user's own text, `claude` to Claude's replies; both
         can't narrow at once, so if both are set the restriction is dropped (same
-        as neither). One result per session: the best-ranked matching role wins,
-        and `matched_in` says which role that was. Automated sessions are left
-        out unless `include_automated`.
+        as neither). One result per session: the best-ranked match across the
+        session and its subagents wins (A2 D8); `matched_in` says which role, and
+        `agent` which child, if any. `mine` leaves children out. Automated
+        sessions are left out unless `include_automated`.
         """
         fts_query = _escape_fts_query(query)
         if not fts_query:
             return []
         role = _role_filter(mine, claude)
-        # Overfetch: several roles of the same session can match: only the first
-        # (best-ranked) is kept, so the candidate pool must be wider than `limit`.
-        params = [fts_query, role, role, 1 if include_automated else 0, limit * 4]
-
-        matches: list[records.ContentMatch] = []
-        seen: set[str] = set()
-        for match in records.rows_as(records.ContentMatch, self.db.execute(SearchSQL.search_content, params)):
-            if match.session_id in seen:
-                continue
-            seen.add(match.session_id)
-            matches.append(match)
-            if len(matches) >= limit:
-                break
+        own_only = 1 if mine else 0  # --mine, even with --claude: a child's prompts are Claude's (A2 D8)
+        params = [fts_query, role, role, own_only, 1 if include_automated else 0, limit]
+        children = "children" if self.db.execute(SubagentSQL.has_subagent_table).fetchone() else "none"
+        matches = records.rows_as(records.ContentMatch, self.db.execute(_SEARCH.render(choice=children), params))
+        rowids = json.dumps([m.content_rowid for m in matches])
+        snippets = {
+            r.content_rowid: r.snippet
+            for r in records.rows_as(
+                records.ContentSnippet, self.db.execute(SearchSQL.search_snippets, (fts_query, rowids))
+            )
+        }
 
         results: list[records.SearchHit] = []
         for match in matches:
-            srow = self.db.execute(
-                SearchSQL.search_result_session,
-                (match.session_id,),
-            ).fetchone()
+            srow = self.db.execute(SearchSQL.search_result_session, (match.owner_id,)).fetchone()
             if not srow:
                 continue
             session = records.row_as(records.SearchSession, srow)
-            topics = self._get_topics(session.session_id)
+            agent = (
+                records.AgentRef(
+                    agent_id=match.agent_id, agent_type=match.agent_type, description=match.agent_description
+                )
+                if match.agent_id
+                else None
+            )
             results.append(
-                records.SearchHit(session=session, snippet=match.snippet, matched_in=match.role, topics=topics)
+                records.SearchHit(
+                    session=session,
+                    snippet=snippets.get(match.content_rowid, ""),
+                    matched_in=match.role,
+                    topics=self._get_topics(session.session_id),
+                    agent=agent,
+                )
             )
         return results
 
@@ -514,7 +433,7 @@ class SessionSearch:
         include_automated: bool = False,
         limit: int = 20,
     ) -> list[records.FoundSession]:
-        """Filter sessions by various criteria."""
+        """Filter sessions by various criteria; with `agents`, `file` also matches a child's touches (A2 D7)."""
         f = (
             Filters()
             .automated(include_automated)
@@ -523,11 +442,11 @@ class SessionSearch:
             .like("tool", tool)
             .like("agent", agent)
             .like("skill", skill)
-            .contains("file", file)
+            .contains("file_agents" if self._owner() == "agents" else "file", file)
             .like("project", project)
             .value("project_id", project_id)
             .prefix("date", date)
-            .since(_window_cutoff(week, days))
+            .since(window_cutoff(week, days))
             .like("not_project", exclude_project)
             .flag("has_compaction", has_compaction)
             .env(self.db, env)
@@ -558,56 +477,53 @@ class SessionSearch:
         return self.find(limit=n, env=env, include_automated=include_automated)
 
     def stats(self) -> records.DbStats | records.StatsUnavailable:
-        """Get overall statistics."""
-        try:
-            from session_index.indexer import SessionIndexer
-        except ImportError:
-            try:
-                from .indexer import SessionIndexer
-            except ImportError:
-                try:
-                    from session_indexer import SessionIndexer
-                except ImportError:
-                    return records.StatsUnavailable(error="SessionIndexer not available")
-        indexer = cast("Indexer", SessionIndexer(self.db_path))  # the last fallback may not resolve
-        indexer.conn = self.db
-        return indexer.get_stats()
+        """Get overall statistics (`index_stats.db_stats` on this connection)."""
+        return index_stats.db_stats(self.db)
+
+    def _owner(self) -> Owner:
+        """The {owner} choice: "agents" (`--agents`, A2 D7) adds children's rows to their sessions', "own" reads
+        sessions' own rows. A DB short of schema step 17 has no children, so it is always "own"."""
+        return "agents" if self.agents and self.db.execute(SubagentSQL.has_subagent_table).fetchone() else "own"
 
     def sessions_using_tool(self, tool_name: str, limit: int = 20) -> list[records.ToolSession]:
         """Sessions using a tool whose name contains `tool_name`, most uses first."""
-        return records.rows_as(
-            records.ToolSession, self.db.execute(SearchSQL.sessions_using_tool, (f"%{tool_name}%", limit))
-        )
+        sql = _TOOL_SESSIONS.render(choice=self._owner())
+        return records.rows_as(records.ToolSession, self.db.execute(sql, (f"%{tool_name}%", limit)))
 
     def top_tools(self, limit: int = 20) -> list[records.ToolTotal]:
         """The most-used tools across all sessions."""
-        return records.rows_as(records.ToolTotal, self.db.execute(SearchSQL.top_tools, (limit,)))
+        sql = _TOP_TOOLS.render(choice=self._owner())
+        return records.rows_as(records.ToolTotal, self.db.execute(sql, (limit,)))
 
     def sessions_using_skill(self, skill_name: str, limit: int = 20) -> list[records.SkillSession]:
         """Sessions using a skill/slash command whose name contains `skill_name`, most uses first."""
-        return records.rows_as(
-            records.SkillSession, self.db.execute(SearchSQL.sessions_using_skill, (f"%{skill_name}%", limit))
-        )
+        sql = _SKILL_SESSIONS.render(choice=self._owner())
+        return records.rows_as(records.SkillSession, self.db.execute(sql, (f"%{skill_name}%", limit)))
 
     def top_skills(self, limit: int = 20) -> list[records.SkillTotal]:
         """The most-used skills/slash commands across all sessions."""
-        return records.rows_as(records.SkillTotal, self.db.execute(SearchSQL.top_skills, (limit,)))
+        sql = _TOP_SKILLS.render(choice=self._owner())
+        return records.rows_as(records.SkillTotal, self.db.execute(sql, (limit,)))
 
     def files_in_session(self, session_id: str) -> list[records.SessionFile]:
-        """Everything one session touched (N2, fixes G2, serves UC2), whatever
-        the session's automated flag."""
-        return records.rows_as(records.SessionFile, self.db.execute(SearchSQL.files_in_session, (session_id,)))
+        """Everything one session touched (N2, fixes G2, serves UC2), whatever the session's automated flag; with
+        `agents`, a child's touches of a file merge into its session's row (counts summed, first and last times)."""
+        sql = _SESSION_FILES.render(choice=self._owner())
+        return records.rows_as(records.SessionFile, self.db.execute(sql, (session_id,)))
 
     def sessions_touching_path(
-        self, path_substring: str | None = None, limit: int = 20, include_automated: bool = False
+        self,
+        path_substring: str | None = None,
+        limit: int = 20,
+        include_automated: bool = False,
     ) -> list[records.FileMatch]:
         """Sessions that touched a path containing `path_substring` (every
         path if None), newest first (N2, fixes G2, serves UC2). Automated
         sessions are left out unless `include_automated`."""
-        like = _like_contains(path_substring) if path_substring else "%"
+        like = like_contains(path_substring) if path_substring else "%"
+        sql = _PATH_SESSIONS.render(choice=self._owner())
         return records.rows_as(
-            records.FileMatch,
-            self.db.execute(SearchSQL.sessions_touching_path, (like, like, 1 if include_automated else 0, limit)),
+            records.FileMatch, self.db.execute(sql, (like, like, 1 if include_automated else 0, limit))
         )
 
     def activity(
@@ -644,12 +560,15 @@ class SessionSearch:
         four usage sums, session_count and cache_hit_rate (cache_read / (cache_read + input), None when both
         are 0). With a non-empty price_table, rows also get estimated_cost (None if none of the bucket's
         models is priced) and unpriced_models; without one, both are None. `since` filters on the session's
-        last activity (LAST_ACTIVE)."""
+        last activity (LAST_ACTIVE). With `agents`, children's tokens are in their sessions' buckets, priced too."""
         group = by if by in _COST_BY else records.CostGrouping.MODEL
         f = Filters().since(since).automated(include_automated)
-        costs, unpriced = estimate_costs(usage_per_model(self.db, group, f), price_table) if price_table else ({}, {})
+        owner = self._owner()
+        per_model = usage_per_model(self.db, group, f, owner) if price_table else []
+        costs, unpriced = estimate_costs(per_model, price_table) if price_table else ({}, {})
         lines: list[records.CostLine] = []
-        for r in records.rows_as(records.CostRow, self.db.execute(_COST.render(f, group), [*f.params, limit])):
+        sql = _COST.render(f, f"{group}|{owner}")
+        for r in records.rows_as(records.CostRow, self.db.execute(sql, [*f.params, limit])):
             denom = r.cache_read_input_tokens + r.input_tokens
             rate = r.cache_read_input_tokens / denom if denom else None
             usd = costs.get(r.group_key)
@@ -670,10 +589,12 @@ class SessionSearch:
         `session_count`. Skill buckets join through session_skills, so each
         session is counted once per skill it used. Rows not re-parsed since
         N8 (counts still NULL) are left out. `since` filters on the session's
-        last activity (LAST_ACTIVE)."""
+        last activity (LAST_ACTIVE). With `agents`, a session has a signal any of its children had; buckets
+        stay the session's."""
         group = by if by in _FRICTION_BY else records.FrictionGrouping.PROJECT
         f = Filters().since(since).automated(include_automated)
-        return records.rows_as(records.FrictionRow, self.db.execute(_FRICTION.render(f, group), [*f.params, limit]))
+        sql = _FRICTION.render(f, f"{group}|{self._owner()}")
+        return records.rows_as(records.FrictionRow, self.db.execute(sql, [*f.params, limit]))
 
     def first_tool_audit(
         self,
@@ -695,7 +616,7 @@ class SessionSearch:
         edited = 1 if before_edit else 0
         cursor = self.db.execute(
             _FIRST_TOOL_AUDIT.render(f),
-            [within, _like_contains(match), edited, edited, *f.params, limit],
+            [within, like_contains(match), edited, edited, *f.params, limit],
         )
         return records.rows_as(records.FirstToolMiss, cursor)
 
@@ -713,7 +634,7 @@ class SessionSearch:
         first. `since` filters on the session's last activity (end_time,
         else start_time)."""
         f = Filters().since(since).automated(include_automated)
-        pattern = _like_contains(match)
+        pattern = like_contains(match)
         return records.rows_as(
             records.MemoryUse, self.db.execute(_MEMORY_REPORT.render(f), [pattern, pattern, within, *f.params])
         )

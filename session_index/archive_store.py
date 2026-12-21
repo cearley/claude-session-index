@@ -20,10 +20,10 @@ from typing import BinaryIO
 
 try:
     from .records import ArchiveFile
-    from .search import env_name
+    from .search_filters import env_name
 except ImportError:  # script mode: session_index/ itself on sys.path
     from records import ArchiveFile
-    from search import env_name
+    from search_filters import env_name
 
 TMP_PREFIX = ".tmp-"
 LOCK_SUFFIX = ".lock"

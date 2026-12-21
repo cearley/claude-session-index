@@ -30,12 +30,17 @@ adding branches to.
 | `session_index/parsing.py::scan_transcript` (new) | n/a | — | 78 | — |
 
 **A0 step 3** (2026-12-18, Phase 4): `search.py::find` drops from 19
-(20 at P0's baseline) to 1. Its WHERE-building moved into `search.Filters`
+(20 at P0's baseline) to 1. Its WHERE-building moved into `search.Filters` (now `search_filters.Filters`, A2 group 0)
 (chained, one whitelisted condition per call) and its SELECT into
 `sql/search.sql`. On the same pass: `cost` 9 → 5, `activity` 8 → 1,
 `friction` 4 → 1, `first_tool_audit` 5 → 1, `memory_report` 3 → 0, `search`
 11 → 10. `analyzer.py::analytics` goes 8 → 9 because `_analytics_filters`
 (5) is now inlined as one `Filters` chain.
+
+**A2 group 0** (2026-12-20, Phase 4, `refactor:`): `_parse_session` drops from 24 to 2 and leaves the list. Its
+read and scan moved to `transcript_scan.py` (`read_entries` 4, `scan` 1), which a subagent parse shares, and its
+client detection to `_detect_client` (7). `cli.py::format_result` drops from 16 to 7, its metadata line moved to
+`_meta_parts` (5). Both leave `lint-baseline.json`'s complexipy list. `scan_transcript` (78) is still not touched.
 
 **A1 group 0** (2026-12-19, Phase 4, `refactor:` commit `593457e`):
 `backfill_all` drops from 24 to 8 and `index_incremental` from 24 to 1.
@@ -211,6 +216,18 @@ Keep each entry until it ships or is explicitly dropped.
   archive holds sidecar copies but no transcript copy is never pruned. Rare
   (it needs a transcript row deleted by hand, or a sidecar copied without
   its transcript), and it errs on the side of keeping.
+
+### A2 `--agents` follow-up (from review)
+
+- **`files --session <id> --agents` reads all of `session_files`.** The
+  `--agents` fill sums every row per owner before the outer `session_id = ?`
+  filter, and that filter is on a `COALESCE` column, so no index helps (the
+  default looks the session up by primary key). About 100 ms on the live
+  copy (Dec 2026); it grows with every session's file rows. A fix is a
+  dedicated template filtering inside the derived table
+  (`t.session_id = ? OR t.session_id LIKE ? || '/%'`), with a second
+  parameter. The other fills aggregate tables their default queries already
+  scan.
 
 ## After this phase
 
