@@ -133,7 +133,7 @@ When a transcript records request shapes, the system SHALL record, at the first 
 - Source: `tests/test_footprint_shape.py::test_shape_at_first_turn` (written in this change)
 
 ### Requirement: Changes of request shape
-A turn whose shape differs from the previous turn's SHALL get a `tool_def` piece only for each tool that is new or whose definition changed, and a `system` piece only when the system prompt changed. Removed tools SHALL add no piece.
+A turn whose shape differs from that of the last turn whose shape is known SHALL get a `tool_def` piece only for each tool that is new or whose definition changed, and a `system` piece only when the system prompt changed. Removed tools SHALL add no piece.
 
 #### Scenario: Only the change of a later shape
 - **WHEN** turn 4's request uses a shape that adds two MCP tools to turn 3's and keeps the same system prompt

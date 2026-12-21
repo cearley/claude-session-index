@@ -146,3 +146,8 @@ def clean_user_text(entry: dict[str, object]) -> str | None:
     if classified.kind in (EntryKind.REAL, EntryKind.SLASH_COMMAND):
         return classified.text
     return None
+
+
+def entry_kind(entry: dict[str, object]) -> EntryKind:
+    """`classify_user_entry`'s kind for a user entry, typed for callers that read only the kind (the A3 footprint)."""
+    return classify_user_entry(entry).kind

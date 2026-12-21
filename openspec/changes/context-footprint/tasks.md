@@ -39,17 +39,17 @@ registration, the work stops and the question goes back to the user. Registratio
 
 ## 2. The pure pass (commit 2, `feat:`)
 
-- [ ] 2.1 Add `records/footprint.py` (`Turn`, `Piece`, `Footprint`, `PieceKind`) and
+- [x] 2.1 Add `records/footprint.py` (`Turn`, `Piece`, `Footprint`, `PieceKind`) and
   `session_index/footprint_shape.py::measure` (D2, D3), with turns only. Verify the spec's "Turns and context size"
   scenarios in `tests/test_footprint_shape.py`.
-- [ ] 2.2 Add pieces and their assignment (D3, D5, D6). Verify the spec's "Footprint pieces and the turn they go
+- [x] 2.2 Add pieces and their assignment (D3, D5, D6). Verify the spec's "Footprint pieces and the turn they go
   into", "Which turn a piece goes into", "Kinds of …" and "Inline reminders and what isn't measured" scenarios,
   each meta rule with a fixture shaped like a real entry (field set and text copied from a live transcript, with
   the text shortened).
-- [ ] 2.3 Add request shapes (D4). Verify the spec's "Fixed overhead from request shapes" and "Changes of request
+- [x] 2.3 Add request shapes (D4). Verify the spec's "Fixed overhead from request shapes" and "Changes of request
   shape" scenarios, plus a turn whose shape hash is undefined getting no shape pieces and a turn whose request
   has a non-main `querySource` getting its shape.
-- [ ] 2.4 Check the parsing boundary: `footprint_shape` imports only `records`, `text` and the stdlib, and every
+- [x] 2.4 Check the parsing boundary: `footprint_shape` imports only `records`, `text` and the stdlib, and every
   function in it is under the complexity threshold. Verify with
   `tests/test_footprint_shape.py::test_footprint_shape_imports_only_records_text_and_stdlib` (as
   `test_subagent_shape.py` has) and `just lint`.

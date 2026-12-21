@@ -1,7 +1,7 @@
 """Typed records for query results, the checked row mapping, and closed string sets (docs/TYPES.md).
 
-Split by area (archive, args, base, format, search, analyzer, transcript, subagent, settings); every name is re-exported
-here, so callers write `records.X`.
+Split by area (archive, args, base, footprint, format, search, analyzer, transcript, subagent, settings); every
+name is re-exported here, so callers write `records.X`.
 Standard library only, so the script-mode import fallbacks keep working."""
 
 from .analyzer import (
@@ -59,6 +59,7 @@ from .base import (
     row_as,
     rows_as,
 )
+from .footprint import Footprint, Piece, PieceKind, Turn
 from .format import DriftRow, FormatCoverage, FormatKind, FormatSighting, ObservationRow
 from .search import (
     ActivityRow,
@@ -149,6 +150,7 @@ __all__ = [
     "FindArgs",
     "FindSession",
     "FirstToolMiss",
+    "Footprint",
     "FormatCoverage",
     "FormatKind",
     "FormatSighting",
@@ -166,6 +168,8 @@ __all__ = [
     "Overview",
     "ParsedChild",
     "ParsedSession",
+    "Piece",
+    "PieceKind",
     "Priced",
     "ProjectTime",
     "PruneCandidate",
@@ -198,6 +202,7 @@ __all__ = [
     "TopicEntry",
     "TopicsArgs",
     "TranscriptFacts",
+    "Turn",
     "args_as",
     "check_columns",
     "row_as",
