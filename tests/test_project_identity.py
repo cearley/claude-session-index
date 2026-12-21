@@ -1,6 +1,6 @@
 """Unit tests for resolve_project_identity (F5, fixes B6/G6)."""
 
-from session_index.indexer import resolve_project_identity
+from session_index.project_identity import resolve_project_identity
 
 
 def test_uses_git_root_when_cwd_is_nested_inside_a_repo(tmp_path):

@@ -17,7 +17,8 @@ from session_index import analyzer, records, resume, sql
 from session_index.indexer import SessionIndexer
 from session_index.parsing import scan_transcript
 from session_index.records import TextEnum, check_columns, row_as, rows_as
-from session_index.search import Filters, SessionSearch
+from session_index.search import SessionSearch
+from session_index.search_filters import Filters
 from tests.conftest import copy_fixture
 
 

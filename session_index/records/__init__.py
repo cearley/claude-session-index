@@ -86,9 +86,19 @@ from .search import (
     TopicEntry,
 )
 from .settings import Config
-from .transcript import Event, EventKind, FileTouch, ModelUsage, ParsedSession, SummaryTopic, TranscriptFacts
+from .transcript import (
+    Event,
+    EventKind,
+    FileTouch,
+    ModelUsage,
+    ParsedSession,
+    Snapshots,
+    SummaryTopic,
+    TranscriptFacts,
+)
 
 __all__ = [
+    "DISPATCH_KEYS",
     "ActivityArgs",
     "ActivityDim",
     "ActivityFormat",
@@ -106,7 +116,6 @@ __all__ = [
     "ContentMatch",
     "Context",
     "ContextArgs",
-    "DoctorFormatArgs",
     "ContextError",
     "ContextSession",
     "CopyState",
@@ -114,10 +123,10 @@ __all__ = [
     "CostGrouping",
     "CostLine",
     "CostRow",
-    "DISPATCH_KEYS",
     "DateRange",
     "DayTrend",
     "DbStats",
+    "DoctorFormatArgs",
     "DriftRow",
     "EnvTime",
     "Event",
@@ -146,8 +155,8 @@ __all__ = [
     "Overview",
     "ParsedSession",
     "Priced",
-    "PruneCandidate",
     "ProjectTime",
+    "PruneCandidate",
     "RebuildCandidate",
     "RecentArgs",
     "ReportMemoryArgs",
@@ -161,6 +170,7 @@ __all__ = [
     "SkillTotal",
     "SkillUse",
     "SkillsArgs",
+    "Snapshots",
     "StatsArgs",
     "StatsUnavailable",
     "StatusFile",

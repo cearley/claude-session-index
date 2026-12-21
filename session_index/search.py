@@ -7,209 +7,38 @@ cli.py is the only CLI built on top of it (the standalone `session-search`
 entry point now points at cli.main too -- see pyproject.toml).
 """
 
-import json
-import os
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from types import MappingProxyType
-from typing import TYPE_CHECKING, cast
 
 try:
-    from . import config, records
+    from . import config, index_stats, records
+    from .search_filters import (
+        PROJECT_JOIN,
+        PROJECT_KEY,
+        PROJECT_LABEL,
+        Filters,
+        like_contains,
+        like_literal,
+        window_cutoff,
+    )
     from .sql import SearchSQL, Template
     from .sql import connect as sql_connect
 except ImportError:
     import config
+    import index_stats
     import records
+    from search_filters import (
+        PROJECT_JOIN,
+        PROJECT_KEY,
+        PROJECT_LABEL,
+        Filters,
+        like_contains,
+        like_literal,
+        window_cutoff,
+    )
     from sql import SearchSQL, Template
     from sql import connect as sql_connect
-
-if TYPE_CHECKING:
-    from .indexer import SessionIndexer as Indexer
-
-
-# A session's last activity: the column every period filter (--week, --month,
-# --days) tests, so a long or resumed session counts in any window it was
-# active in, not only the one it started in.
-LAST_ACTIVE = "COALESCE(s.end_time, s.start_time)"
-
-# Project reports group by project identity (DOMAIN.md, Project), not the
-# legacy per-folder project_name, so folders that resolve to one project_id
-# land in one bucket. Rows from before project_id fall back to project_name.
-# The label is the project's name; without a projects row, the id's last path
-# segment (not the full path, which would put home paths in exports); without
-# an id, project_name. Queries using PROJECT_LABEL need PROJECT_JOIN.
-PROJECT_KEY = "COALESCE(s.project_id, s.project_name)"
-_ID_LAST_SEGMENT = "NULLIF(replace(s.project_id, rtrim(s.project_id, replace(s.project_id, '/', '')), ''), '')"
-PROJECT_LABEL = f"COALESCE(p.name, {_ID_LAST_SEGMENT}, s.project_name)"
-PROJECT_JOIN = "LEFT JOIN projects p ON p.project_id = s.project_id"
-
-# `--project <text>`: a substring of the legacy project_name, the raw folder,
-# or the project's name (so a label copied from a report works). The columns
-# are COALESCEd to '' and EXISTS is 0 or 1, so the condition is never NULL
-# and `NOT` of it is safe (`NULL OR FALSE` would be NULL, dropping the row).
-PROJECT_MATCH = (
-    "(COALESCE(s.project_name, '') LIKE ? OR COALESCE(s.project, '') LIKE ? OR EXISTS "
-    "(SELECT 1 FROM projects pm WHERE pm.project_id = s.project_id AND pm.name LIKE ?))"
-)
-
-
-def project_match_params(text: str) -> list[str]:
-    """PROJECT_MATCH's params for `--project <text>`."""
-    return [f"%{text}%"] * 3
-
-
-def _env_dir(path: str) -> str:
-    """An environment's config dir from a `source_env` (its `projects` dir)
-    or a user-given path: `~` expanded, trailing `/` and `/projects` dropped."""
-    p = os.path.expanduser(path).rstrip("/")
-    return p[: -len("/projects")] if p.endswith("/projects") else p
-
-
-def env_name(source_env: str) -> str:
-    """The name shown as `env:<name>`: `~/.claude-work/projects` -> `work`,
-    `~/.claude/projects` -> `claude`, any other dir -> its last segment."""
-    name = _env_dir(source_env).split("/")[-1]
-    if name.startswith(".claude-"):
-        return name[len(".claude-") :]
-    return "claude" if name == ".claude" else name
-
-
-def env_matches(source_env: str, env: str) -> bool:
-    """`--env` rule: a value containing `/` names one directory exactly;
-    anything else must equal the env name."""
-    if "/" in env:
-        return _env_dir(source_env) == _env_dir(env)
-    return env_name(source_env) == env
-
-
-def env_dirs(conn) -> list[str]:
-    """Sorted `source_env` values (projects dirs) that have indexed sessions."""
-    rows = conn.execute(SearchSQL.env_dirs).fetchall()
-    return sorted(r[0] for r in rows)
-
-
-def env_names(conn) -> list[str]:
-    """Sorted names of the environments that have indexed sessions."""
-    return sorted({env_name(d) for d in env_dirs(conn)})
-
-
-def env_condition(conn, env: str) -> tuple[str, list]:
-    """SQL condition (and its one param, a JSON array of the matched projects
-    dirs) keeping sessions from the environment(s) `env` names. `env` is
-    already resolved (see cli._resolve_env): a name, or an absolute config-dir
-    path; this does no validation. No match gives `[]`, which keeps nothing."""
-    matched = [d for d in env_dirs(conn) if env_matches(d, env)]
-    return Filters.CONDITIONS["env"], [json.dumps(matched)]
-
-
-class Filters:
-    """The WHERE clause shared by find(), activity(), cost(), friction(),
-    first_tool_audit(), memory_report() and analyzer.analytics(): an AND of
-    conditions taken only from CONDITIONS (the whitelist), with every value
-    a `?` parameter. Each method adds its condition only when given a value,
-    and returns the Filters, so calls chain. `where` fills a template's
-    `{where}` slot (sql.Template); pass `params` in the same order.
-
-    Every condition refers only to `s` (sessions), so it compiles in any
-    query that has `sessions s` in scope (the slot EXPLAIN test checks this)."""
-
-    CONDITIONS = MappingProxyType(
-        {
-            "not_automated": "COALESCE(s.is_automated, 0) = 0",
-            "client": "s.client LIKE ?",
-            "tag": "s.tags LIKE ?",
-            "tool": "s.session_id IN (SELECT session_id FROM session_tools WHERE tool_name LIKE ?)",
-            "agent": "s.session_id IN (SELECT session_id FROM session_agents WHERE agent_name LIKE ?)",
-            "skill": "s.session_id IN (SELECT session_id FROM session_skills WHERE skill_name LIKE ?)",
-            "file": (
-                "s.session_id IN (SELECT session_id FROM session_files"
-                " WHERE path LIKE ? ESCAPE '\\' OR rel_path LIKE ? ESCAPE '\\')"
-            ),
-            "project": PROJECT_MATCH,
-            "not_project": f"NOT {PROJECT_MATCH}",
-            "project_id": "s.project_id = ?",
-            "date": "s.start_time LIKE ?",
-            "active_since": f"{LAST_ACTIVE} >= ?",
-            "has_compaction": "s.has_compaction = ?",
-            "env": "s.source_env IN (SELECT value FROM json_each(?))",
-            "branch": "s.git_branch LIKE ?",
-        }
-    )
-
-    def __init__(self) -> None:
-        self._conditions: list[str] = []
-        self.params: list = []
-
-    @property
-    def where(self) -> str:
-        return " AND ".join(self._conditions) or "1=1"
-
-    def copy(self) -> "Filters":
-        other = Filters()
-        other._conditions = list(self._conditions)
-        other.params = list(self.params)
-        return other
-
-    def add(self, name: str, *params) -> "Filters":
-        """Condition `name` (a CONDITIONS key; KeyError otherwise) with one
-        param per `?` in it (ValueError otherwise)."""
-        fragment = self.CONDITIONS[name]
-        if len(params) != fragment.count("?"):
-            raise ValueError(f"{name}: {len(params)} params for {fragment.count('?')} placeholders")
-        self._conditions.append(fragment)
-        self.params.extend(params)
-        return self
-
-    def _each(self, name: str, param) -> "Filters":
-        """`name` with `param` for every `?` in it."""
-        return self.add(name, *[param] * self.CONDITIONS[name].count("?"))
-
-    def value(self, name: str, value) -> "Filters":
-        """`name` with `value` as its param, unless value is None or ''."""
-        return self if value is None or value == "" else self.add(name, value)
-
-    def flag(self, name: str, value: bool | None) -> "Filters":
-        """`name` with 1 or 0, unless value is None."""
-        return self if value is None else self.add(name, 1 if value else 0)
-
-    def like(self, name: str, text: str | None) -> "Filters":
-        """`name` with `%text%` (wildcards in text left active), if text."""
-        return self._each(name, f"%{text}%") if text else self
-
-    def contains(self, name: str, text: str | None) -> "Filters":
-        """`name` with text as a literal substring (for `ESCAPE '\\'`), if text."""
-        return self._each(name, _like_contains(text)) if text else self
-
-    def prefix(self, name: str, text: str | None) -> "Filters":
-        """`name` with `text%`, if text."""
-        return self.add(name, f"{text}%") if text else self
-
-    def since(self, cutoff: str | None) -> "Filters":
-        """Sessions last active (LAST_ACTIVE) at or after `cutoff`, if given."""
-        return self.value("active_since", cutoff)
-
-    def automated(self, include: bool) -> "Filters":
-        """Leave automated sessions (N6) out unless `include`."""
-        return self if include else self.add("not_automated")
-
-    def env(self, conn, env: str | None) -> "Filters":
-        """Sessions from the environment(s) `env` names (env_condition), if given."""
-        return self.add("env", *env_condition(conn, env)[1]) if env else self
-
-
-def period_cutoff(days: int) -> str:
-    """The UTC cutoff for "the last `days` days", comparable with the stored
-    UTC (`Z`-suffixed) timestamps."""
-    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
-
-
-def _window_cutoff(week: bool, days: int | None) -> str | None:
-    """`--days N` wins, else `--week` means 7, else no window (None)."""
-    window = days or (7 if week else None)
-    return period_cutoff(window) if window else None
 
 
 class AmbiguousSessionId(LookupError):
@@ -220,16 +49,6 @@ class AmbiguousSessionId(LookupError):
         self.matches = matches
         shown = ", ".join(matches[:5]) + (", ..." if len(matches) > 5 else "")
         super().__init__(f"Ambiguous session ID '{prefix}' matches {len(matches)} sessions: {shown}")
-
-
-def _like_contains(text: str) -> str:
-    """A LIKE pattern matching `text` as a literal substring: `%`, `_` and the
-    escape character itself are escaped. Pair it with `ESCAPE '\\'`."""
-    return "%" + _like_literal(text) + "%"
-
-
-def _like_literal(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 FULL_SESSION_ID_LEN = 36  # a UUID; shorter IDs are treated as prefixes
@@ -245,7 +64,7 @@ def resolve_session_id(conn: sqlite3.Connection, sid: str) -> str | None:
         return sid
     rows = conn.execute(
         SearchSQL.session_ids_with_prefix,
-        (_like_literal(sid) + "%",),
+        (like_literal(sid) + "%",),
     ).fetchall()
     matches = [r[0] for r in rows]
     if sid in matches:
@@ -527,7 +346,7 @@ class SessionSearch:
             .like("project", project)
             .value("project_id", project_id)
             .prefix("date", date)
-            .since(_window_cutoff(week, days))
+            .since(window_cutoff(week, days))
             .like("not_project", exclude_project)
             .flag("has_compaction", has_compaction)
             .env(self.db, env)
@@ -558,20 +377,8 @@ class SessionSearch:
         return self.find(limit=n, env=env, include_automated=include_automated)
 
     def stats(self) -> records.DbStats | records.StatsUnavailable:
-        """Get overall statistics."""
-        try:
-            from session_index.indexer import SessionIndexer
-        except ImportError:
-            try:
-                from .indexer import SessionIndexer
-            except ImportError:
-                try:
-                    from session_indexer import SessionIndexer
-                except ImportError:
-                    return records.StatsUnavailable(error="SessionIndexer not available")
-        indexer = cast("Indexer", SessionIndexer(self.db_path))  # the last fallback may not resolve
-        indexer.conn = self.db
-        return indexer.get_stats()
+        """Get overall statistics (`index_stats.db_stats` on this connection)."""
+        return index_stats.db_stats(self.db)
 
     def sessions_using_tool(self, tool_name: str, limit: int = 20) -> list[records.ToolSession]:
         """Sessions using a tool whose name contains `tool_name`, most uses first."""
@@ -604,7 +411,7 @@ class SessionSearch:
         """Sessions that touched a path containing `path_substring` (every
         path if None), newest first (N2, fixes G2, serves UC2). Automated
         sessions are left out unless `include_automated`."""
-        like = _like_contains(path_substring) if path_substring else "%"
+        like = like_contains(path_substring) if path_substring else "%"
         return records.rows_as(
             records.FileMatch,
             self.db.execute(SearchSQL.sessions_touching_path, (like, like, 1 if include_automated else 0, limit)),
@@ -695,7 +502,7 @@ class SessionSearch:
         edited = 1 if before_edit else 0
         cursor = self.db.execute(
             _FIRST_TOOL_AUDIT.render(f),
-            [within, _like_contains(match), edited, edited, *f.params, limit],
+            [within, like_contains(match), edited, edited, *f.params, limit],
         )
         return records.rows_as(records.FirstToolMiss, cursor)
 
@@ -713,7 +520,7 @@ class SessionSearch:
         first. `since` filters on the session's last activity (end_time,
         else start_time)."""
         f = Filters().since(since).automated(include_automated)
-        pattern = _like_contains(match)
+        pattern = like_contains(match)
         return records.rows_as(
             records.MemoryUse, self.db.execute(_MEMORY_REPORT.render(f), [pattern, pattern, within, *f.params])
         )

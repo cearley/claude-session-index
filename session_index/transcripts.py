@@ -19,17 +19,30 @@ from pathlib import Path
 try:
     from . import config
     from .archive_store import CopyError, open_copy
-    from .records import ArchivedTranscript, ArchiveFile, row_as, rows_as
-    from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
-    from .sql import ArchiveSQL
+    from .records import ArchivedTranscript, ArchiveFile, ContextSession, row_as, rows_as
+    from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId, resolve_session_id
+    from .sql import AnalyzerSQL, ArchiveSQL
     from .sql import connect as sql_connect
 except ImportError:  # script mode: session_index/ itself on sys.path
     import config
     from archive_store import CopyError, open_copy
-    from records import ArchivedTranscript, ArchiveFile, row_as, rows_as
-    from search import FULL_SESSION_ID_LEN, AmbiguousSessionId
-    from sql import ArchiveSQL
+    from records import ArchivedTranscript, ArchiveFile, ContextSession, row_as, rows_as
+    from search import FULL_SESSION_ID_LEN, AmbiguousSessionId, resolve_session_id
+    from sql import AnalyzerSQL, ArchiveSQL
     from sql import connect as sql_connect
+
+
+def context_session(db_path: Path, session_id: str) -> ContextSession | None:
+    """The `sessions context` header row of the session `session_id` names (a full id or a prefix, as
+    `resolve_session_id` resolves it; AmbiguousSessionId propagates), or None when no session matches (moved out
+    of `analyzer.get_context` in A2 group 0)."""
+    conn = sql_connect(db_path)
+    try:
+        resolved = resolve_session_id(conn, session_id)
+        row = None if resolved is None else conn.execute(AnalyzerSQL.context_session, (resolved,)).fetchone()
+    finally:
+        conn.close()
+    return None if row is None else row_as(ContextSession, row)
 
 
 @contextmanager

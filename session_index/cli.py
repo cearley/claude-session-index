@@ -55,10 +55,12 @@ try:
         get_context,
     )
     from .cli_args import build_parser
-    from .cli_tables import print_cost_table, print_friction_table, print_memory_report
-    from .records import FileMatch, FoundSession, SearchHit, SessionFile
+    from .cli_tables import print_memory_report
+    from .cli_usage import cmd_cost, cmd_files, cmd_friction, cmd_skills, cmd_tools, cost_since
+    from .records import FoundSession, SearchHit
     from .resume import env_label, format_resume_entry
-    from .search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
+    from .search import AmbiguousSessionId, SessionSearch
+    from .search_filters import env_dirs, env_matches, env_name
 except ImportError:
     import archive_admin
     import config
@@ -71,10 +73,12 @@ except ImportError:
         get_context,
     )
     from cli_args import build_parser
-    from cli_tables import print_cost_table, print_friction_table, print_memory_report
-    from records import FileMatch, FoundSession, SearchHit, SessionFile
+    from cli_tables import print_memory_report
+    from cli_usage import cmd_cost, cmd_files, cmd_friction, cmd_skills, cmd_tools, cost_since
+    from records import FoundSession, SearchHit
     from resume import env_label, format_resume_entry
-    from search import AmbiguousSessionId, SessionSearch, env_dirs, env_matches, env_name, period_cutoff
+    from search import AmbiguousSessionId, SessionSearch
+    from search_filters import env_dirs, env_matches, env_name
 
 
 SUBCOMMANDS = {
@@ -122,22 +126,7 @@ def format_result(r: SearchHit | FoundSession, show_topics: bool = True) -> str:
         title = title[:67] + "..."
     lines.append(f"  ◆ {sid} · {title}")
 
-    # Metadata line
-    meta = []
-    if r.session.start_time:
-        meta.append(r.session.start_time[:10])
-    if r.session.source_env:
-        meta.append(env_label(r.session.source_env))
-    if r.session.project_name:
-        meta.append(r.session.project_name)
-    if r.session.client:
-        meta.append(r.session.client)
-    if r.session.exchange_count:
-        meta.append(f"{r.session.exchange_count} exchanges")
-    if r.session.duration_minutes:
-        meta.append(f"{r.session.duration_minutes}min")
-    if r.session.has_compaction:
-        meta.append("compacted")
+    meta = _meta_parts(r.session)
     if meta:
         lines.append(f"    {' · '.join(meta)}")
 
@@ -146,13 +135,8 @@ def format_result(r: SearchHit | FoundSession, show_topics: bool = True) -> str:
     if snippet_line:
         lines.append(snippet_line)
 
-    # Topics
     if show_topics and r.topics:
-        topic_strs = [t.topic for t in r.topics[:5]]
-        if topic_strs:
-            lines.append(f"    topics: {' → '.join(topic_strs)}")
-
-    # Tags
+        lines.append(f"    topics: {' → '.join(t.topic for t in r.topics[:5])}")
     if r.session.tags:
         lines.append(f"    [{r.session.tags}]")
 
@@ -160,6 +144,20 @@ def format_result(r: SearchHit | FoundSession, show_topics: bool = True) -> str:
     lines.append(f"    → claude --resume {r.session.session_id}")
 
     return "\n".join(lines)
+
+
+def _meta_parts(s: records.SearchSession | records.FindSession) -> list[str]:
+    """A result card's metadata line: date, env, project, client, exchanges, duration, compacted; each if set."""
+    parts = [
+        s.start_time[:10] if s.start_time else None,
+        env_label(s.source_env) if s.source_env else None,
+        s.project_name,
+        s.client,
+        f"{s.exchange_count} exchanges" if s.exchange_count else None,
+        f"{s.duration_minutes}min" if s.duration_minutes else None,
+        "compacted" if s.has_compaction else None,
+    ]
+    return [p for p in parts if p]
 
 
 def _minutes_to_hhmm(minutes: int) -> str:
@@ -248,12 +246,6 @@ def _print_activity(
         _print_activity_table(rows, dims)
 
 
-def _cost_since(days: int | None, *, week: bool = False, month: bool = False) -> str | None:
-    """Resolve --week/--month/--days into a UTC cutoff (search.period_cutoff)."""
-    days = days or (7 if week else 30 if month else None)
-    return period_cutoff(days) if days else None
-
-
 def _resolve_dot_project(args: argparse.Namespace) -> None:
     """If --project was given as '.', resolve the current folder's git-root (or
     plain) identity and route it through the exact `project_id` filter instead of
@@ -266,12 +258,12 @@ def _resolve_dot_project(args: argparse.Namespace) -> None:
         return
 
     try:
-        from session_index.indexer import resolve_project_identity
+        from session_index.project_identity import resolve_project_identity
     except ImportError:
         try:
-            from .indexer import resolve_project_identity
+            from .project_identity import resolve_project_identity
         except ImportError:
-            from indexer import resolve_project_identity
+            from project_identity import resolve_project_identity
     project_id, _ = resolve_project_identity(os.getcwd())
     args.project = None
     args.project_id = project_id
@@ -446,38 +438,6 @@ def _cmd_activity(args: argparse.Namespace) -> None:
         searcher.close()
 
 
-def _cmd_cost(args: argparse.Namespace) -> None:
-    a = records.args_as(records.CostArgs, args)
-    searcher = SessionSearch(db_path=a.db_path)
-    searcher.connect()
-    try:
-        price_table = config.get_price_table()
-        group = records.CostGrouping(a.by)
-        since = _cost_since(a.days, week=a.week, month=a.month)
-        rows = searcher.cost(by=group, since=since, include_automated=a.include_automated, price_table=price_table)
-        if not rows:
-            print("No token usage in range.")
-            return
-        print_cost_table(rows, group, show_cost=bool(price_table))
-    finally:
-        searcher.close()
-
-
-def _cmd_friction(args: argparse.Namespace) -> None:
-    a = records.args_as(records.FrictionArgs, args)
-    searcher = SessionSearch(db_path=a.db_path)
-    searcher.connect()
-    try:
-        group = records.FrictionGrouping(a.by)
-        rows = searcher.friction(by=group, since=_cost_since(a.days), include_automated=a.include_automated)
-        if not rows:
-            print("No sessions in range.")
-            return
-        print_friction_table(rows, group)
-    finally:
-        searcher.close()
-
-
 def _cmd_resume(args: argparse.Namespace) -> None:
     a = records.args_as(records.ResumeArgs, args)
     searcher = SessionSearch(db_path=a.db_path)
@@ -497,86 +457,6 @@ def _cmd_resume(args: argparse.Namespace) -> None:
                 print(format_resume_entry(r, searcher))
     finally:
         searcher.close()
-
-
-def _cmd_tools(args: argparse.Namespace) -> None:
-    a = records.args_as(records.ToolsArgs, args)
-    searcher = SessionSearch(db_path=a.db_path)
-    searcher.connect()
-    try:
-        if a.tool_name:
-            print(f"\n🔧 Sessions using '{a.tool_name}'\n")
-            for r in searcher.sessions_using_tool(a.tool_name):
-                sid = r.session_id[:8]
-                title = r.title_display or r.title or "(unnamed)"
-                print(f"  ◆ {sid} · {r.tool_name} ×{r.use_count}  {title}")
-        else:
-            print("\n🔧 Top tools across all sessions\n")
-            for t in searcher.top_tools():
-                print(f"  {t.tool_name:25s}  {t.total:>6d} uses  ({t.session_count} sessions)")
-    finally:
-        searcher.close()
-
-
-def _cmd_skills(args: argparse.Namespace) -> None:
-    a = records.args_as(records.SkillsArgs, args)
-    searcher = SessionSearch(db_path=a.db_path)
-    searcher.connect()
-    try:
-        if a.skill_name:
-            print(f"\n🧩 Sessions using '{a.skill_name}'\n")
-            for r in searcher.sessions_using_skill(a.skill_name):
-                sid = r.session_id[:8]
-                title = r.title_display or r.title or "(unnamed)"
-                print(f"  ◆ {sid} · {r.skill_name} ({r.source}) ×{r.use_count}  {title}")
-        else:
-            print("\n🧩 Top skills/slash-commands across all sessions\n")
-            for t in searcher.top_skills():
-                print(f"  {t.skill_name:30s} ({t.source:5s})  {t.total:>5d} uses  ({t.session_count} sessions)")
-    finally:
-        searcher.close()
-
-
-def _cmd_files(args: argparse.Namespace) -> None:
-    a = records.args_as(records.FilesArgs, args)
-    if not a.path and not a.session:
-        print("Give a path substring or --session <ID>.", file=sys.stderr)
-        sys.exit(2)
-    searcher = SessionSearch(db_path=a.db_path)
-    searcher.connect()
-    session_id = None
-    files: list[SessionFile] = []
-    matches: list[FileMatch] = []
-    try:
-        if a.session:
-            session_id = searcher.resolve_session_prefix(a.session)
-            files = searcher.files_in_session(session_id) if session_id else []
-        else:
-            matches = searcher.sessions_touching_path(a.path, limit=a.limit, include_automated=a.include_automated)
-    finally:
-        searcher.close()
-    if not files and not matches:
-        print("No matching files.")
-    elif session_id:
-        _print_session_files(session_id, files)
-    else:
-        _print_file_matches(a.path or "", matches)  # no --session, so a path was given
-
-
-def _print_session_files(session_id: str, results: list[SessionFile]) -> None:
-    print(f"\n📄 Files touched in {session_id[:8]}\n")
-    for r in results:
-        print(f"  {r.op:12s}  ×{r.count:<3d}  {r.path}")
-
-
-def _print_file_matches(path: str, results: list[FileMatch]) -> None:
-    print(f"\n📄 {len(results)} matches for '{path}'\n")
-    for r in results:
-        sid = r.session_id[:8]
-        title = r.title_display or r.title or "(unnamed)"
-        date = r.start_time[:10] if r.start_time else ""
-        print(f"  ◆ {sid} · {date} · {r.op} ×{r.count}  {r.path}")
-        print(f"    {title}")
 
 
 def _cmd_audit_first_tool(args: argparse.Namespace) -> None:
@@ -612,7 +492,7 @@ def _cmd_report_memory(args: argparse.Namespace) -> None:
     searcher = SessionSearch(db_path=a.db_path)
     searcher.connect()
     try:
-        since = _cost_since(a.days)
+        since = cost_since(a.days)
         rows = searcher.memory_report(since=since, within=a.within, include_automated=a.include_automated)
         if not rows:
             print("No sessions with tool calls in range.")
@@ -746,12 +626,12 @@ HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
     "analytics": _cmd_analytics,
     "recent": _cmd_recent,
     "find": _cmd_find,
-    "tools": _cmd_tools,
-    "skills": _cmd_skills,
-    "files": _cmd_files,
+    "tools": cmd_tools,
+    "skills": cmd_skills,
+    "files": cmd_files,
     "activity": _cmd_activity,
-    "cost": _cmd_cost,
-    "friction": _cmd_friction,
+    "cost": cmd_cost,
+    "friction": cmd_friction,
     "resume": _cmd_resume,
     "audit first-tool": _cmd_audit_first_tool,
     "report memory": _cmd_report_memory,

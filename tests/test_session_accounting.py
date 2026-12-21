@@ -12,7 +12,8 @@ import pytest
 
 from session_index import cli, records, resume, schema
 from session_index.analyzer import analytics, format_analytics
-from session_index.indexer import SessionIndexer, resolve_project_identity
+from session_index.indexer import SessionIndexer
+from session_index.project_identity import resolve_project_identity
 from session_index.records import ActivityDim
 from session_index.search import SessionSearch
 

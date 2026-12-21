@@ -553,7 +553,7 @@ strings).
   path to one of the `projects_dirs` configured in `config.py` (explicit config, or
   `~/.claude/projects` plus auto-discovered sibling `~/.claude-*/projects`). Display
   label (`env:personal`, `env:work`, `env:claude`) is computed on the fly by
-  `resume.env_label()` (on top of `search.env_name()`) from that path, every time —
+  `resume.env_label()` (on top of `search_filters.env_name()`) from that path, every time —
   never stored. The archive's folder names (`<env>-<hash8>`) use the same name.
 - **Client.** An optional label matched by substring from `config.get_clients()` (a
   flat name list) against a session's early user text or its project name. No

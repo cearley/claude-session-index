@@ -11,13 +11,15 @@ try:
     from . import records, transcripts
     from . import text as text_rules
     from .records import FindSession, FoundSession, SessionFile
-    from .search import SessionSearch, env_name
+    from .search import SessionSearch
+    from .search_filters import env_name
 except ImportError:
     import records
     import text as text_rules
     import transcripts
     from records import FindSession, FoundSession, SessionFile
-    from search import SessionSearch, env_name
+    from search import SessionSearch
+    from search_filters import env_name
 
 
 def env_label(source_env: str) -> str:

@@ -30,12 +30,17 @@ adding branches to.
 | `session_index/parsing.py::scan_transcript` (new) | n/a | — | 78 | — |
 
 **A0 step 3** (2026-12-18, Phase 4): `search.py::find` drops from 19
-(20 at P0's baseline) to 1. Its WHERE-building moved into `search.Filters`
+(20 at P0's baseline) to 1. Its WHERE-building moved into `search.Filters` (now `search_filters.Filters`, A2 group 0)
 (chained, one whitelisted condition per call) and its SELECT into
 `sql/search.sql`. On the same pass: `cost` 9 → 5, `activity` 8 → 1,
 `friction` 4 → 1, `first_tool_audit` 5 → 1, `memory_report` 3 → 0, `search`
 11 → 10. `analyzer.py::analytics` goes 8 → 9 because `_analytics_filters`
 (5) is now inlined as one `Filters` chain.
+
+**A2 group 0** (2026-12-20, Phase 4, `refactor:`): `_parse_session` drops from 24 to 2 and leaves the list. Its
+read and scan moved to `transcript_scan.py` (`read_entries` 4, `scan` 1), which a subagent parse shares, and its
+client detection to `_detect_client` (7). `cli.py::format_result` drops from 16 to 7, its metadata line moved to
+`_meta_parts` (5). Both leave `lint-baseline.json`'s complexipy list. `scan_transcript` (78) is still not touched.
 
 **A1 group 0** (2026-12-19, Phase 4, `refactor:` commit `593457e`):
 `backfill_all` drops from 24 to 8 and `index_incremental` from 24 to 1.

@@ -21,23 +21,43 @@ touches the real DB, config, archive or projects dirs. If a function over the co
 
 ## 0. Refactors (commit 0, `refactor:`)
 
-- [ ] 0.1 Add `records.Snapshots` (D3). Move `ParsedSession`'s per-session-table fields into it, and change
+- [x] 0.1 Add `records.Snapshots` (D3). Move `ParsedSession`'s per-session-table fields into it, and change
   `index_writers.write_snapshots(conn, owner_key, snapshots)`. Verify that the indexing tests pass and the
   comparison reports IDENTICAL.
-- [ ] 0.2 Split `indexer._parse_session` into `_read_entries`, `_scan` and the session-only part (D3). Verify:
+- [x] 0.2 Split `indexer._parse_session` into `_read_entries`, `_scan` and the session-only part (D3). Verify:
   - each part is under 15;
   - `_parse_session` leaves `lint-baseline.json`'s complexipy list;
   - `indexer.py` doesn't grow.
-- [ ] 0.3 Split `cli.format_result` under 15, with characterization tests first if the hit-card tests don't cover
+- [x] 0.3 Split `cli.format_result` under 15, with characterization tests first if the hit-card tests don't cover
   each branch. Verify that it leaves the baseline.
-- [ ] 0.4 Move `Filters` and its helpers to `session_index/search_filters.py`, re-exported from `search.py` by
+- [x] 0.4 Move `Filters` and its helpers to `session_index/search_filters.py`, re-exported from `search.py` by
   name, with the script-mode import pattern. Move `get_context`'s session lookup into `transcripts.py`. Move
   `_cmd_tools`, `_cmd_skills`, `_cmd_files`, `_cmd_cost` and `_cmd_friction` to `cli_usage.py`, and the
   project-identity helpers and `get_stats` out of `indexer.py` (D11). List
   every query in `sql/*.sql` that reads a per-session table without joining `sessions`, in the PR description, for
   group 2's D7 filter.
-- [ ] 0.5 Update `docs/TECH-DEBT.md` (the two functions leave its list) and CLAUDE.md's architecture list
+- [x] 0.5 Update `docs/TECH-DEBT.md` (the two functions leave its list) and CLAUDE.md's architecture list
   (`search_filters.py`, `cli_usage.py`, `project_identity.py`, `index_stats.py`).
+
+Group 0 results:
+- **Deviation:** the read and scan went to a module, `transcript_scan.py` (`read_entries`, `scan`), not `indexer`
+  methods, so `subagent_index` can share them without importing `indexer`.
+- **Deviation:** the moved names aren't re-exported from `search.py` and `indexer.py`. Pyright and ruff call an
+  unused re-export an error, so callers import from `search_filters` and `project_identity` directly.
+- **New modules:** `cli_usage.py` (handlers `cmd_cost`, `cmd_friction`, `cmd_tools`, `cmd_skills`, `cmd_files`),
+  `project_identity.py`, `index_stats.py`, `search_filters.py` (`like_contains`, `like_literal` and
+  `window_cutoff` are now public).
+- **Lines:** `indexer.py` 725 → 614, `cli.py` 814 → 694, `search.py` 734 → 556, `analyzer.py` 616 → 587,
+  `parsing.py` 571 (unchanged). After review: `search.py` 545 (`SessionSearch.stats` calls `index_stats.db_stats`, dropping a broken script-mode fallback).
+- **Complexity:** `_parse_session` 24 → 2 and `format_result` 16 → 7; both leave the complexipy list (8 → 6).
+  The baseline went from 618 findings to 535, rewritten with `--allow-growth` only for the four size-message
+  rewordings.
+- **Queries that read a per-session table without joining `sessions`** (for 2.4): `indexer.sql` `count_tools`,
+  `count_agents` and `top_tools`; `search.sql` `top_tools`, `top_skills`, `files_in_session` and
+  `search_content`.
+- **Checks:** 1163 tests pass. The comparison against `a0ae3d2` is IDENTICAL (76 outputs; `plain/67` exits
+  nonzero on both sides). Script mode works for `index`, `stats`, `tools`, `skills`, `files --session`, `cost`,
+  `friction`, `recent`, `find`, `context` and `analytics`.
 
 ## 1. Shapes and the pure pass (commit 1, `feat:`)
 
