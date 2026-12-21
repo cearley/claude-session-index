@@ -199,12 +199,42 @@ Group 3 results:
 
 ## 4. Search (commit 4, `feat:`)
 
-- [ ] 4.1 Change `search_content` and `SessionSearch.search` (D8): the owner mapping, one match per owner in SQL
+- [x] 4.1 Change `search_content` and `SessionSearch.search` (D8): the owner mapping, one match per owner in SQL
   (`ROW_NUMBER`), the automated filter through the owner, `--mine`, and `SearchHit.agent`. The Python dedupe and
   overfetch go. Write the session-search
   delta's tests.
-- [ ] 4.2 Add the hit card's agent line in `format_result` and `--context` through the child key. Verify that
+- [x] 4.2 Add the hit card's agent line in `format_result` and `--context` through the child key. Verify that
   `analyzer.py` and `cli.py` don't grow.
+
+Group 4 results:
+- **Queries:** `search_content` is a CTE: the matches, their owner through `session_subagents` (LEFT JOIN), one
+  row per owner by `ROW_NUMBER() OVER (PARTITION BY owner ORDER BY rank, rowid)`, the automated filter through
+  the owner's `sessions` row, then `LIMIT`. `search_snippets` runs the same `MATCH` over the kept rowids (one
+  `json_each` param). `ContentMatch` now holds `content_rowid`, `owner_id`, `role` and the child's `agent_id`,
+  `agent_type` and description; new `ContentSnippet`. The overfetch and the Python dedupe are gone.
+- **Deviation (older DBs):** read paths never migrate, so a DB short of step 17 has no `session_subagents`, and
+  the join failed (`no such table`; `cli_compare.sh` caught it on the v16 snapshot). `{children}` is a template
+  slot, `session_subagents` or an empty stand-in, chosen by `SubagentSQL.has_subagent_table`, whitelisted in
+  `test_sql_slots.py` as `_SEARCH_CHILDREN`. `sessions agents` (group 3) had the same gap and now prints "No
+  subagents indexed" there.
+- **Deviation (`--context`):** `get_context(..., child=<agent id>)` takes the id, not the `AgentRef`, so its
+  signature stays on two lines. `transcripts.context_session(..., child=)` swaps in the child's `file_path`
+  (`SubagentSQL.child_file`), and `readable(..., child=True)` reads its archive copy.
+- **Deviation (card):** the agent line is indented four spaces like the card's other lines,
+  `    ↳ in subagent <type or ?> <agent-id>[: <description>]`, under the snippet.
+- **Review fixes (APPROVE):** `--mine` leaves children out with `--claude` too (the spec's wording; role
+  restriction still dropped); a child's prompt match is tagged `(prompt)` on the card, since Claude wrote it; the
+  agent line's description is joined onto one line and cut to 80. New tests: which match wins inside a session,
+  both ways round (the window's `ORDER BY ... DESC` mutation now fails), and orphan content ranking best doesn't
+  take places in the limit (the `LEFT JOIN sessions` mutation now fails).
+- **Left as is:** ties of exactly equal bm25 now break by rowid rather than FTS5's internal order; `get_context`
+  with an unknown `child` says "Session not found" (only search passes `child`, with an id it just read).
+- **Tests:** `tests/test_search_subagents.py` (13). `test_subagents_not_sessions.py` compares search only on
+  terms no child holds (its EXTRA lines `search entry ...`). 1346 tests pass.
+- **Checks:** `just lint` no new findings (baseline: three size messages, 7 old findings gone);
+  `cli_compare.sh 0d12678` IDENTICAL (76 outputs) on the v16 snapshot; on the tmp live copy, `webhook` 8 ms,
+  `the` 208 ms (task 6.1 compares against the old search).
+- **Lines:** analyzer 586 (was 587), cli 698 (unchanged), search 559 (≤734), transcripts 176.
 
 ## 5. `--agents` (commit 5, `feat:`)
 

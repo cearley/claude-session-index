@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .base import ActivityDim
+from .subagent import AgentRef
 
 # --- search.py: column-only rows (one per query; the annotations are what SQLite returns) ---
 
@@ -40,10 +41,22 @@ class TopicBrief:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ContentMatch:
-    """`search_content`: one full-text match, before the one-per-session cut."""
+    """`search_content`: a session's best-ranked full-text match, in its own content or a child's (A2 D8; the
+    agent fields are set for a child's)."""
 
-    session_id: str
+    content_rowid: int
+    owner_id: str
     role: str
+    agent_id: str | None
+    agent_type: str | None
+    agent_description: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ContentSnippet:
+    """`search_snippets`: the snippet of one kept match."""
+
+    content_rowid: int
     snippet: str
 
 
@@ -280,6 +293,7 @@ class SearchHit:
     snippet: str
     matched_in: str  # the role whose text matched: user, assistant or summary
     topics: tuple[TopicBrief, ...]
+    agent: AgentRef | None  # the child the best match is in (A2 D8); None for the session's own text
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

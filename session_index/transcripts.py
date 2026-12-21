@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import shutil
 import sqlite3
@@ -21,28 +22,36 @@ try:
     from .archive_store import CopyError, open_copy
     from .records import ArchivedTranscript, ArchiveFile, ContextSession, row_as, rows_as
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId, resolve_session_id
-    from .sql import AnalyzerSQL, ArchiveSQL
+    from .sql import AnalyzerSQL, ArchiveSQL, SubagentSQL
     from .sql import connect as sql_connect
 except ImportError:  # script mode: session_index/ itself on sys.path
     import config
     from archive_store import CopyError, open_copy
     from records import ArchivedTranscript, ArchiveFile, ContextSession, row_as, rows_as
     from search import FULL_SESSION_ID_LEN, AmbiguousSessionId, resolve_session_id
-    from sql import AnalyzerSQL, ArchiveSQL
+    from sql import AnalyzerSQL, ArchiveSQL, SubagentSQL
     from sql import connect as sql_connect
 
 
-def context_session(db_path: Path, session_id: str) -> ContextSession | None:
+def context_session(db_path: Path, session_id: str, *, child: str | None = None) -> ContextSession | None:
     """The `sessions context` header row of the session `session_id` names (a full id or a prefix, as
     `resolve_session_id` resolves it; AmbiguousSessionId propagates), or None when no session matches (moved out
-    of `analyzer.get_context` in A2 group 0)."""
+    of `analyzer.get_context` in A2 group 0). With `child` (an agent id, A2 D8) the row's `file_path` is that
+    subagent's transcript, and None when the session has no such child."""
     conn = sql_connect(db_path)
     try:
         resolved = resolve_session_id(conn, session_id)
         row = None if resolved is None else conn.execute(AnalyzerSQL.context_session, (resolved,)).fetchone()
+        child_path: str | None = None
+        if row is not None and child is not None:
+            found = conn.execute(SubagentSQL.child_file, (f"{resolved}/{child}",)).fetchone()
+            child_path = None if found is None else str(found[0])
     finally:
         conn.close()
-    return None if row is None else row_as(ContextSession, row)
+    if row is None or (child is not None and child_path is None):
+        return None
+    info = row_as(ContextSession, row)
+    return dataclasses.replace(info, file_path=child_path) if child_path else info
 
 
 @contextmanager

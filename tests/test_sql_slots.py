@@ -154,7 +154,7 @@ _KEYWORDS = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER)\b")
 
 # The whitelist maps: the only places a slot fragment may be written in Python.
 _WHITELIST = {
-    "search.py": {"_FRICTION_BY"},
+    "search.py": {"_FRICTION_BY", "_SEARCH_CHILDREN"},
     "search_filters.py": {
         "PROJECT_MATCH",
         "Filters.CONDITIONS",

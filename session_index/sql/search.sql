@@ -94,17 +94,36 @@ ORDER BY captured_at
 LIMIT 10
 
 -- name: search_content
--- Full-text matches, best-ranked first. The first two ? are the role to keep
--- (NULL for every role); the third is include_automated. Sessions' rows only, automated ones included or not
--- (A2 D7): a child's rows carry its child key, so search can't return one before group 4 maps it to its session.
-SELECT session_id, role,
-       snippet(session_content, 2, '>>>', '<<<', '...', 40) as snippet
-FROM session_content
-WHERE session_content MATCH ?
-  AND (? IS NULL OR role = ?)
-  AND session_id IN (SELECT session_id FROM sessions s WHERE ? OR COALESCE(s.is_automated, 0) = 0)
-ORDER BY rank
+-- Full-text matches, one per session: each content row's owner is its session, or for a child key (A2 D8) the
+-- session in session_subagents. Params: the query; the role to keep, twice (NULL for every role); sessions' own
+-- rows only (--mine: a child's prompts aren't the user's); include_automated; the limit. The best-ranked row of
+-- each owner is kept in SQL, so a session with many children can't crowd out the rest; snippets come after
+-- (search_snippets), for the kept rows only. agent_* are set when the kept row is a child's. {children} is
+-- session_subagents, or an empty stand-in on a DB short of schema step 17 (read paths never migrate).
+WITH hits AS (
+    SELECT rowid AS content_rowid, session_id AS matched_id, role, rank AS score
+    FROM session_content
+    WHERE session_content MATCH ? AND (? IS NULL OR role = ?)
+), owned AS (
+    SELECT h.content_rowid, h.matched_id, h.role, h.score, COALESCE(c.session_id, h.matched_id) AS owner_id,
+           c.agent_id, c.agent_type, c.description AS agent_description
+    FROM hits h LEFT JOIN {children} c ON c.agent_key = h.matched_id
+), ranked AS (
+    SELECT o.*, ROW_NUMBER() OVER (PARTITION BY o.owner_id ORDER BY o.score, o.content_rowid) AS n
+    FROM owned o JOIN sessions s ON s.session_id = o.owner_id
+    WHERE (? = 0 OR o.agent_id IS NULL) AND (? OR COALESCE(s.is_automated, 0) = 0)
+)
+SELECT content_rowid, owner_id, role, agent_id, agent_type, agent_description
+FROM ranked
+WHERE n = 1
+ORDER BY score, content_rowid
 LIMIT ?
+
+-- name: search_snippets
+-- The snippets of search_content's kept rows (a JSON list of rowids): the same MATCH, so the marks are the query's.
+SELECT rowid AS content_rowid, snippet(session_content, 2, '>>>', '<<<', '...', 40) AS snippet
+FROM session_content
+WHERE session_content MATCH ? AND rowid IN (SELECT value FROM json_each(?))
 
 -- name: find_sessions
 SELECT s.session_id, s.project_name, s.title, s.title_display,

@@ -1,5 +1,9 @@
 -- session_index/subagent_index.py's queries (A2 D2, D4): the session_subagents rows a parse reads and writes.
 
+-- name: has_subagent_table
+-- Whether the DB has reached schema step 17; the readers (search, `sessions agents`) never migrate it.
+SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_subagents'
+
 -- name: stored_children
 -- The child rows a session already has, for the due check and for keeping an unreadable child's old row.
 SELECT agent_id, file_path, file_size, mtime_ns, parser_version
@@ -47,3 +51,7 @@ SELECT c.agent_id, c.parent_agent_id, c.agent_type, c.team_name, c.description, 
 FROM session_subagents c
 WHERE c.session_id = ?
 ORDER BY c.start_time IS NULL, c.start_time, c.agent_id
+
+-- name: child_file
+-- One child's transcript path, for `--context` under a search hit in it (A2 D8).
+SELECT file_path FROM session_subagents WHERE agent_key = ?

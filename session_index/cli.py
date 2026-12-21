@@ -107,20 +107,22 @@ SUBCOMMANDS = {
 }
 
 
-def _format_snippet_line(r: SearchHit | FoundSession) -> str | None:
-    """The quoted snippet line, tagged with which role matched when it isn't the
-    user's own text (N1, fixes G1). find results have no snippet."""
-    if not isinstance(r, SearchHit) or not r.snippet:
-        return None
+def _match_lines(r: SearchHit | FoundSession) -> list[str]:
+    """The quoted snippet line, tagged with which role matched when it isn't the user's own text (N1, fixes G1),
+    then the subagent it matched in, if any (A2 D8). find results have neither."""
+    if not isinstance(r, SearchHit):
+        return []
     snippet = r.snippet.replace(">>>", "").replace("<<<", "").replace("\n", " ")[:120]
-    matched_in = r.matched_in
-    tag = f" ({matched_in})" if matched_in and matched_in != "user" else ""
-    return f'    "{snippet}"{tag}'
+    role = "prompt" if r.agent and r.matched_in == "user" else r.matched_in  # a child's prompt is Claude's
+    tag = f" ({role})" if role and role != "user" else ""
+    task = f": {' '.join(r.agent.description.split())[:80]}" if r.agent and r.agent.description else ""
+    agent = [f"    ↳ in subagent {r.agent.agent_type or '?'} {r.agent.agent_id}{task}"] if r.agent else []
+    return ([f'    "{snippet}"{tag}'] if snippet else []) + agent
 
 
 def format_result(r: SearchHit | FoundSession, show_topics: bool = True) -> str:
     """Format a single search result for CLI output."""
-    lines = []
+    lines: list[str] = []
 
     # Title line with bullet
     sid = r.session.session_id[:8]
@@ -133,10 +135,7 @@ def format_result(r: SearchHit | FoundSession, show_topics: bool = True) -> str:
     if meta:
         lines.append(f"    {' · '.join(meta)}")
 
-    # Snippet (from FTS search)
-    snippet_line = _format_snippet_line(r)
-    if snippet_line:
-        lines.append(snippet_line)
+    lines.extend(_match_lines(r))  # snippet and subagent (from FTS search)
 
     if show_topics and r.topics:
         lines.append(f"    topics: {' → '.join(t.topic for t in r.topics[:5])}")
@@ -306,11 +305,12 @@ def _indexed_env_dirs(db_path) -> list[str]:
         searcher.close()
 
 
-def _print_search_context(session_id: str, query: str, db_path) -> None:
-    """Inline conversation excerpts for one search result when --context is
-    given. Kept out of _cmd_search so its complexity doesn't pile back up
-    the way main()'s dispatch did before the flatten."""
-    ctx = get_context(session_id, query=query, limit=3, db_path=db_path)
+def _print_search_context(hit: SearchHit, query: str, db_path) -> None:
+    """Inline conversation excerpts for one search result when --context is given, from the subagent's transcript
+    when the best match is a child's (A2 D8). Kept out of _cmd_search so its complexity doesn't pile back up."""
+    ctx = get_context(
+        hit.session.session_id, query=query, limit=3, db_path=db_path, child=hit.agent and hit.agent.agent_id
+    )
     for ex in ctx.exchanges if ctx.kind == "context" else ():
         ts = ex.timestamp[:16] if ex.timestamp else ""
         try:
@@ -342,7 +342,7 @@ def _cmd_search(args: argparse.Namespace) -> None:
         for r in results:
             print(format_result(r))
             if a.context:
-                _print_search_context(r.session.session_id, a.query, a.db_path)
+                _print_search_context(r, a.query, a.db_path)
             print()
     finally:
         searcher.close()

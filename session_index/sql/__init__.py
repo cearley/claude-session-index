@@ -248,6 +248,7 @@ class SearchSQL(Queries, file="search.sql"):
     latest_compaction_summary: str
     topics_compact: str
     search_content: str
+    search_snippets: str
     find_sessions: str
     activity: str
     cost: str
@@ -277,9 +278,11 @@ class AnalyzerSQL(Queries, file="analyzer.sql"):
 class SubagentSQL(Queries, file="subagent.sql"):
     """session_index/subagent_index.py's queries (A2)."""
 
+    has_subagent_table: str
     stored_children: str
     upsert_child: str
     children_of: str
+    child_file: str
 
 
 class FormatSQL(Queries, file="format.sql"):

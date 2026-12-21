@@ -32,7 +32,10 @@ def cmd_agents(args: argparse.Namespace) -> None:
         if session_id is None or header is None:  # a full-length id or child key is returned unchecked
             print(f"No indexed session matches {a.session!r}.", file=sys.stderr)
             sys.exit(1)
-        children = records.rows_as(ChildRow, searcher.db.execute(SubagentSQL.children_of, (session_id,)))
+        indexed = searcher.db.execute(SubagentSQL.has_subagent_table).fetchone()  # none before schema step 17
+        children = (
+            records.rows_as(ChildRow, searcher.db.execute(SubagentSQL.children_of, (session_id,))) if indexed else []
+        )
     finally:
         searcher.close()
     print(f"{header.title_display or '(unnamed)'} ({session_id})")

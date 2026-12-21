@@ -132,6 +132,7 @@ _COVERED = [
     (sql.SearchSQL.topic_timeline, "TopicEntry"),
     (sql.SearchSQL.topics_compact, "TopicBrief"),
     (sql.SearchSQL.search_content, "ContentMatch"),
+    (sql.SearchSQL.search_snippets, "ContentSnippet"),
     (sql.SearchSQL.search_result_session, "SearchSession"),
     (sql.SearchSQL.find_sessions, "FindSession"),
     (sql.SearchSQL.sessions_using_tool, "ToolSession"),

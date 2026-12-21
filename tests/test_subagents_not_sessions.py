@@ -1,7 +1,7 @@
 """Children are not sessions (A2 D7): every `cli_compare.sh` command prints the same whether or not the fixture
 set's child files were indexed. Left out, as D7 says: `doctor format` (child sightings add values and move
-samples) and `archive status`/`archive verify` (the child files are archived). Search is compared too: until
-group 4 maps a child's match to its session, `search_content` keeps sessions' rows only."""
+samples) and `archive status`/`archive verify` (the child files are archived). Search finds a child's match under
+its session (A2 D8, tests/test_search_subagents.py), so it is compared only on terms no child holds."""
 
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ EXTRA = (
     "find --days 400 --tool Read",
     "files parsing.py",
     f"files --session {SESSION[:8]}",
-    "search parser",
-    "search changelog --include-automated",
+    "search entry",
+    "search entry --include-automated --context",
 )
 
 

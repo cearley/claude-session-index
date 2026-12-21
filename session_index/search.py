@@ -7,6 +7,7 @@ cli.py is the only CLI built on top of it (the standalone `session-search`
 entry point now points at cli.main too -- see pyproject.toml).
 """
 
+import json
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
@@ -22,7 +23,7 @@ try:
         like_literal,
         window_cutoff,
     )
-    from .sql import SearchSQL, Template
+    from .sql import SearchSQL, SubagentSQL, Template
     from .sql import connect as sql_connect
 except ImportError:
     import config
@@ -37,7 +38,7 @@ except ImportError:
         like_literal,
         window_cutoff,
     )
-    from sql import SearchSQL, Template
+    from sql import SearchSQL, SubagentSQL, Template
     from sql import connect as sql_connect
 
 
@@ -198,6 +199,15 @@ _FRICTION_BY = {
 _FRICTION = Template(SearchSQL.friction, fixed={"project_join": PROJECT_JOIN}, choices=_FRICTION_BY)
 
 _FIND = Template(SearchSQL.find_sessions)
+# A2 D8: search maps a child's match through session_subagents; a DB short of step 17 has none to map.
+_SEARCH_CHILDREN = {
+    "children": {"children": "session_subagents"},
+    "none": {
+        "children": "(SELECT NULL AS agent_key, NULL AS session_id, NULL AS agent_id, NULL AS agent_type,"
+        " NULL AS description WHERE 0)"
+    },
+}
+_SEARCH = Template(SearchSQL.search_content, choices=_SEARCH_CHILDREN)
 _FIRST_TOOL_AUDIT = Template(SearchSQL.first_tool_audit)
 _MEMORY_REPORT = Template(SearchSQL.memory_report)
 
@@ -276,40 +286,48 @@ class SessionSearch:
         By default searches every role (user/assistant/summary -- N1, fixes G1).
         `mine` restricts to the user's own text, `claude` to Claude's replies; both
         can't narrow at once, so if both are set the restriction is dropped (same
-        as neither). One result per session: the best-ranked matching role wins,
-        and `matched_in` says which role that was. Automated sessions are left
-        out unless `include_automated`.
+        as neither). One result per session: the best-ranked match across the
+        session and its subagents wins (A2 D8); `matched_in` says which role, and
+        `agent` which child, if any. `mine` leaves children out. Automated
+        sessions are left out unless `include_automated`.
         """
         fts_query = _escape_fts_query(query)
         if not fts_query:
             return []
         role = _role_filter(mine, claude)
-        # Overfetch: several roles of the same session can match: only the first
-        # (best-ranked) is kept, so the candidate pool must be wider than `limit`.
-        params = [fts_query, role, role, 1 if include_automated else 0, limit * 4]
-
-        matches: list[records.ContentMatch] = []
-        seen: set[str] = set()
-        for match in records.rows_as(records.ContentMatch, self.db.execute(SearchSQL.search_content, params)):
-            if match.session_id in seen:
-                continue
-            seen.add(match.session_id)
-            matches.append(match)
-            if len(matches) >= limit:
-                break
+        own_only = 1 if mine else 0  # --mine, even with --claude: a child's prompts are Claude's (A2 D8)
+        params = [fts_query, role, role, own_only, 1 if include_automated else 0, limit]
+        children = "children" if self.db.execute(SubagentSQL.has_subagent_table).fetchone() else "none"
+        matches = records.rows_as(records.ContentMatch, self.db.execute(_SEARCH.render(choice=children), params))
+        rowids = json.dumps([m.content_rowid for m in matches])
+        snippets = {
+            r.content_rowid: r.snippet
+            for r in records.rows_as(
+                records.ContentSnippet, self.db.execute(SearchSQL.search_snippets, (fts_query, rowids))
+            )
+        }
 
         results: list[records.SearchHit] = []
         for match in matches:
-            srow = self.db.execute(
-                SearchSQL.search_result_session,
-                (match.session_id,),
-            ).fetchone()
+            srow = self.db.execute(SearchSQL.search_result_session, (match.owner_id,)).fetchone()
             if not srow:
                 continue
             session = records.row_as(records.SearchSession, srow)
-            topics = self._get_topics(session.session_id)
+            agent = (
+                records.AgentRef(
+                    agent_id=match.agent_id, agent_type=match.agent_type, description=match.agent_description
+                )
+                if match.agent_id
+                else None
+            )
             results.append(
-                records.SearchHit(session=session, snippet=match.snippet, matched_in=match.role, topics=topics)
+                records.SearchHit(
+                    session=session,
+                    snippet=snippets.get(match.content_rowid, ""),
+                    matched_in=match.role,
+                    topics=self._get_topics(session.session_id),
+                    agent=agent,
+                )
             )
         return results
 
