@@ -87,7 +87,8 @@ CREATE TABLE session_turns (
     cache_read_tokens INTEGER NOT NULL,
     cache_creation_tokens INTEGER NOT NULL,
     output_tokens INTEGER NOT NULL,
-    PRIMARY KEY (session_id, turn)
+    PRIMARY KEY (session_id, turn),
+    FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE  -- inert, as on session_events
 );
 CREATE TABLE session_footprint (
     session_id TEXT NOT NULL,
@@ -96,9 +97,10 @@ CREATE TABLE session_footprint (
     kind TEXT NOT NULL,
     name TEXT,
     size INTEGER NOT NULL,             -- UTF-8 bytes (named size, not bytes, the builtin)
-    PRIMARY KEY (session_id, seq)
+    PRIMARY KEY (session_id, seq),
+    FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
 );
-CREATE INDEX idx_footprint_kind ON session_footprint(kind, name);
+CREATE INDEX idx_footprint_kind_name ON session_footprint(kind, name);
 ```
 
 Step 18 doesn't defer on a held lock, like steps 16 and 17: a pass that ran without the tables would stamp its

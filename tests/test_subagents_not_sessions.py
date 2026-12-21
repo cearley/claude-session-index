@@ -90,6 +90,8 @@ TABLES = (
     "session_files",
     "session_activity",
     "session_events",
+    "session_turns",
+    "session_footprint",
     "session_content",
 )
 

@@ -210,7 +210,7 @@ def test_upgrade_observes_disk_and_archived_sessions(
     try:
         assert idx.index_incremental()["indexed"] == 2
         versions = idx.db.execute("SELECT parser_version FROM sessions").fetchall()
-        assert [v[0] for v in versions] == [PARSER_VERSION, PARSER_VERSION] == [17, 17]
+        assert [v[0] for v in versions] == [PARSER_VERSION, PARSER_VERSION] == [18, 18]
         seen = {(kind, value, version) for kind, value, version in _observations(idx.db)}
         for fixture in (on_disk, FIXTURES_DIR / "events-session.jsonl"):
             entries = read_entries(fixture)

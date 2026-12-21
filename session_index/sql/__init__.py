@@ -216,6 +216,10 @@ class IndexerSQL(Queries, file="indexer.sql"):
     insert_activity: str
     delete_events: str
     insert_event: str
+    delete_turns: str
+    insert_turn: str
+    delete_footprint: str
+    insert_piece: str
     backfill_existing: str
     set_source_env: str
     incremental_existing: str

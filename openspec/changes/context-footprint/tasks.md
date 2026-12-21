@@ -56,15 +56,15 @@ registration, the work stops and the question goes back to the user. Registratio
 
 ## 3. Storage (commit 3, `feat:`)
 
-- [ ] 3.1 Add schema step 18 (`sql/migrations/0018_context_footprint.sql`, not deferred) and the two tables in
+- [x] 3.1 Add schema step 18 (`sql/migrations/0018_context_footprint.sql`, not deferred) and the two tables in
   `schema.sql` (D1). Verify `tests/test_schema_migrations.py`'s fresh-DB-equals-migrated-DB and step-order checks
   pass.
-- [ ] 3.2 Put `measure`'s result on `Snapshots.footprint` in `transcript_scan.scan`, and write both tables in
+- [x] 3.2 Put `measure`'s result on `Snapshots.footprint` in `transcript_scan.scan`, and write both tables in
   `index_writers.write_snapshots`. Verify: a fixture session and its child both have turns and pieces under their
   own keys, and a re-index replaces rather than duplicates them. Add the two tables to the table lists of
   `tests/test_index_rows_golden.py` (regenerating `index_rows_golden.json`), `tests/test_subagents_not_sessions.py`
   and the session-archive "rows in every table equal" test, and check each still passes.
-- [ ] 3.3 Bump `PARSER_VERSION` to 18. Verify `tests/test_footprint.py::test_upgrade_records_footprints` (the
+- [x] 3.3 Bump `PARSER_VERSION` to 18. Verify `tests/test_footprint.py::test_upgrade_records_footprints` (the
   session-indexing delta's new scenario) and that the existing parser-version tests pass.
 
 ## 4. Config (commit 4, `feat:`)

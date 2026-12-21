@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .base import TextEnum
+from .footprint import Footprint
 from .format import FormatSighting
 from .subagent import AgentCall
 
@@ -123,6 +124,7 @@ class Snapshots:
     events: tuple[Event, ...]
     activity_by_day: dict[str, int]
     sightings: tuple[FormatSighting, ...]
+    footprint: Footprint
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
