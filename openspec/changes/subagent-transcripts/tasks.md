@@ -169,10 +169,33 @@ Group 2 results:
 
 ## 3. `sessions agents` (commit 3, `feat:`)
 
-- [ ] 3.1 Add `SubagentSQL.children_of`, its record and `tests/test_records.py` coverage.
-- [ ] 3.2 Add `session_index/agents_cli.py` (D9), which checks that the resolved id is a `sessions` row, the `agents` subparser in `cli_args.py`, its args record, and
+- [x] 3.1 Add `SubagentSQL.children_of`, its record and `tests/test_records.py` coverage.
+- [x] 3.2 Add `session_index/agents_cli.py` (D9), which checks that the resolved id is a `sessions` row, the `agents` subparser in `cli_args.py`, its args record, and
   registration in `cli.HANDLERS`. Write the tests for "The agents tree" and its empty and unknown cases, in module
   and script mode.
+
+Group 3 results:
+- **Query:** `children_of` reads `active_minutes` through `COALESCE(..., 0)` (the column is nullable) and sorts
+  children with no start time (unreadable) last.
+- **Output:** tokens print whole under 1,000, then `41.2k`, then `1.3M`; minutes as `3m`. A line with no
+  description falls back to the prompt, uncut (at most 300 characters, as stored).
+- **Errors:** an unknown prefix, an unknown full id and a child key all print `No indexed session matches '<id>'.`
+  on stderr and exit 1; an ambiguous prefix keeps `cli.main`'s `AmbiguousSessionId` message.
+- **Review fixes (COMMENT):** a child in a parent cycle or naming itself as parent prints at the top level
+  instead of being dropped; the task text is joined onto one line; an `ended` value this version doesn't know
+  prints as stored; `999,950` tokens print as `1.0M`, not `1000.0k`. New tests on hand-built rows cover deep
+  nesting, sibling order, cycles and the token cut-offs, and a fixture test ties two start times against rowid
+  order and sorts a NULL start last (both ORDER BY mutations now fail a test).
+- **Left as is:** children of an orphan folder have no session row, so `sessions agents` can't list them (they
+  aren't indexed, D1).
+- **Tests:** `tests/test_cli_agents.py` (18), plus the `agents` entries in `test_cli_arg_records.py` (its handler
+  scan now reads `agents_cli.py`), `test_cli_help.py` (new `agents.txt`, `top.txt` regenerated) and
+  `test_records.py`. 1329 tests pass.
+- **Checks:** `just lint` no new findings (baseline rewritten with `--allow-growth` only for `build_parser`'s
+  statement count, 120→123, and `cli.py`'s size, 694→698); `cli_compare.sh 3583d6e` IDENTICAL (76 outputs);
+  script mode on the fixture and on the tmp live copy (a session with 20 children three levels deep);
+  `openspec validate --strict` valid.
+- **Lines:** cli 698 (≤814), agents_cli 90; the rest unchanged.
 
 ## 4. Search (commit 4, `feat:`)
 

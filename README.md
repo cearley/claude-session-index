@@ -136,6 +136,7 @@ sessions tools                            # top tools across sessions
 sessions skills                           # skill/slash-command usage
 sessions files indexer.py                 # when was this file last touched?
 sessions files --session <id>             # files touched in one session
+sessions agents <id>                      # the subagents a session started, as a tree
 sessions stats                            # database overview
 
 # Indexing
@@ -160,7 +161,7 @@ Period flags (`--week`, `--month`, `--days N`) on `find`, `analytics`, `cost`, `
 
 `analytics` reports active time (idle gaps over `idle_gap_minutes` left out, as in `activity`) first, with wall-clock time in parentheses. `analytics`, `activity --by project`, `cost --by project` and `friction --by project` group by project identity (`project_id`), labelled with the project's name, so folders that resolve to the same project are one row. A project's identity is the full path of its git root (or of the working folder when there's no repo), so two different repos that are both called `api` stay two rows, both labelled `api`. To tell them apart, add a `project_names` entry keyed by the full path, for example `"/Users/me/clientA/api": "Client A API"`. Old databases move to these ids automatically the next time the index is written (`sessions index`, the LaunchAgent or the SessionEnd hook).
 
-Plain text defaults to search — `sessions "webhook debugging"` just works, no subcommand needed. A search whose first word is a command name (`archive`, `doctor`, `index`, ...) needs `sessions search`: `sessions search doctor appointments`.
+Plain text defaults to search — `sessions "webhook debugging"` just works, no subcommand needed. A search whose first word is a command name (`agents`, `archive`, `doctor`, `index`, ...) needs `sessions search`: `sessions search doctor appointments`, `sessions search agents`.
 
 ### CLI output
 

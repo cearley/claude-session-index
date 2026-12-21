@@ -169,6 +169,7 @@ _COVERED = [
     (sql.ArchiveSQL.session_files, "ArchiveFile"),
     (sql.FormatSQL.observations, "ObservationRow"),
     (sql.SubagentSQL.stored_children, "StoredChild"),
+    (sql.SubagentSQL.children_of, "ChildRow"),
     (sql.FormatSQL.coverage, "FormatCoverage"),
 ]
 

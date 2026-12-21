@@ -34,3 +34,16 @@ ON CONFLICT(agent_key) DO UPDATE SET
     file_hash = excluded.file_hash,
     parser_version = excluded.parser_version,
     indexed_at = excluded.indexed_at
+
+-- name: children_of
+-- One session's children for `sessions agents` (A2 D9): tool calls and tokens (input, output, cache write and
+-- cache read) from the per-session tables under the child key. Unreadable children (no start time) sort last.
+SELECT c.agent_id, c.parent_agent_id, c.agent_type, c.team_name, c.description, c.prompt, c.start_time,
+       COALESCE(c.active_minutes, 0) AS active_minutes, c.ended,
+       COALESCE((SELECT SUM(t.use_count) FROM session_tools t WHERE t.session_id = c.agent_key), 0) AS tool_calls,
+       COALESCE((SELECT SUM(m.input_tokens + m.output_tokens + m.cache_creation_input_tokens
+                            + m.cache_read_input_tokens)
+                 FROM session_models m WHERE m.session_id = c.agent_key), 0) AS tokens
+FROM session_subagents c
+WHERE c.session_id = ?
+ORDER BY c.start_time IS NULL, c.start_time, c.agent_id

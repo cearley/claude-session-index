@@ -40,9 +40,9 @@ sessions analytics --week             # this week's stats
 sessions index --session a5b111c6
 ```
 
-Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics`, `archive status`, `archive verify [--recompress] [--repair]`, `doctor format [--all] [--ack [VALUE ...]]` — see `README.md` § The CLI.
+Other subcommands: `context`, `find`, `agents`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics`, `archive status`, `archive verify [--recompress] [--repair]`, `doctor format [--all] [--ack [VALUE ...]]` — see `README.md` § The CLI.
 
-The test suite lives in `tests/` (58 test modules, 1305 tests as of Dec 2026). Run `uv run pytest` before committing.
+The test suite lives in `tests/` (59 test modules, 1329 tests as of Dec 2026). Run `uv run pytest` before committing.
 
 Refactors that must not change output are checked with `scripts/cli_compare.sh <old-ref> [db] [config]`: it runs
 about 70 `sessions` commands from a worktree of `<old-ref>` and from the working tree on copies of one read-only DB
@@ -52,7 +52,7 @@ snapshot, and prints IDENTICAL or the diff (it uses `.venv`, so run `uv sync` fi
 
 ## Architecture
 
-The package (`session_index/`) has twenty-seven modules with clear separation of concerns, plus SQL files under `session_index/sql/` and typed records under `session_index/records/`:
+The package (`session_index/`) has twenty-eight modules with clear separation of concerns, plus SQL files under `session_index/sql/` and typed records under `session_index/records/`:
 
 **`indexer.py`** — `SessionIndexer` class. Walks `~/.claude/projects/**/*.jsonl` (Claude Code session files), hands each JSONL to `parsing.py`, and writes the result to SQLite. Schema has fourteen tables: `sessions`, `projects`, `session_topics`, `session_tools`, `session_agents`, `session_skills`, `session_models`, `session_files`, `session_activity`, `session_events`, `session_subagents`, `archive_files`, `format_observations`, `format_reviews` (see `docs/DOMAIN.md`). A session's subagent transcripts are indexed with it as one unit (`subagent_index`), their facts stored in the per-session tables under the child key `<session_id>/<agent_id>`. Each file of the walk goes through `_index_file`, which first calls `archive.sweep_session`; after the walk, `_rebuild_archived` re-parses due rows whose transcript is gone from their archive copies, and `archive_admin.prune` runs when `archive_keep_days` is set. `connect()` brings the schema up to date through `schema.migrate`. Uses file hashes plus a `PARSER_VERSION` stamp for incremental updates and FTS5 virtual table for full-text search over session content.
 
@@ -109,6 +109,8 @@ The package (`session_index/`) has twenty-seven modules with clear separation of
 **`cli_tables.py`** — The table printers for `cost`, `friction` and `report memory` (A5 group 1, moved out of `cli.py`), and `format_cost`, the cost cell `analyzer.py`'s analytics breakdowns share.
 
 **`cli_usage.py`** — The handlers for `cost`, `friction`, `tools`, `skills` and `files` (A2 group 0, moved out of `cli.py`; the commands that will take `--agents`), registered in `cli.HANDLERS`.
+
+**`agents_cli.py`** — `sessions agents <session>` (A2 D9): the session's subagents as a tree, nested under the agent that started each, from `SubagentSQL.children_of`. A resolved id that isn't a `sessions` row (a child key or an unknown full id) is an error.
 
 **`cli_args.py`** — The `sessions` argparse parser: `build_parser(handlers)` and the `type=` functions. `cli.main()` passes `cli.HANDLERS`.
 

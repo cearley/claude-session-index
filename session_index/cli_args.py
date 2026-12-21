@@ -141,6 +141,11 @@ def build_parser(handlers: Mapping[str, Callable[[argparse.Namespace], None]]) -
     sp.add_argument("-n", "--limit", type=int, default=20)
     sp.set_defaults(func=handlers["files"])
 
+    # agents (A2 D9)
+    sp = subparsers.add_parser("agents", help="A session's subagents as a tree")
+    sp.add_argument("session", metavar="ID", help="Session ID or prefix")
+    sp.set_defaults(func=handlers["agents"])
+
     # activity
     sp = subparsers.add_parser("activity", help="Active time by day/project (serves UC3)")
     sp.add_argument("--week", action="store_true", help="Last 7 days")

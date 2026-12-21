@@ -279,6 +279,7 @@ class SubagentSQL(Queries, file="subagent.sql"):
 
     stored_children: str
     upsert_child: str
+    children_of: str
 
 
 class FormatSQL(Queries, file="format.sql"):

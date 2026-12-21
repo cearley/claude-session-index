@@ -128,6 +128,13 @@ class FilesArgs:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AgentsArgs:
+    db_path: Path
+    projects_dirs: tuple[Path, ...]
+    session: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ActivityArgs:
     db_path: Path
     projects_dirs: tuple[Path, ...]

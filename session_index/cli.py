@@ -48,6 +48,7 @@ from pathlib import Path
 
 try:
     from . import archive_admin, config, format_canary, records
+    from .agents_cli import cmd_agents
     from .analyzer import (
         analytics,
         format_analytics,
@@ -66,6 +67,7 @@ except ImportError:
     import config
     import format_canary
     import records
+    from agents_cli import cmd_agents
     from analyzer import (
         analytics,
         format_analytics,
@@ -89,6 +91,7 @@ SUBCOMMANDS = {
     "tools",
     "skills",
     "files",
+    "agents",
     "topics",
     "stats",
     "index",
@@ -629,6 +632,7 @@ HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
     "tools": cmd_tools,
     "skills": cmd_skills,
     "files": cmd_files,
+    "agents": cmd_agents,
     "activity": _cmd_activity,
     "cost": cmd_cost,
     "friction": cmd_friction,
