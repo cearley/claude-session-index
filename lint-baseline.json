@@ -89,7 +89,7 @@
       {
         "file": "session_index/cli_args.py",
         "rule": "PLR0915",
-        "message": "Too many statements (123 > 35)",
+        "message": "Too many statements (129 > 35)",
         "count": 1
       },
       {
@@ -1755,7 +1755,7 @@
       {
         "file": "session_index/search.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (559/500)",
+        "message": "Too many lines in module (655/500)",
         "count": 1
       }
     ]

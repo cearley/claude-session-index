@@ -42,7 +42,7 @@ sessions index --session a5b111c6
 
 Other subcommands: `context`, `find`, `agents`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics`, `archive status`, `archive verify [--recompress] [--repair]`, `doctor format [--all] [--ack [VALUE ...]]` — see `README.md` § The CLI.
 
-The test suite lives in `tests/` (60 test modules, 1346 tests as of Dec 2026). Run `uv run pytest` before committing.
+The test suite lives in `tests/` (60 test modules, 1359 tests as of Dec 2026). Run `uv run pytest` before committing.
 
 Refactors that must not change output are checked with `scripts/cli_compare.sh <old-ref> [db] [config]`: it runs
 about 70 `sessions` commands from a worktree of `<old-ref>` and from the working tree on copies of one read-only DB
@@ -108,7 +108,7 @@ The package (`session_index/`) has twenty-eight modules with clear separation of
 
 **`cli_tables.py`** — The table printers for `cost`, `friction` and `report memory` (A5 group 1, moved out of `cli.py`), and `format_cost`, the cost cell `analyzer.py`'s analytics breakdowns share.
 
-**`cli_usage.py`** — The handlers for `cost`, `friction`, `tools`, `skills` and `files` (A2 group 0, moved out of `cli.py`; the commands that will take `--agents`), registered in `cli.HANDLERS`.
+**`cli_usage.py`** — The handlers for `cost`, `friction`, `tools`, `skills` and `files` (A2 group 0, moved out of `cli.py`), registered in `cli.HANDLERS`. They and `find` take `--agents` (A2 D7), which `SessionSearch(agents=True)` serves by filling each query's `{owner}` slot with the table's rows summed per session, children included.
 
 **`agents_cli.py`** — `sessions agents <session>` (A2 D9): the session's subagents as a tree, nested under the agent that started each, from `SubagentSQL.children_of`. A resolved id that isn't a `sessions` row (a child key or an unknown full id) is an error.
 

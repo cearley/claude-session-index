@@ -112,6 +112,12 @@ class Filters:
                 "s.session_id IN (SELECT session_id FROM session_files"
                 " WHERE path LIKE ? ESCAPE '\\' OR rel_path LIKE ? ESCAPE '\\')"
             ),
+            # `find --file --agents` (A2 D7): a child's touch counts as its session's.
+            "file_agents": (
+                "s.session_id IN (SELECT COALESCE(sub.session_id, f.session_id) FROM session_files f"
+                " LEFT JOIN session_subagents sub ON sub.agent_key = f.session_id"
+                " WHERE f.path LIKE ? ESCAPE '\\' OR f.rel_path LIKE ? ESCAPE '\\')"
+            ),
             "project": PROJECT_MATCH,
             "not_project": f"NOT {PROJECT_MATCH}",
             "project_id": "s.project_id = ?",

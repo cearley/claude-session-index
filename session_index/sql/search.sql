@@ -27,9 +27,11 @@ WHERE session_id = ?
 ORDER BY captured_at
 
 -- name: sessions_using_tool
+-- {owner} (here and below) is the table, or with --agents (A2 D7) its rows summed per owner: a child's rows count
+-- as its session's (search.py _OWNER).
 SELECT s.session_id, s.title, s.title_display, s.start_time,
        st.tool_name, st.use_count
-FROM session_tools st
+FROM {owner} st
 JOIN sessions s ON s.session_id = st.session_id
 WHERE st.tool_name LIKE ?
 ORDER BY st.use_count DESC
@@ -38,7 +40,7 @@ LIMIT ?
 -- name: top_tools
 SELECT tool_name, SUM(use_count) as total,
        COUNT(DISTINCT session_id) as session_count
-FROM session_tools
+FROM {owner}
 -- Sessions' own rows only (A2 D7): a child's rows carry its child key.
 WHERE session_id IN (SELECT session_id FROM sessions)
 GROUP BY tool_name
@@ -48,7 +50,7 @@ LIMIT ?
 -- name: sessions_using_skill
 SELECT s.session_id, s.title, s.title_display, s.start_time,
        sk.skill_name, sk.source, sk.use_count
-FROM session_skills sk
+FROM {owner} sk
 JOIN sessions s ON s.session_id = sk.session_id
 WHERE sk.skill_name LIKE ?
 ORDER BY sk.use_count DESC
@@ -57,7 +59,7 @@ LIMIT ?
 -- name: top_skills
 SELECT skill_name, source, SUM(use_count) as total,
        COUNT(DISTINCT session_id) as session_count
-FROM session_skills
+FROM {owner}
 WHERE session_id IN (SELECT session_id FROM sessions)
 GROUP BY skill_name, source
 ORDER BY total DESC
@@ -65,7 +67,7 @@ LIMIT ?
 
 -- name: files_in_session
 SELECT session_id, path, rel_path, op, count, first_ts, last_ts
-FROM session_files
+FROM {owner}
 WHERE session_id = ? AND session_id IN (SELECT session_id FROM sessions)
 ORDER BY last_ts DESC
 
@@ -73,7 +75,7 @@ ORDER BY last_ts DESC
 -- Either path form matches; the caller escapes % and _. The ? before OR is include_automated.
 SELECT s.session_id, s.title, s.title_display, s.start_time,
        sf.path, sf.rel_path, sf.op, sf.count, sf.last_ts
-FROM session_files sf
+FROM {owner} sf
 JOIN sessions s ON s.session_id = sf.session_id
 WHERE (sf.path LIKE ? ESCAPE '\' OR sf.rel_path LIKE ? ESCAPE '\')
   AND (? OR COALESCE(s.is_automated, 0) = 0)
@@ -158,7 +160,7 @@ LIMIT ?
 SELECT {select_col} AS label, {col} AS group_key, {usage_sums},
        SUM(sm.messages) AS messages,
        COUNT(DISTINCT sm.session_id) AS session_count
-FROM session_models sm
+FROM {owner} sm
 JOIN sessions s ON s.session_id = sm.session_id
 {project_join}
 WHERE {where}
@@ -168,19 +170,19 @@ LIMIT ?
 
 -- name: cost_per_model
 -- Token sums per (bucket, model) pair, for pricing: rates are per model.
+-- {owner} as in cost, so the prices cover the same rows as the tokens.
 SELECT {col} AS bucket, sm.model AS model, {usage_sums}
-FROM session_models sm
+FROM {owner} sm
 JOIN sessions s ON s.session_id = sm.session_id
 WHERE {where}
 GROUP BY {col}, sm.model
 
 -- name: friction
--- Rows not re-parsed since N8 (counts still NULL) are left out.
+-- Rows not re-parsed since N8 (counts still NULL) are left out. {signals} counts the session's own signals, or with
+-- --agents (A2 D7) the session's or any child's.
 SELECT {select_col} AS label,
        COUNT(*) AS session_count,
-       SUM(s.interrupts > 0) AS interrupted,
-       SUM(s.tool_errors > 0) AS tool_errored,
-       SUM(s.ask_user_questions > 0) AS asked_user,
+       {signals},
        SUM(s.corrections > 0) AS corrected
 FROM sessions s
 {project_join}

@@ -1,6 +1,6 @@
 usage: sessions "query" | sessions <command> [options] cost [-h] [--week | --month | --days DAYS]
                                                             [--by {project,model,env,day}]
-                                                            [--include-automated]
+                                                            [--include-automated] [--agents]
 
 options:
   -h, --help            show this help message and exit
@@ -10,3 +10,4 @@ options:
   --by {project,model,env,day}
                         Group by
   --include-automated   Include scratch/SDK/near-empty sessions
+  --agents              Also count subagents' tokens, in their sessions' buckets

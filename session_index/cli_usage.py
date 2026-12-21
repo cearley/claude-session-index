@@ -1,6 +1,6 @@
 """The `sessions` handlers for the usage totals: `cost`, `friction`, `tools`, `skills` and `files` (moved out of
-`cli.py` in A2 group 0; the handlers that will take `--agents`). `cli.HANDLERS` registers them; each maps its namespace
-to its args record on its first line, as every `_cmd_*` handler does.
+`cli.py` in A2 group 0; with `find`, the handlers that take `--agents`, A2 D7). `cli.HANDLERS` registers them; each
+maps its namespace to its args record on its first line, as every `_cmd_*` handler does.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def cost_since(days: int | None, *, week: bool = False, month: bool = False) -> 
 
 def cmd_cost(args: argparse.Namespace) -> None:
     a = records.args_as(records.CostArgs, args)
-    searcher = SessionSearch(db_path=a.db_path)
+    searcher = SessionSearch(db_path=a.db_path, agents=a.agents)
     searcher.connect()
     try:
         price_table = config.get_price_table()
@@ -48,7 +48,7 @@ def cmd_cost(args: argparse.Namespace) -> None:
 
 def cmd_friction(args: argparse.Namespace) -> None:
     a = records.args_as(records.FrictionArgs, args)
-    searcher = SessionSearch(db_path=a.db_path)
+    searcher = SessionSearch(db_path=a.db_path, agents=a.agents)
     searcher.connect()
     try:
         group = records.FrictionGrouping(a.by)
@@ -63,7 +63,7 @@ def cmd_friction(args: argparse.Namespace) -> None:
 
 def cmd_tools(args: argparse.Namespace) -> None:
     a = records.args_as(records.ToolsArgs, args)
-    searcher = SessionSearch(db_path=a.db_path)
+    searcher = SessionSearch(db_path=a.db_path, agents=a.agents)
     searcher.connect()
     try:
         if a.tool_name:
@@ -82,7 +82,7 @@ def cmd_tools(args: argparse.Namespace) -> None:
 
 def cmd_skills(args: argparse.Namespace) -> None:
     a = records.args_as(records.SkillsArgs, args)
-    searcher = SessionSearch(db_path=a.db_path)
+    searcher = SessionSearch(db_path=a.db_path, agents=a.agents)
     searcher.connect()
     try:
         if a.skill_name:
@@ -104,7 +104,7 @@ def cmd_files(args: argparse.Namespace) -> None:
     if not a.path and not a.session:
         print("Give a path substring or --session <ID>.", file=sys.stderr)
         sys.exit(2)
-    searcher = SessionSearch(db_path=a.db_path)
+    searcher = SessionSearch(db_path=a.db_path, agents=a.agents)
     searcher.connect()
     session_id = None
     files: list[SessionFile] = []

@@ -388,7 +388,7 @@ def _cmd_recent(args: argparse.Namespace) -> None:
 
 def _cmd_find(args: argparse.Namespace) -> None:
     a = records.args_as(records.FindArgs, args)
-    searcher = SessionSearch(db_path=a.db_path)
+    searcher = SessionSearch(db_path=a.db_path, agents=a.agents)
     searcher.connect()
     try:
         env = _resolve_env(a.env, a.db_path) if a.env else None

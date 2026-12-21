@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -10,9 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from session_index import agents_cli, cli
+from session_index import agents_cli, cli, cli_usage, records
 from session_index.indexer import SessionIndexer
 from session_index.records import ChildRow
+from session_index.search import SessionSearch
 
 FIXTURES = Path(__file__).parent / "fixtures" / "subagents"
 PROJECT = "-Users-testuser-work-demo-project"
@@ -228,3 +230,267 @@ def test_ties_by_agent_id_and_unreadable_last(
     conn.commit()
     _, out, _ = _run(monkeypatch, capsys, db, "agents", SESSION)
     assert _top_level(out)[-3:] == ["Find the parser", "Summarize the changelog.", "Survey the docs"]
+
+
+# --- --agents (D7): child totals added to their session's ---------------------------------------------------------
+
+PAIR = "5010c0de-0000-4000-8000-0000000000b5"
+MODEL = "claude-sonnet-5-20261001"
+CWD = "/Users/testuser/work/pair-project"
+
+
+def _entry(kind: str, ts: str, content: object, agent: str | None = None, **message: object) -> dict[str, object]:
+    entry: dict[str, object] = {
+        "type": kind,
+        "sessionId": PAIR,
+        "cwd": CWD,
+        "version": "2.1.120",
+        "gitBranch": "main",
+        "timestamp": f"2026-11-03T10:{ts}.000Z",
+        "uuid": f"u-{agent}-{ts}",
+        "message": {"role": kind, "content": content, **message},
+    }
+    if agent:
+        entry |= {"isSidechain": True, "agentId": agent}
+    return entry
+
+
+def _calls(agent: str | None, start: int, calls: list[tuple[str, str, bool, int]]) -> list[dict[str, object]]:
+    """An assistant tool call and its result per (tool, path, is_error, output_tokens), a minute apart."""
+    out: list[dict[str, object]] = []
+    for i, (tool, path, failed, output) in enumerate(calls):
+        use = {"type": "tool_use", "id": f"t-{agent}-{i}", "name": tool, "input": {"file_path": path}}
+        if tool == "Edit":
+            use["input"] |= {"old_string": "a", "new_string": "b"}  # type: ignore[operator]
+        usage = {"input_tokens": 0, "output_tokens": output, "cache_creation_input_tokens": 0,
+                 "cache_read_input_tokens": 0}  # fmt: skip
+        out.append(
+            _entry("assistant", f"{start + i:02d}:00", [use], agent, model=MODEL, usage=usage, id=f"m{agent}{i}")
+        )
+        result = {"type": "tool_result", "tool_use_id": f"t-{agent}-{i}", "content": "ok", "is_error": failed}
+        out.append(_entry("user", f"{start + i:02d}:30", [result], agent))
+    return out
+
+
+def _write(path: Path, entries: list[dict[str, object]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(e) + "\n" for e in entries))
+
+
+@pytest.fixture
+def pair(indexer: SessionIndexer, projects_root: Path) -> Path:
+    """A session that reads README.md once (100 output tokens), and its child, which reads util.py three times (one
+    of them fails) and edits src/app.py (50 output tokens in all)."""
+    project = projects_root / "-Users-testuser-work-pair-project"
+    _write(
+        project / f"{PAIR}.jsonl",
+        [
+            _entry("user", "00:00", "Tidy the app."),
+            *_calls(None, 1, [("Read", f"{CWD}/README.md", False, 100)]),
+            _entry("user", "05:00", "And the tests."),
+        ],
+    )
+    reads = [("Read", f"{CWD}/src/util.py", i == 1, 10) for i in range(3)]
+    _write(
+        project / PAIR / "subagents" / "agent-ab0001.jsonl",
+        [
+            _entry("user", "02:00", "Edit the app.", "ab0001"),
+            *_calls("ab0001", 3, [*reads, ("Edit", f"{CWD}/src/app.py", False, 20)]),
+        ],
+    )
+    indexer.index_incremental()
+    return indexer.db_path
+
+
+def _counts(out: str, name: str) -> str:
+    (line,) = [ln for ln in out.splitlines() if ln.strip().startswith(name)]
+    return " ".join(line.split())
+
+
+def test_tools_agents_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pair: Path) -> None:
+    _, out, _ = _run(monkeypatch, capsys, pair, "tools")
+    assert _counts(out, "Read") == "Read 1 uses (1 sessions)"
+    assert "Edit" not in out
+    _, out, _ = _run(monkeypatch, capsys, pair, "tools", "--agents")
+    assert _counts(out, "Read") == "Read 4 uses (1 sessions)"
+    assert _counts(out, "Edit") == "Edit 1 uses (1 sessions)"
+    # One session line, its own and its child's calls summed.
+    _, out, _ = _run(monkeypatch, capsys, pair, "tools", "Read", "--agents")
+    assert [ln.split(" · ")[1].split()[0] for ln in out.splitlines() if "◆" in ln] == ["Read"]
+    assert f"◆ {PAIR[:8]} · Read ×4" in out
+    _, out, _ = _run(monkeypatch, capsys, pair, "tools", "Edit")
+    assert "◆" not in out
+
+
+def test_skills_agents_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], db: Path) -> None:
+    # child-only-skill is called by a2f0002 only.
+    _, out, _ = _run(monkeypatch, capsys, db, "skills")
+    assert "child-only-skill" not in out and "review" in out
+    _, out, _ = _run(monkeypatch, capsys, db, "skills", "--agents")
+    assert _counts(out, "child-only-skill") == "child-only-skill (tool ) 1 uses (1 sessions)"
+    _, out, _ = _run(monkeypatch, capsys, db, "skills", "child-only", "--agents")
+    assert f"◆ {SESSION[:8]} · child-only-skill (tool) ×1" in out
+    _, out, _ = _run(monkeypatch, capsys, db, "skills", "child-only")
+    assert "◆" not in out
+
+
+def test_files_agents_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pair: Path) -> None:
+    _, out, _ = _run(monkeypatch, capsys, pair, "files", "app.py")
+    assert out.strip() == "No matching files."
+    _, out, _ = _run(monkeypatch, capsys, pair, "files", "app.py", "--agents")
+    assert f"◆ {PAIR[:8]} · 2026-11-03 · Edit ×1  {CWD}/src/app.py" in out
+    _, out, _ = _run(monkeypatch, capsys, pair, "files", "--session", PAIR[:8])
+    assert [ln.split() for ln in out.splitlines() if "×" in ln] == [["Read", "×1", f"{CWD}/README.md"]]
+    _, out, _ = _run(monkeypatch, capsys, pair, "files", "--session", PAIR[:8], "--agents")
+    assert sorted(ln.split()[2] for ln in out.splitlines() if "×" in ln) == [
+        f"{CWD}/README.md",
+        f"{CWD}/src/app.py",
+        f"{CWD}/src/util.py",
+    ]
+    assert ["Read", "×3", f"{CWD}/src/util.py"] in [ln.split() for ln in out.splitlines()]
+
+
+def test_files_agents_merge_touches_of_one_file(indexer: SessionIndexer, db: Path) -> None:
+    # a1f0001 reads parsing.py three times and a3f0003 once: one row for the session, counts summed, the times
+    # spanning both. a3f0003's first read is moved earlier, so the earliest first time is a different row's than the
+    # latest.
+    indexer.conn.execute(
+        "UPDATE session_files SET first_ts = '2026-11-02T09:00:00.000Z' WHERE session_id = ?", (f"{SESSION}/a3f0003",)
+    )
+    indexer.conn.commit()
+    searcher = _searcher(db)
+    try:
+        (row,) = [r for r in searcher.files_in_session(SESSION) if r.path.endswith("parsing.py")]
+        (match,) = searcher.sessions_touching_path("parsing.py")
+    finally:
+        searcher.close()
+    times = indexer.conn.execute(
+        "SELECT MIN(first_ts), MAX(last_ts) FROM session_files WHERE path LIKE '%parsing.py'"
+    ).fetchone()
+    assert (row.session_id, row.op, row.count, row.first_ts, row.last_ts) == (SESSION, "Read", 4, *times)
+    assert (match.session_id, match.count, match.last_ts) == (SESSION, 4, times[1])
+
+
+def test_find_file_agents_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pair: Path) -> None:
+    _, out, _ = _run(monkeypatch, capsys, pair, "find", "--file", "app.py")
+    assert out.strip() == "No sessions match those filters."
+    _, out, _ = _run(monkeypatch, capsys, pair, "find", "--file", "app.py", "--agents")
+    assert "1 sessions" in out and PAIR[:8] in out
+    # The session's own touches still match with --agents.
+    _, out, _ = _run(monkeypatch, capsys, pair, "find", "--file", "README.md", "--agents")
+    assert "1 sessions" in out and PAIR[:8] in out
+
+
+def _cost(searcher: SessionSearch, **kw: object) -> list[tuple[object, ...]]:
+    return [
+        (r.row.label, r.row.output_tokens, r.row.session_count, r.estimated_cost)
+        for r in searcher.cost(**kw)  # type: ignore[arg-type]
+    ]
+
+
+def _searcher(db: Path, *, agents: bool = True) -> SessionSearch:
+    searcher = SessionSearch(db_path=db, agents=agents)
+    searcher.connect()
+    return searcher
+
+
+def test_cost_agents_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pair: Path) -> None:
+    monkeypatch.setattr(cli_usage.config, "get_price_table", dict)
+    _, out, _ = _run(monkeypatch, capsys, pair, "cost")
+    assert _counts(out, MODEL).split()[2:] == ["100", "0", "0", "-", "1"]
+    _, out, _ = _run(monkeypatch, capsys, pair, "cost", "--agents", "--by", "project")
+    assert _counts(out, "pair project").split()[3:] == ["150", "0", "0", "-", "1"]
+
+
+def test_cost_agents_prices_children(pair: Path) -> None:
+    prices = {"claude-sonnet-5": {"output": 10.0}}
+    own, agents = _searcher(pair, agents=False), _searcher(pair)
+    try:
+        assert _cost(own, price_table=prices) == [(MODEL, 100, 1, pytest.approx(0.001))]
+        assert _cost(agents, price_table=prices) == [(MODEL, 150, 1, pytest.approx(0.0015))]
+        day = records.CostGrouping.DAY
+        assert _cost(agents, price_table=prices, by=day) == [("2026-11-03", 150, 1, pytest.approx(0.0015))]
+    finally:
+        own.close()
+        agents.close()
+
+
+def test_friction_agents_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pair: Path) -> None:
+    _, out, _ = _run(monkeypatch, capsys, pair, "friction")
+    assert _counts(out, "pair project").split()[2:] == ["1", "0", "0", "0", "0"]
+    _, out, _ = _run(monkeypatch, capsys, pair, "friction", "--agents")
+    assert _counts(out, "pair project").split()[2:] == ["1", "0", "1", "0", "0"]
+
+
+def test_friction_agents_flag_keeps_the_sessions_own_signals(pair: Path, indexer: SessionIndexer) -> None:
+    # Signals only the session had (its children clean) still count with --agents.
+    indexer.conn.execute(
+        "UPDATE sessions SET interrupts = 1, tool_errors = 1, ask_user_questions = 1 WHERE session_id = ?", (PAIR,)
+    )
+    indexer.conn.execute("UPDATE session_subagents SET interrupts = 0, tool_errors = 0, ask_user_questions = 0")
+    indexer.conn.commit()
+    searcher = _searcher(pair)
+    try:
+        assert [(r.interrupted, r.tool_errored, r.asked_user) for r in searcher.friction()] == [(1, 1, 1)]
+    finally:
+        searcher.close()
+
+
+def test_friction_agents_flag_counts_only_its_own_children(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pair: Path, indexer: SessionIndexer
+) -> None:
+    # A second session in the project, with no children: the first one's child's error isn't its signal.
+    (source,) = indexer.projects_dirs[0].glob(f"*/{PAIR}.jsonl")
+    other = PAIR.replace("b5", "b6")
+    (source.parent / f"{other}.jsonl").write_text(source.read_text().replace(PAIR, other))
+    indexer.index_incremental()
+    _, out, _ = _run(monkeypatch, capsys, pair, "friction", "--agents")
+    assert _counts(out, "pair project").split()[2:] == ["2", "0", "1", "0", "0"]
+
+
+def test_agents_flag_filters_by_the_session(pair: Path, indexer: SessionIndexer) -> None:
+    # Periods and the automated filter are the session's: mark it automated and its child's rows go with it.
+    indexer.conn.execute("UPDATE sessions SET is_automated = 1 WHERE session_id = ?", (PAIR,))
+    indexer.conn.commit()
+    searcher = _searcher(pair)
+    try:
+        assert searcher.cost() == []
+        assert _cost(searcher, include_automated=True) == [(MODEL, 150, 1, None)]
+        assert [r.tool_errored for r in searcher.friction(include_automated=True)] == [1]
+        assert searcher.friction() == []
+        assert searcher.sessions_touching_path("app.py") == []
+        assert [m.path for m in searcher.sessions_touching_path("app.py", include_automated=True)] == [
+            f"{CWD}/src/app.py"
+        ]
+    finally:
+        searcher.close()
+
+
+def test_agents_flag_drops_orphan_rows(pair: Path, indexer: SessionIndexer) -> None:
+    # A child key with no session_subagents row is no one's: --agents can't attribute it, so it is left out.
+    indexer.conn.execute("DELETE FROM session_subagents")
+    indexer.conn.commit()
+    own, agents = _searcher(pair, agents=False), _searcher(pair)
+    try:
+        assert {t.tool_name: t.total for t in agents.top_tools()} == {"Read": 1}
+        assert _cost(agents) == [(MODEL, 100, 1, None)]
+        assert agents.files_in_session(PAIR) == own.files_in_session(PAIR)
+        assert agents.find(file="app.py") == []
+        assert [r.tool_errored for r in agents.friction()] == [0]
+    finally:
+        own.close()
+        agents.close()
+
+
+def test_agents_flag_on_a_db_before_step_17(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pair: Path, indexer: SessionIndexer
+) -> None:
+    # Read paths never migrate: with no session_subagents, --agents reads sessions' own rows.
+    indexer.conn.execute("DROP TABLE session_subagents")
+    indexer.conn.execute("PRAGMA user_version = 16")
+    indexer.conn.commit()
+    for command in (["tools"], ["skills"], ["files", "app.py"], ["find", "--file", "README"], ["cost"], ["friction"]):
+        assert (
+            _run(monkeypatch, capsys, pair, *command, "--agents")[1:] == _run(monkeypatch, capsys, pair, *command)[1:]
+        )
+    assert indexer.conn.execute("PRAGMA user_version").fetchone()[0] == 16

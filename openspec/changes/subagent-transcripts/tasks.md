@@ -238,11 +238,49 @@ Group 4 results:
 
 ## 5. `--agents` (commit 5, `feat:`)
 
-- [ ] 5.1 Add the `{owner}` slot and its whitelisted fragments (D7's table, one fill per query). Fill it in `cost`,
+- [x] 5.1 Add the `{owner}` slot and its whitelisted fragments (D7's table, one fill per query). Fill it in `cost`,
   `friction`, `tools`, `skills`, `files` and `find --file`, and add every new fill to `tests/test_sql_slots.py` and
   `tests/test_records.py`.
-- [ ] 5.2 Add the `--agents` flag to those subparsers and their args records (`tests/test_cli_arg_records.py`).
+- [x] 5.2 Add the `--agents` flag to those subparsers and their args records (`tests/test_cli_arg_records.py`).
   Write the tests for usage-signals, files-touched and "Tool and skill totals with --agents".
+
+Group 5 results:
+- **Queries:** `sessions_using_tool`, `top_tools`, `sessions_using_skill`, `top_skills`, `files_in_session`,
+  `sessions_touching_path`, `cost` and `cost_per_model` read `{owner}`: the table ("own", so the default SQL is
+  today's), or its rows summed per owner (`COALESCE(sub.session_id, t.session_id)` through a LEFT JOIN on
+  `session_subagents`). File rows group by owner, path and op: counts summed, `MIN(first_ts)`, `MAX(last_ts)`,
+  `MIN(rel_path)`. `cost` and `cost_per_model` take the same fill, so prices cover the rows shown. The fills are
+  the `_OWNER` whitelist map in `search.py` (friction's in `_SIGNALS`, both added to `test_sql_slots.py`; the
+  choice is typed `search.Owner`, `Literal["own", "agents"]`); the six plain queries became
+  Templates, so `test_records.py` and the EXPLAIN test cover both fills, and `cost`'s choices are `<by>|<owner>`.
+- **Deviation (friction):** its slot is `{signals}`, the three signal columns, since its counts are `sessions`
+  columns: with `--agents`, `s.<count> > 0 OR EXISTS` a child of that session with the count above 0.
+  `corrected` stays the session's (children have no correction count; their prompts are Claude's).
+- **Deviation (`find --file`):** a new Filters condition, `file_agents`, whose subquery returns owners.
+- **Deviation (API):** `--agents` is a mode of the searcher, `SessionSearch(db_path, agents=True)`, not a
+  keyword on each method: the methods keep their signatures (no new PLR0913/PLR0917 findings on `find` and
+  `sessions_touching_path`), and `cli.py` doesn't grow. `SessionSearch._owner()` picks the fill; a DB short of
+  step 17 always reads "own", so `--agents` there prints what the default does.
+- **Orphans:** a child key with no `session_subagents` row keeps its key as owner, so the `sessions` join or
+  filter drops it, as by default.
+- **Tests:** `tests/test_cli_agents.py` gains 13, on a synthetic session and child built in the test (`pair`:
+  the session reads once with 100 output tokens; its child reads three times, one failing, and edits
+  `src/app.py`, 50 tokens) and on the fixture set (`child-only-skill`; the two children's `parsing.py` reads
+  merging). The spec scenarios, plus periods and the automated flag decided by the session, orphan rows,
+  friction counting only a session's own children, and the pre-step-17 DB. Mutations checked: each SUM, MIN and
+  MAX in the fills, the friction column, and the `EXISTS` correlation each fail a test. `--agents` added to the
+  FULL lines in `test_cli_arg_records.py`; help fixtures regenerated. 1359 tests pass.
+- **Checks:** `just lint` no new findings (baseline: two size messages); `cli_compare.sh 1a23c23` IDENTICAL
+  (76 outputs) on the v16 snapshot; script mode on the tmp live copy (612 children): every command with and
+  without `--agents` 100–175 ms; `tools --agents` raises Edit from 9,458 to 10,672 uses, still 761 sessions.
+- **Review fixes (COMMENT, no defects):** two mutations the reviewer ran survived and now fail a test: `find
+  --file --agents` dropping the session's own touches (the `COALESCE` in `file_agents`), and friction's
+  `--agents` fill dropping the session's own signals. `_SIGNALS` split out of `_OWNER`; the owner choice typed.
+- **Left as is:** `files --session --agents` sums all of `session_files` before filtering (no index on the
+  owner); about 100 ms on the live copy, noted in `docs/TECH-DEBT.md`. `find --agents` affects only `--file`
+  (the spec's scope; `--tool`/`--skill` stay sessions' own); 6.2's README text says so.
+- **Lines:** search 655 (≤734), cli 698 (unchanged), analyzer 586 (unchanged), cli_usage 142, cli_args 274,
+  search_filters 212.
 
 ## 6. Live check and wrap-up (commit 6, `docs:`)
 
@@ -258,7 +296,8 @@ Group 4 results:
 
   Record the numbers in this file.
 - [ ] 6.2 Update the docs:
-  - README: `sessions agents` (and `sessions search agents` for the bare word), `--agents`, and search covering
+  - README: `sessions agents` (and `sessions search agents` for the bare word), `--agents` (on `find`, only
+    `--file` follows it), and search covering
     subagents, plus the downgrade note;
   - `skills/session-index/SKILL.md`: when to offer `sessions agents`;
   - CLAUDE.md: modules, table count and test count;

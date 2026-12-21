@@ -217,6 +217,18 @@ Keep each entry until it ships or is explicitly dropped.
   (it needs a transcript row deleted by hand, or a sidecar copied without
   its transcript), and it errs on the side of keeping.
 
+### A2 `--agents` follow-up (from review)
+
+- **`files --session <id> --agents` reads all of `session_files`.** The
+  `--agents` fill sums every row per owner before the outer `session_id = ?`
+  filter, and that filter is on a `COALESCE` column, so no index helps (the
+  default looks the session up by primary key). About 100 ms on the live
+  copy (Dec 2026); it grows with every session's file rows. A fix is a
+  dedicated template filtering inside the derived table
+  (`t.session_id = ? OR t.session_id LIKE ? || '/%'`), with a second
+  parameter. The other fills aggregate tables their default queries already
+  scan.
+
 ## After this phase
 
 P0 is done, and so is the roadmap it unblocked: Phases 1–3 shipped as v1.0.0
