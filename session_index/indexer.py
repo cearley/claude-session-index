@@ -33,11 +33,13 @@ try:
         index_writers,
         parsing,
         schema,
+        subagent_index,
+        subagent_shape,
         transcript_scan,
         transcripts,
     )
     from .project_identity import is_under_scratch_dir, resolve_project_identity
-    from .records import DbStats, ParsedSession, SummaryTopic, TextEnum
+    from .records import ChildBatch, DbStats, ParsedSession, SummaryTopic, TextEnum
     from .schema import delete_orphan_projects
     from .search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from .sql import IndexerSQL
@@ -50,10 +52,12 @@ except ImportError:
     import index_writers
     import parsing
     import schema
+    import subagent_index
+    import subagent_shape
     import transcript_scan
     import transcripts
     from project_identity import is_under_scratch_dir, resolve_project_identity
-    from records import DbStats, ParsedSession, SummaryTopic, TextEnum
+    from records import ChildBatch, DbStats, ParsedSession, SummaryTopic, TextEnum
     from schema import delete_orphan_projects
     from search import FULL_SESSION_ID_LEN, AmbiguousSessionId
     from sql import IndexerSQL
@@ -117,6 +121,7 @@ class SessionIndexer:
         self.exclude_projects = config.get_exclude_projects()
         self.correction_patterns = config.get_correction_patterns()
         self.conn: sqlite3.Connection | None = None
+        self.child_errors = 0  # this pass's unreadable child files, added to its errors (A2 D4)
 
     # Seconds to wait for another writer before deferring the short-id migration.
     migration_timeout = 5.0
@@ -262,6 +267,7 @@ class SessionIndexer:
             file_hash=self._file_hash(session_path),
             snapshots=snapshots,
             topics=topic_entries,
+            agent_calls=subagent_shape.agent_calls(entries),
         )
 
     def _detect_client(self, user_prompts: tuple[str, ...], project_name: str) -> str | None:
@@ -307,7 +313,20 @@ class SessionIndexer:
         """Parse and upsert the transcript at file_path, or its archive copy once it's gone (A1 D5, D6)."""
         with transcripts.readable(self.db_path, file_path, self.archive_dir, quiet=True) as path:
             data = self._parse_session(path, source_env=source_env) if path else None
-            return data is not None and self._upsert_session(dataclasses.replace(data, file_path=file_path))
+            if data is None:
+                return False
+            # Children come from the recorded path, never the temp copy a rebuild reads (A2 D4).
+            children = self._parse_children(file_path, data)
+            return self._upsert_session(dataclasses.replace(data, file_path=file_path), children)
+
+    def _parse_children(self, recorded: str, data: ParsedSession) -> ChildBatch:
+        """The session's children, read and parsed before its upsert (A2 D4); unreadable ones count as errors."""
+        source = subagent_index.ChildSource(
+            db_path=self.db_path, archive_dir=self.archive_dir, correction_patterns=tuple(self.correction_patterns)
+        )
+        batch = subagent_index.parse_children(self.db, source, Path(recorded), data.source_env, data.agent_calls)
+        self.child_errors += batch.errors
+        return batch
 
     def _find_session_file(self, session_id: str) -> Path | None:
         """Find a session file by ID across all configured projects directories.
@@ -385,8 +404,8 @@ class SessionIndexer:
                 (project_id, name, now, now),
             )
 
-    def _upsert_session(self, data: ParsedSession) -> bool:
-        """Insert or update a session in the DB."""
+    def _upsert_session(self, data: ParsedSession, children: ChildBatch | None = None) -> bool:
+        """Insert or update a session and its children in the DB, in one transaction (A2 D4)."""
         try:
             self._warn_if_env_collision(data.session_id, data.source_env)
             now = datetime.now().isoformat()
@@ -435,6 +454,8 @@ class SessionIndexer:
             self._upsert_project(data.project_id, data.project_display, now)
 
             index_writers.write_snapshots(self.db, data.session_id, data.snapshots)
+            if children is not None:
+                subagent_index.write_children(self.db, children.children)
 
             # Add topics from compaction summaries (don't delete existing hook-captured topics)
             for topic in data.topics:
@@ -494,10 +515,12 @@ class SessionIndexer:
     def _index_file(self, path: Path, source_env: str, force: bool, existing: sqlite3.Row | None) -> IndexOutcome:
         """The per-file step of a pass: `_needs_reparse`, then parse and upsert."""
         archive.sweep_session(self.db, path, source_env, self.archive_dir)  # failures are retried next pass
-        if not self._needs_reparse(existing, self._file_hash(path), force, path):
+        if not self._needs_reparse(existing, self._file_hash(path), force, path) and not (
+            subagent_index.children_due(self.db, path, path.stem)
+        ):
             return IndexOutcome.UNCHANGED
         data = self._parse_session(path, source_env=source_env)
-        if data and self._upsert_session(data):
+        if data and self._upsert_session(data, self._parse_children(str(path), data)):
             return IndexOutcome.INDEXED
         return IndexOutcome.ERROR
 
@@ -513,6 +536,7 @@ class SessionIndexer:
         """
         session_files = list(self._session_files())
         stats = {"total": len(session_files), "indexed": 0, "skipped": 0, "errors": 0}
+        self.child_errors = 0
         print(f"Found {stats['total']} session files to index")
 
         for i, (session_path, source_env) in enumerate(session_files):
@@ -526,6 +550,7 @@ class SessionIndexer:
                 self.db.commit()
             stats["skipped" if outcome is IndexOutcome.UNCHANGED else outcome.value] += 1
         self._rebuild_archived({path.stem for path, _ in session_files}, force, stats)
+        stats["errors"] += self.child_errors
         archive_admin.prune(self.db, self.archive_dir, config.get_archive_keep_days())  # D8: only when set
 
         _prune_projects(self.db)
@@ -538,12 +563,14 @@ class SessionIndexer:
         """Index new or modified sessions since last run."""
         stats = {"checked": 0, "indexed": 0, "unchanged": 0, "errors": 0}
         visited: set[str] = set()
+        self.child_errors = 0
         for session_path, source_env in self._session_files():
             stats["checked"] += 1
             visited.add(session_path.stem)
             existing = self.db.execute(IndexerSQL.incremental_existing, (session_path.stem,)).fetchone()
             stats[self._index_file(session_path, source_env, force, existing).value] += 1
         self._rebuild_archived(visited, force, stats)
+        stats["errors"] += self.child_errors
         archive_admin.prune(self.db, self.archive_dir, config.get_archive_keep_days())  # D8: only when set
 
         _prune_projects(self.db)

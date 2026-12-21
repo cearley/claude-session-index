@@ -162,6 +162,34 @@ CREATE TABLE format_reviews (
     PRIMARY KEY (kind, value)
 );
 
+CREATE TABLE session_subagents (
+    agent_key TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    parent_agent_id TEXT,
+    agent_type TEXT,
+    team_name TEXT,
+    description TEXT,
+    prompt TEXT,
+    start_time TEXT,
+    end_time TEXT,
+    active_minutes INTEGER,
+    interrupts INTEGER,
+    tool_errors INTEGER,
+    ask_user_questions INTEGER,
+    ended TEXT NOT NULL,
+    model TEXT,
+    cc_version TEXT,
+    file_path TEXT NOT NULL,
+    file_size INTEGER,
+    mtime_ns INTEGER,
+    file_hash TEXT,
+    parser_version INTEGER,
+    indexed_at TEXT
+);
+
+CREATE INDEX idx_subagents_session ON session_subagents(session_id);
+
 CREATE INDEX idx_activity_date ON session_activity(local_date);
 CREATE INDEX idx_events_kind_name ON session_events(kind, name);
 CREATE INDEX idx_sessions_project ON sessions(project);

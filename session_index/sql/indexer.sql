@@ -131,10 +131,11 @@ SELECT COUNT(*) FROM sessions
 SELECT COUNT(*) FROM session_topics
 
 -- name: count_tools
-SELECT COUNT(DISTINCT tool_name) FROM session_tools
+-- Sessions' own rows only: a child's rows carry its child key (A2 D7), as in the next two.
+SELECT COUNT(DISTINCT tool_name) FROM session_tools WHERE session_id IN (SELECT session_id FROM sessions)
 
 -- name: count_agents
-SELECT COUNT(DISTINCT agent_name) FROM session_agents
+SELECT COUNT(DISTINCT agent_name) FROM session_agents WHERE session_id IN (SELECT session_id FROM sessions)
 
 -- name: sessions_by_project
 SELECT project_name, COUNT(*) as cnt FROM sessions GROUP BY project_name ORDER BY cnt DESC
@@ -143,7 +144,8 @@ SELECT project_name, COUNT(*) as cnt FROM sessions GROUP BY project_name ORDER B
 SELECT client, COUNT(*) as cnt FROM sessions WHERE client IS NOT NULL GROUP BY client ORDER BY cnt DESC
 
 -- name: top_tools
-SELECT tool_name, SUM(use_count) as total FROM session_tools GROUP BY tool_name ORDER BY total DESC LIMIT 10
+SELECT tool_name, SUM(use_count) as total FROM session_tools WHERE session_id IN (SELECT session_id FROM sessions)
+GROUP BY tool_name ORDER BY total DESC LIMIT 10
 
 -- name: sessions_with_topics
 SELECT COUNT(DISTINCT session_id) FROM session_topics

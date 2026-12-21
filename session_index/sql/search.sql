@@ -39,6 +39,8 @@ LIMIT ?
 SELECT tool_name, SUM(use_count) as total,
        COUNT(DISTINCT session_id) as session_count
 FROM session_tools
+-- Sessions' own rows only (A2 D7): a child's rows carry its child key.
+WHERE session_id IN (SELECT session_id FROM sessions)
 GROUP BY tool_name
 ORDER BY total DESC
 LIMIT ?
@@ -56,6 +58,7 @@ LIMIT ?
 SELECT skill_name, source, SUM(use_count) as total,
        COUNT(DISTINCT session_id) as session_count
 FROM session_skills
+WHERE session_id IN (SELECT session_id FROM sessions)
 GROUP BY skill_name, source
 ORDER BY total DESC
 LIMIT ?
@@ -63,7 +66,7 @@ LIMIT ?
 -- name: files_in_session
 SELECT session_id, path, rel_path, op, count, first_ts, last_ts
 FROM session_files
-WHERE session_id = ?
+WHERE session_id = ? AND session_id IN (SELECT session_id FROM sessions)
 ORDER BY last_ts DESC
 
 -- name: sessions_touching_path
@@ -92,13 +95,14 @@ LIMIT 10
 
 -- name: search_content
 -- Full-text matches, best-ranked first. The first two ? are the role to keep
--- (NULL for every role); the third is include_automated.
+-- (NULL for every role); the third is include_automated. Sessions' rows only, automated ones included or not
+-- (A2 D7): a child's rows carry its child key, so search can't return one before group 4 maps it to its session.
 SELECT session_id, role,
        snippet(session_content, 2, '>>>', '<<<', '...', 40) as snippet
 FROM session_content
 WHERE session_content MATCH ?
   AND (? IS NULL OR role = ?)
-  AND (? OR session_id IN (SELECT session_id FROM sessions s WHERE COALESCE(s.is_automated, 0) = 0))
+  AND session_id IN (SELECT session_id FROM sessions s WHERE ? OR COALESCE(s.is_automated, 0) = 0)
 ORDER BY rank
 LIMIT ?
 

@@ -127,7 +127,7 @@ A child SHALL NOT count as a session: not in `stats`, `recent`, `find`, `resume`
 #### Scenario: Session counts unchanged
 - **WHEN** the fixture set is indexed with and without its child files
 - **THEN** `sessions stats`, `sessions recent` and `sessions find` SHALL print the same output
-- Source: `tests/test_subagents.py::test_children_are_not_sessions` (written in this change)
+- Source: `tests/test_subagents_not_sessions.py::test_children_are_not_sessions` (written in this change)
 
 ### Requirement: The agents tree
 `sessions agents <session>` SHALL take a full session id or a prefix (resolved as in session-search) and print the session's title and id, then one line per child, nested under the agent that started it and ordered by first entry time. Each line SHALL show the agent type (or `?`), team name if any, task description (else the prompt), tool calls, active minutes, total tokens (input, output, cache write and cache read) and how it ended, `not observed` printed as `completion not observed`.

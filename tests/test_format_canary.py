@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -177,7 +178,8 @@ def test_observations_survive_deletion_and_prune(idx: SessionIndexer, session: P
 def test_rebuild_from_archive_records_observations(idx: SessionIndexer, session: Path, tmp_path: Path) -> None:
     idx.index_incremental()
     parsed = _observations(idx.db)
-    assert {sample for _, _, sample in parsed.values()} == {SID}
+    # The fixture's subagent transcript is a child (A2), so some samples are its key; the rebuild restores both.
+    assert {sample for _, _, sample in parsed.values()} == {SID, f"{SID}/a1"}
     move_away(session, tmp_path)
     idx.db.execute("DELETE FROM format_observations")
     idx.db.execute("UPDATE sessions SET parser_version = ?", (PARSER_VERSION - 1,))
@@ -208,7 +210,7 @@ def test_upgrade_observes_disk_and_archived_sessions(
     try:
         assert idx.index_incremental()["indexed"] == 2
         versions = idx.db.execute("SELECT parser_version FROM sessions").fetchall()
-        assert [v[0] for v in versions] == [PARSER_VERSION, PARSER_VERSION] == [16, 16]
+        assert [v[0] for v in versions] == [PARSER_VERSION, PARSER_VERSION] == [17, 17]
         seen = {(kind, value, version) for kind, value, version in _observations(idx.db)}
         for fixture in (on_disk, FIXTURES_DIR / "events-session.jsonl"):
             entries = read_entries(fixture)
@@ -666,3 +668,30 @@ def test_drift_fixture_end_to_end(
     assert ("type", "tool-sandbox", "9.9.10") in _observations(indexer.conn)
     _, out, _ = _doctor(monkeypatch, capsys, drift)
     assert out.startswith(NO_DRIFT)
+
+
+def test_child_values_recorded(
+    indexer: SessionIndexer, projects_root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A2 D10: a value only a subagent transcript holds is recorded with the child as its sample, printed as
+    `<session[:8]>/<agent id>`, with the `sessions agents` hint."""
+    project = "-Users-testuser-work-demo-project"
+    session = "5ab0c0de-0000-4000-8000-0000000000a2"
+    shutil.copytree(FIXTURES_DIR / "subagents" / project, projects_root / project)
+    child = projects_root / project / session / "subagents" / "agent-a2f0002.jsonl"
+    with child.open("a") as f:
+        f.write(json.dumps({"type": "child-only-entry", "timestamp": "2026-11-02T10:05:00.000Z"}) + "\n")
+    indexer.index_incremental()
+    assert _observations(indexer.db)[("type", "child-only-entry", "2.1.120")][2] == f"{session}/a2f0002"
+    monkeypatch.setattr(sys, "argv", ["sessions", "--db-path", str(indexer.db_path), "doctor", "format"])
+    cli.main()
+    out = capsys.readouterr().out
+    row = next(ln for ln in out.splitlines() if "child-only-entry" in ln)
+    assert row.split()[-1] == "5ab0c0de/a2f0002"
+    assert format_canary.CHILD_HINT in out
+    assert "Observed 1 of 1 indexed sessions" in out  # coverage still counts sessions only
+
+
+def test_sample_label() -> None:
+    assert format_canary.sample_label("5ab0c0de-0000-4000-8000-0000000000a2") == "5ab0c0de"
+    assert format_canary.sample_label("5ab0c0de-0000-4000-8000-0000000000a2/aux-writer-7f") == "5ab0c0de/aux-writer-7f"

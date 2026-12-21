@@ -156,6 +156,8 @@ STEPS: tuple[Step, ...] = (
     Step(15, "archive_files", sql_step("0015_archive_files.sql"), defers_on_lock=True),
     # Doesn't defer: a pass that ran without the tables would stamp its sessions 16 unobserved (A5 D7).
     Step(16, "format_observations", sql_step("0016_format_observations.sql")),
+    # Doesn't defer, like 16: a pass without the table would stamp sessions 17 with no children (A2 D6).
+    Step(17, "session_subagents", sql_step("0017_session_subagents.sql")),
 )
 
 LATEST = STEPS[-1].version

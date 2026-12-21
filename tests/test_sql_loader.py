@@ -143,7 +143,7 @@ print(config.ensure_indexed(Path({str(tmp_path / "s.db")!r}), [Path({str(tmp_pat
     env = {"HOME": str(tmp_path), "SESSION_INDEX_PROJECTS": str(tmp_path / "projects"), "PATH": "/usr/bin:/bin"}
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=tmp_path)
     assert out.returncode == 0, out.stderr
-    assert out.stdout.split()[0] == "16"
+    assert out.stdout.split()[0] == "17"
 
 
 def test_script_mode_stats_and_search_read_their_records(tmp_path):

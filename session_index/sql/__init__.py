@@ -274,6 +274,13 @@ class AnalyzerSQL(Queries, file="analyzer.sql"):
     by_mcp_server: str
 
 
+class SubagentSQL(Queries, file="subagent.sql"):
+    """session_index/subagent_index.py's queries (A2)."""
+
+    stored_children: str
+    upsert_child: str
+
+
 class FormatSQL(Queries, file="format.sql"):
     """session_index/format_canary.py's queries (A5 D3)."""
 

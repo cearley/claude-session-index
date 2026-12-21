@@ -125,7 +125,7 @@ def test_unparseable_file_counts_as_an_error(indexer, project_dir, monkeypatch, 
 @pytest.mark.parametrize("which", PASSES)
 def test_failed_upsert_counts_as_an_error(indexer, project_dir, monkeypatch, which):
     _populate(project_dir)
-    monkeypatch.setattr(indexer, "_upsert_session", lambda data: False)
+    monkeypatch.setattr(indexer, "_upsert_session", lambda data, children=None: False)
     assert _run(indexer, which) == _expected(which, errors=3)
 
 
@@ -162,7 +162,7 @@ def test_backfill_prints_found_progress_and_summary_lines(indexer, project_dir, 
 
 def test_backfill_progress_line_counts_errors(indexer, project_dir, monkeypatch, capsys):
     _populate(project_dir)
-    monkeypatch.setattr(indexer, "_upsert_session", lambda data: False)
+    monkeypatch.setattr(indexer, "_upsert_session", lambda data, children=None: False)
     indexer.backfill_all(progress_interval=1)
     assert capsys.readouterr().out == (
         "Found 3 session files to index\n"

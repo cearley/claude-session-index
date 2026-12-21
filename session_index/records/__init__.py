@@ -86,7 +86,7 @@ from .search import (
     TopicEntry,
 )
 from .settings import Config
-from .subagent import AgentCall, AgentEnd, AgentMeta, AgentRef, ChildRow, ParsedChild
+from .subagent import AgentCall, AgentEnd, AgentMeta, AgentRef, ChildBatch, ChildRow, ParsedChild, StoredChild
 from .transcript import (
     Event,
     EventKind,
@@ -116,6 +116,7 @@ __all__ = [
     "ArchivedTranscript",
     "AuditFirstToolArgs",
     "BucketModelUsage",
+    "ChildBatch",
     "ChildRow",
     "ClientTime",
     "Config",
@@ -181,6 +182,7 @@ __all__ = [
     "StatsArgs",
     "StatsUnavailable",
     "StatusFile",
+    "StoredChild",
     "SummaryTopic",
     "TextEnum",
     "ToolSession",

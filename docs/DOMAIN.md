@@ -117,7 +117,8 @@ step commits together with its `user_version` bump, so a step that fails or defe
 leaves the version unchanged and runs again on the next writer connect. Steps 1-13
 replay the schema's git history (source_env through the N8 friction columns). Step
 14 is the short-id rewrite, step 15 adds `archive_files` (A1), and step 16 adds
-`format_observations` and `format_reviews` (A5). Steps 14 and 15 defer when another
+`format_observations` and `format_reviews` (A5), and step 17 adds `session_subagents` (A2; like 16, it
+doesn't defer). Steps 14 and 15 defer when another
 writer holds the lock; step 16 doesn't, since a pass run without its tables would stamp
 sessions `parser_version` 16 with nothing observed. A
 database from before A0 has `user_version` 0, and the one-time bootstrap

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from .base import TextEnum
 from .format import FormatSighting
+from .subagent import AgentCall
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -165,3 +166,4 @@ class ParsedSession:
     file_hash: str
     snapshots: Snapshots
     topics: tuple[SummaryTopic, ...]
+    agent_calls: tuple[AgentCall, ...]  # the transcript's Agent and Skill calls, for linking its children (A2)

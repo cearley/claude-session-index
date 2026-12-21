@@ -1459,12 +1459,6 @@
       {
         "file": "session_index/resume.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"clean_user_text\" is partially unknown Type of \"clean_user_text\" is \"(entry: dict[Unknown, Unknown]) -> (str | None)\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/resume.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"extract_text_from_content\" is partially unknown Type of \"extract_text_from_content\" is \"(content: Unknown) -> str\"",
         "count": 1
       },
@@ -1514,7 +1508,7 @@
         "file": "session_index/text.py",
         "rule": "reportMissingTypeArgument",
         "message": "Expected type arguments for generic class \"dict\"",
-        "count": 2
+        "count": 1
       },
       {
         "file": "session_index/text.py",
@@ -1574,7 +1568,7 @@
         "file": "session_index/text.py",
         "rule": "reportUnknownParameterType",
         "message": "Type of parameter \"entry\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 2
+        "count": 1
       },
       {
         "file": "session_index/text.py",
@@ -1749,7 +1743,7 @@
       {
         "file": "session_index/indexer.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (614/500)",
+        "message": "Too many lines in module (641/500)",
         "count": 1
       },
       {

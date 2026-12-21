@@ -4,9 +4,12 @@ the reference a search hit carries to one."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from .base import TextEnum
-from .transcript import Snapshots
+
+if TYPE_CHECKING:  # transcript.py imports AgentCall from here at run time
+    from .transcript import Snapshots
 
 
 class AgentEnd(TextEnum):
@@ -75,6 +78,26 @@ class ParsedChild:
     file_hash: str | None  # None exactly when `snapshots` is (an unreadable child)
     parser_version: int
     snapshots: Snapshots | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ChildBatch:
+    """A session's children as one parse read them, before the session's upsert writes them (D4), and how many
+    child files couldn't be read (the pass counts them as errors)."""
+
+    children: tuple[ParsedChild, ...]
+    errors: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StoredChild:
+    """One `SubagentSQL.stored_children` row: what the due check compares a child file against."""
+
+    agent_id: str
+    file_path: str
+    file_size: int | None
+    mtime_ns: int | None
+    parser_version: int | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

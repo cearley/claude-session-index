@@ -113,29 +113,59 @@ Group 1 results:
 
 ## 2. Indexing children (commit 2, `feat:`)
 
-- [ ] 2.1 Add schema step 17 (`0017_session_subagents.sql`, `schema.sql`, `schema.STEPS`), `sql/subagent.sql`
+- [x] 2.1 Add schema step 17 (`0017_session_subagents.sql`, `schema.sql`, `schema.STEPS`), `sql/subagent.sql`
   (`SubagentSQL`), and the records checks in `tests/test_records.py`. The migration tests cover step 17 on a
   step-16 DB.
-- [ ] 2.2 Add `session_index/subagent_index.py` (D2, D4): `child_files`, the metadata read, the due check, and
+- [x] 2.2 Add `session_index/subagent_index.py` (D2, D4): `child_files`, the metadata read, the due check, and
   `index_children`, which parses each due child before the session's upsert and writes its row and snapshots
   inside the upsert's `try`, before the commit (D4). It takes the recorded transcript path. Call it from
   `_index_file`, `index_session` and `_reparse`, and carry child errors in `IndexOutcome`. Add the test that
   `connect()` leaves foreign keys off. Write tests for "Which subagent transcripts are
   indexed", "Nested agents and teams", "What a child row records", "Children follow their session's re-parse"
   (except the archive scenario) and the hook scenario, in module and script mode.
-- [ ] 2.3 Archive rebuild of children (D5): `transcripts.readable(..., child=True)` and the session's archived
+- [x] 2.3 Archive rebuild of children (D5): `transcripts.readable(..., child=True)` and the session's archived
   child files from `ArchiveSQL.session_files`. Write the "Child rebuilt from the archive" test, and one that
   every other `readable` caller still refuses a sidecar row.
-- [ ] 2.4 Add the D7 session-only condition to every query listed in 0.4, `search_content` included (also under
+- [x] 2.4 Add the D7 session-only condition to every query listed in 0.4, `search_content` included (also under
   `--include-automated`). Write the "Children are not sessions" test: index the fixture set with and without its
   child files, and compare every `cli_compare` command except search, `doctor format` and `archive status`/`verify`
   (D7). Search, at this point, must also print the same with and without the child files. Also write the activity-reporting "Child time not counted" test.
-- [ ] 2.5 Format canary: a child's parse calls `format_canary.record` with its key as the sample. Add the values
+- [x] 2.5 Format canary: a child's parse calls `format_canary.record` with its key as the sample. Add the values
   today's subagent transcripts hold to `format_known.txt`, and print a child sample as D10 says. They are found by a read-only `format_shape.observe`
   run over the files, with the list reviewed in the PR. Write the "Child values recorded" test.
-- [ ] 2.6 Bump `PARSER_VERSION` to 17, with the "Upgrade to version 17" test. On a tmp copy of the live DB (every
+- [x] 2.6 Bump `PARSER_VERSION` to 17, with the "Upgrade to version 17" test. On a tmp copy of the live DB (every
   `SESSION_INDEX_*` variable set to tmp paths except the projects dirs, which are read-only), time one pass and
   record the child count.
+
+Group 2 results:
+- **Deviation (errors):** child read errors go through `SessionIndexer.child_errors`, reset per pass and added to
+  its `errors`, not through `IndexOutcome` (an enum of one file's outcome).
+- **Deviation (inputs):** `parse_children(conn, ChildSource, transcript, source_env, parent_calls)` takes the
+  session id from the recorded transcript's stem; `write_children` runs inside `_upsert_session`'s `try`.
+  `ParsedSession.agent_calls` carries the session's calls (records/subagent.py imports `Snapshots` only for type
+  checking, since transcript.py imports `AgentCall`).
+- **Deviation (D5):** `readable(..., child=True)` also accepts a child's `.meta.json` copy, so a child rebuilt
+  from the archive keeps its type and ending.
+- **Due check:** only child files on disk are compared (size, mtime, parser version), so a gone child whose row
+  is stale never makes its session due every pass.
+- **Search under `--include-automated`:** the session-only condition is in `search_content`, but the comparison
+  can't see it: before group 4, search's own session lookup drops a child's match anyway.
+- **Known list:** 27 values from the 612 subagent transcripts that have a session (`agentId` and `toolLimits`
+  fields, `fork-context-ref` and its fields, `attachment/team_context`, `user.brief`, `user.toolEndsTurn`, ...),
+  found by a read-only `format_shape.observe` run; listed in the PR.
+- **Review:** COMMENT. Fixed: a fixture child now uses a skill and an agent type no session uses, and a test checks
+  every per-session table has child rows (mutation-checked: dropping `count_agents`' condition fails `stats`); a
+  rollback test for D4; a same-id session in two projects dirs no longer makes both copies due every pass
+  (`children_due` skips a row whose recorded path is another existing copy); docstring, set membership, a tuple
+  for `ChildSource.correction_patterns`. Left as is: an unreadable child that has an old row and has changed is
+  retried each pass (one error per pass until it can be read); a child that changes while its session's
+  transcript is gone waits for the next forced or version re-parse; `CHILD_HINT` names `sessions agents`, which
+  group 3 adds in the same PR.
+- **Timed pass** (tmp copies of the live DB and archive, real projects dirs read-only): 543 sessions re-parsed and
+  612 children indexed in 47.9 s, 0 errors (521 finished, 90 not observed, 1 stopped); a second pass took 1.2 s.
+- **Lines:** `indexer.py` 641, `parsing.py` 571, `search.py` 541, `subagent_index.py` 263, `transcripts.py` 167.
+- **Checks:** 1305 tests pass; the comparison against `91ed6b2` is IDENTICAL; script mode works for `index`,
+  `index --session`, `stats`, `tools`, `skills`, `files --session`, `doctor format`, `search` and `recent`.
 
 ## 3. `sessions agents` (commit 3, `feat:`)
 

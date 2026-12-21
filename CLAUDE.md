@@ -42,7 +42,7 @@ sessions index --session a5b111c6
 
 Other subcommands: `context`, `find`, `tools`, `skills`, `files`, `activity`, `cost`, `friction`, `resume`, `audit first-tool`, `report memory`, `topics`, `archive status`, `archive verify [--recompress] [--repair]`, `doctor format [--all] [--ack [VALUE ...]]` — see `README.md` § The CLI.
 
-The test suite lives in `tests/` (56 test modules, 1196 tests as of Dec 2026). Run `uv run pytest` before committing.
+The test suite lives in `tests/` (58 test modules, 1305 tests as of Dec 2026). Run `uv run pytest` before committing.
 
 Refactors that must not change output are checked with `scripts/cli_compare.sh <old-ref> [db] [config]`: it runs
 about 70 `sessions` commands from a worktree of `<old-ref>` and from the working tree on copies of one read-only DB
@@ -52,9 +52,9 @@ snapshot, and prints IDENTICAL or the diff (it uses `.venv`, so run `uv sync` fi
 
 ## Architecture
 
-The package (`session_index/`) has twenty-six modules with clear separation of concerns, plus SQL files under `session_index/sql/` and typed records under `session_index/records/`:
+The package (`session_index/`) has twenty-seven modules with clear separation of concerns, plus SQL files under `session_index/sql/` and typed records under `session_index/records/`:
 
-**`indexer.py`** — `SessionIndexer` class. Walks `~/.claude/projects/**/*.jsonl` (Claude Code session files), hands each JSONL to `parsing.py`, and writes the result to SQLite. Schema has thirteen tables: `sessions`, `projects`, `session_topics`, `session_tools`, `session_agents`, `session_skills`, `session_models`, `session_files`, `session_activity`, `session_events`, `archive_files`, `format_observations`, `format_reviews` (see `docs/DOMAIN.md`). Each file of the walk goes through `_index_file`, which first calls `archive.sweep_session`; after the walk, `_rebuild_archived` re-parses due rows whose transcript is gone from their archive copies, and `archive_admin.prune` runs when `archive_keep_days` is set. `connect()` brings the schema up to date through `schema.migrate`. Uses file hashes plus a `PARSER_VERSION` stamp for incremental updates and FTS5 virtual table for full-text search over session content.
+**`indexer.py`** — `SessionIndexer` class. Walks `~/.claude/projects/**/*.jsonl` (Claude Code session files), hands each JSONL to `parsing.py`, and writes the result to SQLite. Schema has fourteen tables: `sessions`, `projects`, `session_topics`, `session_tools`, `session_agents`, `session_skills`, `session_models`, `session_files`, `session_activity`, `session_events`, `session_subagents`, `archive_files`, `format_observations`, `format_reviews` (see `docs/DOMAIN.md`). A session's subagent transcripts are indexed with it as one unit (`subagent_index`), their facts stored in the per-session tables under the child key `<session_id>/<agent_id>`. Each file of the walk goes through `_index_file`, which first calls `archive.sweep_session`; after the walk, `_rebuild_archived` re-parses due rows whose transcript is gone from their archive copies, and `archive_admin.prune` runs when `archive_keep_days` is set. `connect()` brings the schema up to date through `schema.migrate`. Uses file hashes plus a `PARSER_VERSION` stamp for incremental updates and FTS5 virtual table for full-text search over session content.
 
 **`schema.py`**: schema creation and migrations. A new DB gets `sql/schema.sql`. Existing DBs run the ordered `STEPS` (`sql/migrations/NNNN_<name>.sql` files and Python functions), tracked by `PRAGMA user_version`. Pre-A0 DBs (version 0) are placed by `infer_version` from their tables and columns. A schema change means a new step plus an edit to `schema.sql`; never edit an existing step. Only writers migrate; read paths never change the schema.
 
@@ -75,6 +75,8 @@ The package (`session_index/`) has twenty-six modules with clear separation of c
 **`format_shape.py`** — The format-drift canary's pure pass (A5 D2): `observe(entries, fallback_version, fallback_ts)` returns the entry types, subtypes, content-block types and field names (top level, `message`, `message.usage`) one transcript holds, as `records.FormatSighting`s per Claude Code version with first and last times. Imports only `records` and the stdlib; part of the parsing boundary (DOMAIN.md invariant 4).
 
 **`subagent_shape.py`** — The subagent pure pass (A2 D2): `agent_calls` (a parent's `Agent`/`Task`/`Skill` calls joined to their results), `meta_from` (a child's `.meta.json` fields), `find_call` and `described` (which call started a child, and its type and description), `child_prompt` and `how_it_ended`. Imports only `records`, `text` and the stdlib; part of the parsing boundary (DOMAIN.md invariant 4).
+
+**`subagent_index.py`** — Indexing a session's subagent transcripts as its children (A2 D2, D4, D5): `child_files` (the `agent-<id>.jsonl` files beside the transcript, harness agents skipped), `children_due` (size, mtime and parser version, stats only), `parse_children` (before the session's upsert; archived children through `transcripts.readable(..., child=True)`) and `write_children` (inside it).
 
 **`format_canary.py`** — The rest of the canary: the shipped known-value list (`format_known.txt`, package data, read by path so script mode finds it), `record` (writes a parse's sightings into `format_observations` inside the session upsert, under a savepoint, so a failed observation write never fails the session), and `sessions doctor format` (the listing opens the DB read-only; `--ack` writes `format_reviews` under `BEGIN IMMEDIATE`; neither migrates).
 
