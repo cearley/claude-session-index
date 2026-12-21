@@ -21,11 +21,11 @@ registration, the work stops and the question goes back to the user. Registratio
 
 ## 0. Refactors (commit 0, `refactor:`)
 
-- [ ] 0.1 Split `cli_args.build_parser` into helpers of at most 35 statements each, with no change to the parser
+- [x] 0.1 Split `cli_args.build_parser` into helpers of at most 35 statements each, with no change to the parser
   (D10). Verify: `tests/test_cli_arg_records.py` and `tests/test_cli_help.py` pass, the comparison reports
   IDENTICAL, `--help` for every subcommand is byte-identical before and after, and the PLR0915 entry for
   `cli_args.py` is gone from `lint-baseline.json` (rewritten without `--allow-growth`).
-- [ ] 0.2 Move `search.py`'s `_OWNER` fills to `search_filters.py` as a public map (D8). Verify the comparison
+- [x] 0.2 Move `search.py`'s `_OWNER` fills to `search_filters.py` as a public map (D8). Verify the comparison
   reports IDENTICAL and `search.py` shrinks.
 
 ## 1. Survey and shapes (commit 1, `docs:`)

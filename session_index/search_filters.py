@@ -1,5 +1,6 @@
 """The WHERE clause every session report shares (moved out of `search.py` in A2 group 0): `Filters`, its
-whitelisted `CONDITIONS`, the project and period fragments they use, and the `--env` helpers. Callers import
+whitelisted `CONDITIONS`, the project and period fragments they use, the `--env` helpers, and the `--agents`
+`{owner}` fills (`OWNER_FILLS`, moved out of `search.py` in A3 group 0). Callers import
 from this module directly.
 """
 
@@ -13,6 +14,42 @@ try:
     from .sql import SearchSQL
 except ImportError:
     from sql import SearchSQL
+
+# `--agents` (A2 D7): each per-session table's {owner} fill, the table itself ("own") or its rows summed per owner
+# ("agents"), a child's rows counted as its session's. A row with no session_subagents entry keeps its child key, so
+# `sessions` drops it. Shared by the modules whose queries take `--agents`.
+OWNER_FILLS = {
+    "tools": {
+        "own": "session_tools",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.tool_name,"
+        " SUM(t.use_count) AS use_count"
+        " FROM session_tools t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
+        " GROUP BY COALESCE(sub.session_id, t.session_id), t.tool_name)",
+    },
+    "skills": {
+        "own": "session_skills",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.skill_name, t.source,"
+        " SUM(t.use_count) AS use_count"
+        " FROM session_skills t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
+        " GROUP BY COALESCE(sub.session_id, t.session_id), t.skill_name, t.source)",
+    },
+    "files": {
+        "own": "session_files",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.path, MIN(t.rel_path) AS rel_path,"
+        " t.op, SUM(t.count) AS count, MIN(t.first_ts) AS first_ts, MAX(t.last_ts) AS last_ts"
+        " FROM session_files t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
+        " GROUP BY COALESCE(sub.session_id, t.session_id), t.path, t.op)",
+    },
+    "models": {
+        "own": "session_models",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.model,"
+        " SUM(t.messages) AS messages, SUM(t.input_tokens) AS input_tokens, SUM(t.output_tokens) AS output_tokens,"
+        " SUM(t.cache_creation_input_tokens) AS cache_creation_input_tokens,"
+        " SUM(t.cache_read_input_tokens) AS cache_read_input_tokens"
+        " FROM session_models t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
+        " GROUP BY COALESCE(sub.session_id, t.session_id), t.model)",
+    },
+}
 
 # A session's last activity: the column every period filter (--week, --month,
 # --days) tests, so a long or resumed session counts in any window it was
