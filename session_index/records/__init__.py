@@ -1,6 +1,6 @@
 """Typed records for query results, the checked row mapping, and closed string sets (docs/TYPES.md).
 
-Split by area (archive, args, base, format, search, analyzer, transcript, settings); every name is re-exported
+Split by area (archive, args, base, format, search, analyzer, transcript, subagent, settings); every name is re-exported
 here, so callers write `records.X`.
 Standard library only, so the script-mode import fallbacks keep working."""
 
@@ -86,6 +86,7 @@ from .search import (
     TopicEntry,
 )
 from .settings import Config
+from .subagent import AgentCall, AgentEnd, AgentMeta, AgentRef, ChildRow, ParsedChild
 from .transcript import (
     Event,
     EventKind,
@@ -103,6 +104,10 @@ __all__ = [
     "ActivityDim",
     "ActivityFormat",
     "ActivityRow",
+    "AgentCall",
+    "AgentEnd",
+    "AgentMeta",
+    "AgentRef",
     "Analytics",
     "AnalyticsArgs",
     "ArchiveFile",
@@ -111,6 +116,7 @@ __all__ = [
     "ArchivedTranscript",
     "AuditFirstToolArgs",
     "BucketModelUsage",
+    "ChildRow",
     "ClientTime",
     "Config",
     "ContentMatch",
@@ -153,6 +159,7 @@ __all__ = [
     "ModelUsage",
     "ObservationRow",
     "Overview",
+    "ParsedChild",
     "ParsedSession",
     "Priced",
     "ProjectTime",

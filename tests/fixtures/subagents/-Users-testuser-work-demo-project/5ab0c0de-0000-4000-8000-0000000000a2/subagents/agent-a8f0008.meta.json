@@ -1,0 +1,8 @@
+{
+  "agentType": "general-purpose",
+  "isBuiltIn": true,
+  "description": "Check the links",
+  "toolUseId": "toolu_p8",
+  "spawnDepth": 1,
+  "model": "claude-sonnet-5-20261001"
+}

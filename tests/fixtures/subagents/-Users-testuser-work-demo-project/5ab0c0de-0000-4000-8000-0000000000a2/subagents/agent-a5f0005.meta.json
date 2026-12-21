@@ -1,0 +1,9 @@
+{
+  "agentType": "Plan",
+  "isBuiltIn": true,
+  "description": "Plan the copy",
+  "toolUseId": "toolu_p5",
+  "spawnDepth": 1,
+  "model": "claude-sonnet-5-20261001",
+  "finished": true
+}

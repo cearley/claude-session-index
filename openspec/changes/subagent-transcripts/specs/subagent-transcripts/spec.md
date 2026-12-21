@@ -37,22 +37,22 @@ A child's agent type and task description SHALL come from its `agent-<agent-id>.
 #### Scenario: Metadata gives type and task
 - **WHEN** a child's metadata has `agentType` `Explore` and `description` `Find the parser`
 - **THEN** its row SHALL record that type and description
-- Source: `tests/test_subagents.py::test_meta_gives_type_and_task` (written in this change)
+- Source: `tests/test_subagent_shape.py::test_meta_gives_type_and_task` (written in this change)
 
 #### Scenario: Forked skill linked through the parent
 - **WHEN** a child has no metadata and the parent's `Skill` call for `review` has a result whose `agentId` is the child's id
 - **THEN** the child's row SHALL record type `skill:review`
-- Source: `tests/test_subagents.py::test_skill_call_links_fork` (written in this change)
+- Source: `tests/test_subagent_shape.py::test_skill_call_links_fork` (written in this change)
 
 #### Scenario: Older child linked through the parent
 - **WHEN** a child has no metadata file and the parent's `Agent` call with `subagent_type` `general-purpose` has a result whose `agentId` is the child's id
 - **THEN** the child's row SHALL record type `general-purpose` and that call's description
-- Source: `tests/test_subagents.py::test_parent_call_gives_type_without_meta` (written in this change)
+- Source: `tests/test_subagent_shape.py::test_parent_call_gives_type_without_meta` (written in this change)
 
 #### Scenario: Unlinked child kept
 - **WHEN** a child has no metadata and no parent call names it
 - **THEN** it SHALL be indexed with no type and no description
-- Source: `tests/test_subagents.py::test_unlinked_child_indexed` (written in this change)
+- Source: `tests/test_subagent_shape.py::test_unlinked_child_indexed` (written in this change)
 
 ### Requirement: Nested agents and teams
 The agent that started a nested child SHALL come from its metadata's `parentAgentId`, and a child without one SHALL be a direct child of its session. A team name SHALL come from the metadata's `teamName`.
@@ -73,20 +73,25 @@ Each indexed child SHALL record its parent session, agent id, parent agent, agen
 #### Scenario: Prompt cut
 - **WHEN** a child's first user entry is 1,000 characters long
 - **THEN** its recorded prompt SHALL be its first 300 characters
-- Source: `tests/test_subagents.py::test_prompt_cut_to_300` (written in this change)
+- Source: `tests/test_subagent_shape.py::test_prompt_cut_to_300` (written in this change)
 
 ### Requirement: How a child ended
-Each child SHALL record how it ended: `stopped` when its metadata says `stoppedByUser`, otherwise `failed` when the parent's matching tool result is an error, otherwise `finished` when its metadata says `finished` or that tool result exists, and otherwise `not observed`. A child whose file can't be read and that has no earlier row SHALL be recorded as `unreadable`, with no facts.
+Each child SHALL record how it ended: `stopped` when its metadata says `stoppedByUser`, otherwise `failed` when the parent's matching tool result is an error, otherwise `finished` when its metadata says `finished` or that tool result reports the agent's work (not only its launch), and otherwise `not observed`. A child whose file can't be read and that has no earlier row SHALL be recorded as `unreadable`, with no facts.
 
 #### Scenario: How it ended
 - **WHEN** one child's metadata says finished, one child's parent tool result is an error, and one child has neither metadata nor a result
 - **THEN** they SHALL record `finished`, `failed` and `not observed`
-- Source: `tests/test_subagents.py::test_how_it_ended` (written in this change)
+- Source: `tests/test_subagent_shape.py::test_how_it_ended` (written in this change)
+
+#### Scenario: A launch is not an ending
+- **WHEN** a child's parent tool result has status `async_launched` or `teammate_spawned` and its metadata doesn't say finished
+- **THEN** it SHALL record `not observed`
+- Source: `tests/test_subagent_shape.py::test_launch_only_is_not_observed` (written in this change)
 
 #### Scenario: Stopped by the user
 - **WHEN** a child's metadata has `stoppedByUser` true
 - **THEN** it SHALL record `stopped`
-- Source: `tests/test_subagents.py::test_stopped_by_user` (written in this change)
+- Source: `tests/test_subagent_shape.py::test_stopped_by_user` (written in this change)
 
 #### Scenario: Unreadable child
 - **WHEN** a new child file can't be read

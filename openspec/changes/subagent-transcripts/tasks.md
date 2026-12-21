@@ -61,7 +61,7 @@ Group 0 results:
 
 ## 1. Shapes and the pure pass (commit 1, `feat:`)
 
-- [ ] 1.1 Record the subagent file shapes in DOMAIN.md, from the survey in design.md Context:
+- [x] 1.1 Record the subagent file shapes in DOMAIN.md, from the survey in design.md Context:
   - location, metadata keys, id forms and the harness prefixes;
   - entry fields;
   - the parent's `Agent` call and result;
@@ -70,7 +70,7 @@ Group 0 results:
   Add a **Subagent** entity section for `session_subagents`, and the owner-key rule for the per-session tables'
   `session_id` column, with foreign keys staying off. Record the 115 orphan folders and why they aren't indexed.
   Extend invariant 3 with the new table.
-- [ ] 1.2 Add test fixtures under `tests/fixtures/subagents/`: one session with
+- [x] 1.2 Add test fixtures under `tests/fixtures/subagents/`: one session with
   - a metadata child;
   - a no-metadata child linked through `toolUseResult.agentId`;
   - a nested child (`parentAgentId`);
@@ -85,10 +85,31 @@ Group 0 results:
   - an orphan folder with no session transcript.
 
   They are built from the real shapes with made-up content.
-- [ ] 1.3 Add `records/subagent.py`: `AgentEnd` (`TextEnum`), `AgentCall`, `AgentMeta`, `ParsedChild`,
+- [x] 1.3 Add `records/subagent.py`: `AgentEnd` (`TextEnum`), `AgentCall`, `AgentMeta`, `ParsedChild`,
   `AgentRef`, and the `sessions agents` row record.
-- [ ] 1.4 Add `session_index/subagent_shape.py` (D2): `agent_calls`, `child_prompt` and `how_it_ended`, pure.
+- [x] 1.4 Add `session_index/subagent_shape.py` (D2): `agent_calls`, `child_prompt` and `how_it_ended`, pure.
   Write tests for "How a child links to its parent", "How a child ended" and "Prompt cut".
+
+Group 1 results:
+- **Deviation (the ending rule):** a parent's tool result counts as `finished` only when it reports the work.
+  363 of 522 `Agent` results are `async_launched` and 35 `teammate_spawned`, and a background skill fork answers
+  `background: true`; those only say the agent started. Their metadata records `finished`. The spec gains the
+  "A launch is not an ending" scenario, and design D2 says so.
+- **Deviation (the pass's shape):** `agent_calls` returns every call in order (`AgentCall.agent_id` is None when the
+  result names none, as an error result doesn't), and `find_call` applies the precedence (agent id, then
+  `meta.toolUseId`). `meta_from` (the metadata's typed fields) and `described` (type and description, each from
+  the metadata, else the call) are pure too, so `subagent_index` only reads the file.
+- **`text.clean_user_text`** now takes `dict[str, object]` (pyright strict at the new call site); the baseline
+  went from 455 recorded pyright findings to 452.
+- **Lines:** `subagent_shape.py` 159, `records/subagent.py` 102; the ledger's modules are unchanged.
+- **For group 2 (review Q2):** every nested child's starting call (45 of 45) is in its parent agent's transcript,
+  so `index_children` runs `agent_calls` over each child's entries too and looks a nested child up in its
+  `parentAgentId`'s calls. No agent id is named by two results (Q3), and forked-skill prompts are plain text (Q1).
+- **Review:** COMMENT. Fixed: the spec's pure-pass Sources point at `tests/test_subagent_shape.py`; DOMAIN.md names
+  the owner-key tables; survey counts reworded; a teammate's prompt loses its message tag; a result that shares
+  its entry with another isn't credited as completed; `ParsedChild.parser_version`; a fixture README.
+- **Checks:** 1196 tests pass; the comparison against `72cbd01` is IDENTICAL; `subagent_shape` imports in script
+  mode.
 
 ## 2. Indexing children (commit 2, `feat:`)
 

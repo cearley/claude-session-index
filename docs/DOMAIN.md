@@ -65,6 +65,47 @@ Since A1 the index also keeps its own byte-exact gzip copy of each session's fil
 still the source of truth while it exists; once it's gone, its copy stands in for it
 (invariant 2).
 
+## Subagent transcripts (A2)
+
+A session's subagents write transcripts of their own, beside the session's. Recorded from a read-only survey of
+all four environments (December 2026); `session_subagents` (**Subagent** below) indexes them.
+
+- **Location:** `<projects_dir>/<project-dir>/<session_id>/subagents/agent-<agent-id>.jsonl`, always under the
+  session's own folder (about 970 files in all; none at project level). That folder also holds files that aren't
+  agents: `agent-<id>.meta.json`, `agent-<id>.forked-skill.json` and `.forked-skill.marker.json`, and a
+  `model-calls/` folder; the session folder beside `subagents/` holds `tool-results/` and `session-memory/`.
+- **Agent ids:** hex of 6, 7, 16 or 17 characters (235 are 6-7), or a name prefix: `a<name>-<hex>` for a named
+  agent (`ahelper-…`, `aux-writer-…`). Short ids repeat across sessions, so an agent id alone isn't a key.
+- **Harness agents** are started by Claude Code itself, not by a session: ids starting `aprompt_suggestion-`
+  (136 files), `acompact-` (22) and `aside_question-` (4). They aren't indexed.
+- **Metadata** (`agent-<id>.meta.json`, beside 662 files): `agentType`, `description`, `toolUseId` (the parent's
+  call), `finished` (`true` or absent), `spawnDepth`, optional `parentAgentId` (a nested agent, 32 files),
+  `teamName` (a team's teammate, 35 files) and `stoppedByUser`, plus `isBuiltIn`, `model`, `requestShape`
+  (`background`, …) and others the index doesn't read. The 311 files without one are all in `~/.claude`,
+  written by Claude Code 2.1.25-2.1.39.
+- **Entries** are session-shaped: `sessionId` is the **parent's** id, `agentId` the file's id (both hold for the
+  files without metadata too), and `isSidechain` is true. The task prompt is the first `user` entry, which isn't
+  always the first entry (93 files start with an `attachment`, 9 with a `fork-context-ref` carrying
+  `parentSessionId`). Entry types include `api-request`, `api-request-blob` and `api-request-shape`, which session
+  transcripts may not have.
+- **The parent's call:** an `Agent` `tool_use` (`subagent_type`, `description`, `prompt`) starts a child, or a
+  `Skill` call for a forked skill. The tool result's entry carries `toolUseResult.agentId` (about 520 `Agent` results
+  and 42 `Skill` results), and `meta.toolUseId` matches a parent call in 191 of 205 checked cases.
+  `toolUseResult.status` says what the result means: `completed` (the agent's report), `forked` (a skill fork,
+  with `background: true` when it runs on), or only a launch: `async_launched` (a background agent, 363 of the 522 `Agent`
+  results that carry a status object) and `teammate_spawned` (a teammate, 35). A background agent's completion reaches the parent later as a
+  `<task-notification>`; its metadata's `finished` records it.
+- **Nested agents:** a nested child's starting call is in its parent agent's transcript, not the session's (all
+  45 checked).
+- **Teams:** teammates are subagents whose metadata has `teamName`; no other transcript holds them, and no
+  top-level transcript has a `TeamCreate` call.
+- **Orphans:** 115 folders in `~/.claude` (362 files, all 162 harness files among them; last written
+  January-March 2026) sit beside no `<session_id>.jsonl`: Claude Code's cleanup removed the session transcripts
+  and left the folders. None of those sessions is in `sessions` or `archive_files`, so the index has no session
+  to attach them to, and they aren't indexed (a stub session would add a fake row to every session count). If a
+  session transcript reappears, the normal walk indexes it and its children. That leaves about 610 children
+  with a session.
+
 ## Schema versioning
 
 `session_index/sql/schema.sql` is the current schema. A new, empty database gets it
@@ -125,8 +166,10 @@ The aggregate root. One row per JSONL file.
 | `indexed_at`, `last_modified` | Bookkeeping, not domain facts. |
 
 A Session has several derived one-to-many relationships, all keyed by `session_id`
-with no enforced FK beyond `ON DELETE CASCADE`, plus one many-to-one relationship
-(via `project_id`, F5):
+with no enforced FK (foreign keys are off, so `ON DELETE CASCADE` never fires either), plus one many-to-one relationship
+(via `project_id`, F5). Since A2 the `session_id` of Tool, Agent, Skill, Model usage, Files touched, Activity by
+day, Ordered event and SessionContent is an owner key, a session's or a child's (**Subagent**); Topic and Subagent
+rows always hold a session id:
 
 - **1 → many Topic**
 - **1 → many Tool**
@@ -137,6 +180,7 @@ with no enforced FK beyond `ON DELETE CASCADE`, plus one many-to-one relationshi
 - **1 → many Activity by day** (N5, one row per local calendar date with active time)
 - **1 → many Ordered event** (N7, one row per event-producing transcript entry, in order)
 - **1 → 1 SessionContent** (its FTS projection)
+- **1 → many Subagent** (A2, one row per indexed child transcript)
 - **many → 1 Project** (NULL when no entry in the file carried a `cwd`)
 
 ### Topic — `session_topics`, PK `id` (autoincrement), FK `session_id`
@@ -456,6 +500,38 @@ weren't searchable at all (G1). N1 changed the shape to one row per
 the unscoped search). One result per session: the best-ranked matching role wins,
 reported back as `matched_in` so the CLI can tag the snippet with where it matched.
 
+### Subagent — `session_subagents`, PK `agent_key`
+
+New in A2 (schema step 17). One row per indexed subagent transcript (a *child*) of an indexed session; harness
+agents and orphan folders aren't indexed (**Subagent transcripts** above). `agent_key` is
+`<session_id>/<agent_id>`: neither id holds a `/`, so the key is unique and names its session.
+
+| Field | What it is |
+|---|---|
+| `agent_key`, `session_id`, `agent_id` | The child key, its session (indexed), and the file's agent id. |
+| `parent_agent_id` | The agent that started a nested child (`meta.parentAgentId`); NULL for a direct child of the session. |
+| `agent_type`, `description` | From the metadata when it has them, else from the parent's call: the call whose `toolUseResult.agentId` is the child's id, else the one `meta.toolUseId` names. A `Skill` call gives `skill:<skill>` and its `args`. NULL when nothing links it. |
+| `team_name` | `meta.teamName`, for a team's teammate. |
+| `prompt` | The cleaned text of the first `user` entry, cut to 300 characters. |
+| `start_time`, `end_time`, `active_minutes`, `interrupts`, `tool_errors`, `ask_user_questions`, `model`, `cc_version` | As on **Session**, from the same `scan_transcript` facts and idle-gap setting. |
+| `ended` | `stopped` (`meta.stoppedByUser`), else `failed` (the parent's result is an error), else `finished` (`meta.finished`, or a result that reports the work rather than a launch), else `not observed`; `unreadable` for a file that couldn't be read and had no earlier row. |
+| `file_path`, `file_size`, `mtime_ns`, `file_hash` | The child file and its change check: size and mtime, so an unchanged pass reads no contents. `file_hash` is NULL for an unreadable child. |
+| `parser_version`, `indexed_at` | As on **Session**. |
+
+**Owner key.** A child's tools, agents, skills, models, files touched, activity by day, events and search text go
+in the same per-session tables as a session's, with `agent_key` in their `session_id` column. That column holds
+an *owner key*: a session id or a child key. A query that joins `sessions` drops children by itself; one that
+reads a per-session table alone must say `session_id IN (SELECT session_id FROM sessions)`, or opt in through
+`--agents`, which reads each row's owner session through `session_subagents`. The tables' `FOREIGN KEY …
+REFERENCES sessions` declarations are violated by design, so foreign keys stay off (`connect()` never sets
+`PRAGMA foreign_keys`, and a test checks it). Children never count as sessions or time.
+
+Lifecycle: snapshot per row (invariant 3), re-parsed with its session as one unit and in one transaction: a new
+or changed child file, or an older `parser_version`, re-parses the session and all its children. A child whose
+file is gone keeps its row and facts; a session rebuilt from its archive copy rebuilds its children from theirs.
+Rows are never deleted. To go back to a release without A2, drop the table and run `DELETE FROM <table> WHERE
+session_id LIKE '%/%'` on each per-session table.
+
 ### Archived file — `archive_files`, PK `source_path`
 
 New in A1 (serves UC7), schema step 15. One row per source file the raw archive
@@ -582,6 +658,9 @@ Session 1 ──* Files touched   (snapshot, replaced on re-index)
 Session 1 ──* Activity by day (snapshot, replaced on re-index)
 Session 1 ──* Ordered event   (snapshot, replaced on re-index; ordered by seq)
 Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
+Session 1 ──* Subagent        (snapshot, re-parsed with its session; Subagent *──0..1 Subagent via parent_agent_id)
+Subagent 1 ──* Tool, Agent, Skill, Model usage, Files touched, Activity by day, Ordered event, SessionContent
+                              (under its agent_key, the owner key; never counted as a session's)
 Session 1 ··* Archived file   (via file_path = source_path, no FK; written by copying, outlives the source)
 Session 1 ··* Format observation (as its sample_session_id, no FK; accumulating, outlives the session)
 Format observation *··1 Format review (via kind, value, across every cc_version; no FK)
@@ -636,13 +715,20 @@ Format observation *··1 Format review (via kind, value, across every cc_versio
    earlier `first_seen`, a later `last_seen`, a later sample), and nothing deletes
    one, because what the format held can't be rebuilt for sessions whose files are
    gone.
+   A2's `session_subagents` is a snapshot per row, like the per-session tables, but
+   its rows are never deleted (as for `sessions`), and its children's facts share
+   those tables under the child key (the owner key, **Subagent**): a child and its
+   session are re-parsed and written together.
 4. **Raw-JSONL parsing is (mostly) boundary-isolated.** Only `SessionIndexer._parse_session`
    and `topic_capture.py`'s own tail-reader touch transcript format assumptions
    directly. `_parse_session` hands its entries to two pure modules: `parsing.py`
    (`scan_transcript`, the facts) and, since A5, `format_shape.py` (`observe`, which
    entry types, subtypes, block types and field names the entries hold, for the
    format-drift canary). `parsing.py` imports only `records`, `text.py` and the
-   stdlib, and `format_shape.py` only `records` and the stdlib. `search.py`,
+   stdlib, and `format_shape.py` only `records` and the stdlib. A2's `subagent_shape.py`
+   (the parent's `Agent`/`Skill` calls, a child's metadata fields, prompt and ending) is a
+   third pure module, importing only `records`, `text.py` and the stdlib; `subagent_index`
+   (A2 group 2) does its file reads. `search.py`,
    `analyzer.py`, `resume.py` and `cli.py` only ever query SQLite — except two display readers, `analyzer.extract_exchanges` (through
    `get_context`) and `resume.last_messages` (the resume card), which re-read a JSONL
    file, but only for display of an already-identified session, never to establish

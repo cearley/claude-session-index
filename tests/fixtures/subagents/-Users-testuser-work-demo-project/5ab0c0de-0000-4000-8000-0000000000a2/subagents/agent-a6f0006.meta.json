@@ -1,0 +1,9 @@
+{
+  "agentType": "general-purpose",
+  "isBuiltIn": true,
+  "description": "Rewrite the intro",
+  "toolUseId": "toolu_p6",
+  "spawnDepth": 1,
+  "requestShape": "background",
+  "stoppedByUser": true
+}
