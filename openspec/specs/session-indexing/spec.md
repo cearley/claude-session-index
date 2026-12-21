@@ -53,7 +53,7 @@ Defines how the indexer turns Claude Code transcript files into database rows: i
 - Source: (untested) `session_index/indexer.py` `backfill_all`
 
 ### Requirement: Parser-version-driven re-parse
-The system SHALL re-parse a row whose stored parser version is older than the current `PARSER_VERSION`, or missing, even when the transcript file is unchanged, and SHALL stamp every parsed row with the current version.
+The system SHALL re-parse a row whose stored parser version is older than the current `PARSER_VERSION`, or missing, even when the transcript file is unchanged, and SHALL stamp every parsed row with the current version. Version 16 is the first to record format observations, so a database indexed by an earlier release has every session with a source or an archive copy re-parsed once.
 
 #### Scenario: Fresh index stamps the current version
 - **WHEN** a session is indexed
@@ -69,6 +69,11 @@ The system SHALL re-parse a row whose stored parser version is older than the cu
 - **WHEN** a row has no stored parser version (indexed before the column existed)
 - **THEN** the next backfill SHALL re-parse it
 - Source: `tests/test_parser_version.py::test_backfill_reparses_null_version_rows_from_before_the_column_existed`
+
+#### Scenario: Upgrade to version 16 observes existing sessions
+- **WHEN** a database last indexed at parser version 15 holds one session on disk and one only in the archive, and an incremental pass runs
+- **THEN** both SHALL be re-parsed and stamped 16, and both SHALL have format observations
+- Source: `tests/test_format_canary.py::test_upgrade_observes_disk_and_archived_sessions` (written in this change)
 
 ### Requirement: Forced re-parse
 `sessions index --force` SHALL re-parse every transcript found on disk regardless of file changes or parser version, with or without `--backfill`, and SHALL rebuild every indexed session whose transcript is gone but archived (session-archive: "A re-parse rebuilds an archived row").
@@ -233,3 +238,21 @@ Any `sessions` subcommand (bare `sessions` only prints help) SHALL run a full ba
 - **WHEN** the database has at least one session
 - **THEN** the system SHALL NOT backfill before running the command
 - Source: `tests/test_reindex_metadata.py::test_ensure_indexed_leaves_a_populated_db_alone`
+
+### Requirement: A parse records format observations with its rows
+Every parse that writes a session's rows (an index pass, `sessions index --session`, the SessionEnd re-index, or a rebuild from an archive copy) SHALL record that transcript's format observations (format-canary) in the same write, and none when the rows fail to write. A failed observation write SHALL NOT stop the rows being written; one warning naming the session SHALL go to stderr. Observing SHALL NOT change any other table's rows or any command's output.
+
+#### Scenario: Failed write records nothing
+- **WHEN** writing a session's rows fails partway
+- **THEN** none of its observations SHALL be recorded
+- Source: `tests/test_format_canary.py::test_failed_upsert_rolls_back_observations` (written in this change)
+
+#### Scenario: Failed observation write keeps the session
+- **WHEN** writing a session's observations fails
+- **THEN** its session rows SHALL still be written, one warning naming the session SHALL go to stderr, and the pass SHALL count it as indexed
+- Source: `tests/test_format_canary.py::test_observation_failure_keeps_session_rows` (written in this change)
+
+#### Scenario: Other tables unchanged
+- **WHEN** the fixture set is indexed once normally and once with observing switched off
+- **THEN** every table other than the two observation tables SHALL hold the same rows, except `indexed_at` and `last_modified`
+- Source: `tests/test_format_canary.py::test_observing_changes_no_other_rows` (written in this change)

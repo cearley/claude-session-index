@@ -349,7 +349,7 @@ contributor, and context size per turn matches the transcript's `usage` values.
 *Acceptance:* for one real team session the user calls a success and one they call a failure,
 `postmortem` output lets Claude answer the UC6 example questions with evidence the user agrees with.
 
-**A5. Format-drift canary (protects the maintenance budget).** *Approved 2026-12-19 (#30). Done: #31, without the hook notice. OpenSpec change: `openspec/changes/format-drift-canary/` (archived after merge).*
+**A5. Format-drift canary (protects the maintenance budget).** *Approved 2026-12-19 (#30). Done: #31, without the hook notice. OpenSpec change: `openspec/changes/archive/2026-12-20-format-drift-canary/`.*
 - During parsing, record every entry `type`/`subtype`, content-block type, and top-level field
   seen, keyed by Claude Code version, in a small `format_observations` table.
 - Keep a list of known values in the code. `sessions doctor format` lists values seen that aren't
