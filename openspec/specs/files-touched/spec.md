@@ -88,3 +88,11 @@ The system SHALL, for `sessions find --file <path>`, return the sessions that to
 - **WHEN** the user runs `sessions find --file setup_memory`
 - **THEN** the system SHALL return no sessions, because no path contains that literal text
 - Source: `tests/test_search_and_id_lookup.py::test_find_file_wildcards_are_literal`
+
+### Requirement: Files touched by subagents with --agents
+`sessions files <path>`, `sessions files --session <ID>` and `sessions find --file <path>` SHALL list only sessions' own file touches by default. With `--agents`, `sessions files` SHALL also list each child's touches (subagent-transcripts) under its session, and `find --file` SHALL also match sessions whose children touched the path.
+
+#### Scenario: A file only a child touched
+- **WHEN** only a session's child edited `src/app.py`
+- **THEN** `sessions files app.py` SHALL list nothing and `sessions files app.py --agents` SHALL list the session
+- Source: `tests/test_cli_agents.py::test_files_agents_flag` (written in this change)

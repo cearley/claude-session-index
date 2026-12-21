@@ -303,7 +303,7 @@ cleanup and can always be re-parsed after a `PARSER_VERSION` bump.
 rebuilds its rows from the archive. A resumed session's archive copy is replaced when its source
 grows. `archive verify` reports zero mismatches on the live data.
 
-**A2. Subagent and agent-team transcripts (serves UC6; replaces N10, now approved).** *Approved 2026-12-20 (#33). Done: #34. Children are excluded from totals by default and added with `--agents`; their time is never counted. OpenSpec change: `openspec/changes/subagent-transcripts/`.*
+**A2. Subagent and agent-team transcripts (serves UC6; replaces N10, now approved).** *Approved 2026-12-20 (#33). Done: #34. Children are excluded from totals by default and added with `--agents`; their time is never counted. OpenSpec change: `openspec/changes/archive/2026-12-20-subagent-transcripts/`.*
 - First verify, in each environment, where subagent transcripts live (expected
   `<project>/<session-id>/subagents/` and/or `agent-*.jsonl`) and where agent-team teammates'
   transcripts live. Record the shapes in DOMAIN.md before writing parser code.

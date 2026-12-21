@@ -279,3 +279,11 @@ The by-project section of `sessions analytics` and `sessions activity --by proje
 - **WHEN** a session's folder is `-Users-testuser-work-demo-project` and its project is named `demo project`
 - **THEN** `sessions activity --by project` SHALL label its row `demo project`
 - Source: `tests/test_activity_query.py::test_cli_activity_dash_project_filters_by_cwds_project`
+
+### Requirement: Active time leaves subagents out
+Active time in `sessions activity`, `sessions analytics` and every other time total SHALL count sessions' own transcripts only, never their subagent transcripts (subagent-transcripts), because a subagent's time overlaps its parent's.
+
+#### Scenario: Child time not counted
+- **WHEN** a session has 10 active minutes and its child 8, on the same day
+- **THEN** `sessions activity` SHALL report 10 minutes for that day
+- Source: `tests/test_subagents_not_sessions.py::test_child_time_not_counted` (written in this change)
