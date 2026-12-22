@@ -84,3 +84,51 @@ class Guardrails:
     hits: tuple[GuardrailHit, ...]
     failures: tuple[int | None, ...]
     failed_results: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HookTotal:
+    """`HookSQL.by_name`: one hook name across sessions. `runs` are the outcomes ran, error and cancelled; `blocks` are
+    guardrail hits, and `followed` those an interrupt or correction came after."""
+
+    hook_name: str
+    runs: int
+    contexts: int
+    messages: int
+    blocks: int
+    errors: int
+    cancelled: int
+    stopped: int
+    followed: int
+    session_count: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HookSession:
+    """`HookSQL.by_session`: one session's activity under the hook names asked for."""
+
+    session_id: str
+    title_display: str | None
+    start_time: str | None
+    runs: int
+    blocks: int
+    errors: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FailingCommand:
+    """`HookSQL.failing_commands`: a hook command that errored or was cancelled, with its last failure's message."""
+
+    command: str | None
+    outcome: str  # a HookOutcome value: error or cancelled
+    count: int
+    message: str | None
+    last_ts: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class BlockingCommand:
+    """`HookSQL.blocking_commands`: how many blocks a command made; None is every block that names no command."""
+
+    command: str | None
+    count: int

@@ -1,0 +1,14 @@
+usage: sessions "query" | sessions <command> [options] hooks [-h] [--name HOOK] [--top N]
+                                                             [--week | --month | --days DAYS]
+                                                             [--include-automated] [--agents]
+
+options:
+  -h, --help           show this help message and exit
+  --name HOOK          One hook (PreToolUse:Bash) or event (PreToolUse), with sessions and
+                       commands
+  --top N              With --name: sessions listed (default 20)
+  --week               Sessions active in the last 7 days
+  --month              Sessions active in the last 30 days
+  --days DAYS          Sessions active in the last N days
+  --include-automated  Include scratch/SDK/near-empty sessions
+  --agents             Also count subagents' hook runs and blocks, as their sessions'

@@ -209,8 +209,8 @@ An async hook writes only an `async_hook_response`, so its run counts once (task
 ### D6: `sessions hooks`
 
 `sql/hooks.sql` (`HookSQL`) holds a `{where}`/`{owner}` template for the summary (`session_hooks` and
-`session_guardrails` grouped by hook name, joined by name) and fixed queries for `--name`'s session list and
-failing commands. Filters come from `search_filters.Filters` (the window and automated conditions `cost` uses,
+`session_guardrails` rows in one `UNION ALL`, grouped by hook name) and templates of the same slots for `--name`'s session list and
+its failing and blocking commands. Filters come from `search_filters.Filters` (the window and automated conditions `cost` uses,
 applied to the owning session). `--agents` fills `{owner}` with new per-row entries in `search_filters.OWNER_FILLS`
 for the two tables, as footprint's are (each row kept with its owner, a child key's rows counting for the session
 before its `/`), not the summed fills `cost` uses. `--name X` matches `hook_name = X OR hook_name LIKE X || ':%'`

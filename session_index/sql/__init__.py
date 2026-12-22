@@ -292,6 +292,16 @@ class FootprintSQL(Queries, file="footprint.sql"):
     by_group: str
 
 
+class HookSQL(Queries, file="hooks.sql"):
+    """session_index/hooks_cli.py's queries (A4)."""
+
+    has_hook_tables: str
+    by_name: str
+    by_session: str
+    failing_commands: str
+    blocking_commands: str
+
+
 class SubagentSQL(Queries, file="subagent.sql"):
     """session_index/subagent_index.py's queries (A2)."""
 

@@ -39,6 +39,7 @@ from .args import (
     FindArgs,
     FootprintArgs,
     FrictionArgs,
+    HooksArgs,
     IndexArgs,
     RecentArgs,
     ReportMemoryArgs,
@@ -75,7 +76,19 @@ from .footprint import (
     TurnRow,
 )
 from .format import DriftRow, FormatCoverage, FormatKind, FormatSighting, ObservationRow
-from .hooks import DenialSource, FollowedBy, GuardrailHit, GuardrailKind, Guardrails, HookOutcome, HookRun
+from .hooks import (
+    BlockingCommand,
+    DenialSource,
+    FailingCommand,
+    FollowedBy,
+    GuardrailHit,
+    GuardrailKind,
+    Guardrails,
+    HookOutcome,
+    HookRun,
+    HookSession,
+    HookTotal,
+)
 from .search import (
     ActivityRow,
     BucketModelUsage,
@@ -155,7 +168,12 @@ __all__ = [
     "DateRange",
     "DayTrend",
     "DbStats",
+    "BlockingCommand",
     "DenialSource",
+    "FailingCommand",
+    "HookSession",
+    "HookTotal",
+    "HooksArgs",
     "DoctorFormatArgs",
     "DriftRow",
     "EnvTime",

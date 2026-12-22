@@ -191,7 +191,7 @@ Each guardrail hit SHALL record what came next: `interrupt` when the next user-s
 ### Requirement: Hooks report
 `sessions hooks` SHALL list one line per hook name, with: runs (rows with outcome `ran`, `error` or `cancelled`), context added (rows with outcome `context`), messages, blocks (guardrail hits of that name), errors, cancellations, stops, blocks followed by an interrupt or correction, and the number of sessions. A hook name with hits but no runs (such as `hook:tool.check`) SHALL be listed with 0 runs. Lines SHALL be sorted by blocks plus errors, then runs, most first. `--days N`, `--week` and `--month` SHALL keep sessions last active in the period, as `sessions cost` does. `--agents` SHALL add subagent runs and hits. Automated sessions SHALL be left out unless `--include-automated` is given.
 
-`--name X` SHALL keep hook names equal to `X`, or that start with `X:`, and SHALL then also list each session with its runs, blocks and errors, newest first, each command whose runs had outcome `error` or `cancelled`, with its count and the first line of its last message, and each command that blocked, with its count, blocks with no recorded command being counted together as `script not recorded`. The command SHALL open the database read-only and SHALL NOT migrate it; a database without the hook tables SHALL read as having no hook runs.
+`--name X` SHALL keep hook names equal to `X`, or that start with `X:`, and SHALL then also list the 20 newest sessions (`--top N` for another number) with their runs, blocks and errors, newest first, saying how many more there are, each command whose runs had outcome `error` or `cancelled`, with its count and the first line of its last message, and each command that blocked, with its count, blocks with no recorded command being counted together as `script not recorded`. `--top` without `--name` SHALL be an error with exit status 2. The command SHALL open the database read-only and SHALL NOT migrate it; a database without the hook tables SHALL read as having no hook runs.
 
 #### Scenario: Summary line
 - **WHEN** two sessions have 10 `PreToolUse:Bash` runs between them, 2 hook blocks named `PreToolUse:Bash`, one of them followed by an interrupt, and 1 error
@@ -202,6 +202,11 @@ Each guardrail hit SHALL record what came next: `interrupt` when the next user-s
 - **WHEN** `sessions hooks --name PreToolUse` runs over runs named `PreToolUse:Bash`, `PreToolUse:Read` and `Stop`
 - **THEN** it SHALL list `PreToolUse:Bash` and `PreToolUse:Read` only, with their sessions
 - Source: `tests/test_hooks_cli.py::test_name_matches_event` (written in this change)
+
+#### Scenario: More sessions than are listed
+- **WHEN** `sessions hooks --name Stop --top 1` runs over runs in 3 sessions
+- **THEN** it SHALL list the newest session and say that 2 more are not listed, and the summary line SHALL count 3 sessions
+- Source: `tests/test_hooks_cli.py::test_top_limits_the_sessions` (written in this change)
 
 #### Scenario: Failing commands
 - **WHEN** `sessions hooks --name PostToolUse:Edit` runs and one command had three `error` runs, the last with message `No such file\nmore`

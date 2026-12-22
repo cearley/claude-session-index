@@ -82,11 +82,11 @@ stops and the question goes back to the user.
 
 ## 4. `sessions hooks` (commit 4, `feat:`)
 
-- [ ] 4.1 Add the two tables' per-row entries to `search_filters.OWNER_FILLS`, `sql/hooks.sql` (`HookSQL`) and its
+- [x] 4.1 Add the two tables' per-row entries to `search_filters.OWNER_FILLS`, `sql/hooks.sql` (`HookSQL`) and its
   records, with a `tests/test_records.py` check per query and fill (D6). Verify `tests/test_sql_loader.py`,
   `tests/test_sql_slots.py` (every slot filled by every fragment and Filters condition) and `tests/test_records.py`
   pass.
-- [ ] 4.2 Add `hooks_cli.py`, its arg record and parser helper, and its four registration lines (D6, D9). Verify the
+- [x] 4.2 Add `hooks_cli.py`, its arg record and parser helper, and its four registration lines (D6, D9). Verify the
   spec's "Hooks report" scenarios in `tests/test_hooks_cli.py`, plus `--agents`, `--week` and `--include-automated`,
   the arg-record check, `--name` with a `%` or `_` in it matching only literally, a hit named `hook:tool.check` listed
   with 0 runs, and that the command works in script mode. Update `tests/fixtures/cli_help/top.txt`, add `hooks.txt`,

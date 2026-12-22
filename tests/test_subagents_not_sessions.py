@@ -24,6 +24,8 @@ SESSION = "5ab0c0de-0000-4000-8000-0000000000a2"
 SKIPPED = ("doctor format", "archive status", "archive verify")
 # The fixture children's day, which cli_compare's own windows (the last 30 days) don't reach.
 EXTRA = (
+    "hooks",
+    "hooks --name PreToolUse",
     "activity --from 2026-11-01 --to 2026-11-30 --by day,project --format json",
     "analytics --project demo-project",
     "cost --by day --days 400",

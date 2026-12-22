@@ -79,6 +79,7 @@ def build_parser(handlers: _Handlers) -> argparse.ArgumentParser:
     _add_find_parser(subparsers.add_parser, handlers)
     _add_usage_parsers(subparsers.add_parser, handlers)
     _add_footprint_parser(subparsers.add_parser, handlers)
+    _add_hooks_parser(subparsers.add_parser, handlers)
     _add_time_parsers(subparsers.add_parser, handlers)
     _add_signal_parsers(subparsers.add_parser, handlers)
     _add_audit_parsers(subparsers.add_parser, handlers)
@@ -209,6 +210,22 @@ def _add_footprint_parser(add_parser: _AddParser, handlers: _Handlers) -> None:
     )
     _add_agents_flag(sp, "With --by: also count subagents' pieces, as their sessions'")
     sp.set_defaults(func=handlers["footprint"])
+
+
+def _add_hooks_parser(add_parser: _AddParser, handlers: _Handlers) -> None:
+    """`hooks` (A4 D6)."""
+    sp = add_parser("hooks", help="What each hook did: runs, blocks, errors (serves UC6)")
+    sp.add_argument(
+        "--name", metavar="HOOK", help="One hook (PreToolUse:Bash) or event (PreToolUse), with sessions and commands"
+    )
+    sp.add_argument("--top", type=_at_least_one, metavar="N", help="With --name: sessions listed (default 20)")
+    period = sp.add_mutually_exclusive_group()
+    period.add_argument("--week", action="store_true", help="Sessions active in the last 7 days")
+    period.add_argument("--month", action="store_true", help="Sessions active in the last 30 days")
+    period.add_argument("--days", type=_positive_days, help="Sessions active in the last N days")
+    sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
+    _add_agents_flag(sp, "Also count subagents' hook runs and blocks, as their sessions'")
+    sp.set_defaults(func=handlers["hooks"])
 
 
 def _add_time_parsers(add_parser: _AddParser, handlers: _Handlers) -> None:

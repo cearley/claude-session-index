@@ -55,6 +55,19 @@ OWNER_FILLS = {
         "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.kind, t.name, t.size"
         " FROM session_footprint t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id)",
     },
+    # A4 D6: one row per hook run and per guardrail hit.
+    "hooks": {
+        "own": "session_hooks",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.ts, t.hook_name, t.outcome,"
+        " t.command, t.message"
+        " FROM session_hooks t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id)",
+    },
+    "guardrails": {
+        "own": "session_guardrails",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.kind, t.hook_name, t.command,"
+        " t.followed_by"
+        " FROM session_guardrails t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id)",
+    },
 }
 
 # A session's last activity: the column every period filter (--week, --month,

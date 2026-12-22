@@ -154,6 +154,19 @@ class FootprintArgs:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class HooksArgs:
+    db_path: Path
+    projects_dirs: tuple[Path, ...]
+    name: str | None  # --name: a hook name, or an event for all of its names (A4 D6)
+    top: int | None  # --top: sessions listed with --name; None is the default
+    week: bool
+    month: bool
+    days: int | None
+    include_automated: bool
+    agents: bool  # --agents (A2 D7): children's runs and blocks counted as their sessions'
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ActivityArgs:
     db_path: Path
     projects_dirs: tuple[Path, ...]
