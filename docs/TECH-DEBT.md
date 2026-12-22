@@ -231,7 +231,7 @@ Keep each entry until it ships or is explicitly dropped.
 
 ### Search counts some meta user entries as prompts (found in A3)
 
-- **Status:** open, recorded by A3 (`openspec/changes/context-footprint/`, design D6) and not fixed
+- **Status:** open, recorded by A3 (`openspec/changes/archive/2026-12-22-context-footprint/`, design D6) and not fixed
   there, because the fix changes search output.
 - **Behavior:** `text.classify_user_entry` sorts a user entry by its text alone. A meta entry (`isMeta`)
   whose text looks like a real prompt is counted as one: messages from other sessions (`origin`, 364 in the
