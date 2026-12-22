@@ -4,7 +4,8 @@ The raw JSONL transcript is the only source of truth (DOMAIN.md); everything in
 sessions.db is derived from it. Two independent readers parse it: the indexer's
 full parse and topic_capture.py's live tail-read. Both need the same answer to
 "what counts as noise in a user message" -- this module is that one answer
-(roadmap F1), used by both instead of each keeping its own drifted copy.
+(roadmap F1), used by both instead of each keeping its own drifted copy. The match for
+correction phrases (N8) is here too, for `parsing.py` and `hook_shape.py`.
 """
 
 import re

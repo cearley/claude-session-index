@@ -2,7 +2,7 @@
 
 Status: **proposed — awaiting the user's approval per item.** A0 approved 2026-12-18 and done (#16, #17).
 A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d approved 2026-12-18 (#24) and done (#25). A1 approved 2026-12-19 (#27) and done (#28).
-A5 approved 2026-12-19 (#30) and done (#31), without the hook notice. A2 approved 2026-12-20 (#33) and done (#34). A3 approved 2026-12-21 (#36) and done (#37).
+A5 approved 2026-12-19 (#30) and done (#31), without the hook notice. A2 approved 2026-12-20 (#33) and done (#34). A3 approved 2026-12-21 (#36) and done (#37). A4 approved 2026-12-22 (#39) and done (#40).
 Follows an earlier usage review and roadmap (Phases 1–3, F0–S4), which isn't published.
 That roadmap's prerequisite is met: its open items (S3 docs pass, Final check) are done and
 `feat/session-roadmap-dec2026` was merged and released as v1.0.0.
@@ -348,7 +348,7 @@ plausible counts, and a term that appears only in a subagent transcript is found
 *Acceptance:* on a fixture session with a known large tool result, that result is the top
 contributor, and context size per turn matches the transcript's `usage` values.
 
-**A4. Setup post-mortems (serves UC6).**
+**A4. Setup post-mortems (serves UC6).** *Approved 2026-12-22 (#39). Done: #40. Built as two new tables (`session_hooks`, `session_guardrails`) rather than a `hook` event for every run; only blocked and denied results change event kind (`hook_block`, `denied`), and friction counts don't change. OpenSpec change: `openspec/changes/setup-postmortems/`.*
 - Verify first how hook activity appears in the JSONL: hook-added context, Stop-hook feedback,
   PreToolUse blocks, permission denials, and hook errors. Add the observed shapes to DOMAIN.md
   and to the event kinds (`hook`, `hook_block`, `denied`).
@@ -435,7 +435,7 @@ filter by that machine, and local sessions by this one.
 2c. A0c (typed records), so A1–A4's new tables and queries return dataclasses from the start.
 2d. A0d (typed CLI arguments and config), so A1's new flags and config key are typed from the start.
 3. A1 (archive) → A5 (canary): protect the data and the maintenance budget first. Both done.
-4. A2 (subagents) → A3 (footprint) → A4 (post-mortems). A2 and A3 done.
+4. A2 (subagents) → A3 (footprint) → A4 (post-mortems). All done.
 5. A6 when needed.
 6. A8 (machine tagging) once a second computer's sessions are synced in; any time after A0d.
 

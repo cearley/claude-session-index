@@ -141,6 +141,10 @@ sessions files --session <id>             # files touched in one session
 sessions agents <id>                      # the subagents a session started, as a tree
 sessions footprint <id>                   # what filled a session's context, turn by turn
 sessions footprint --by tool --month      # the largest tool results across sessions (kind, mcp, skill, ...)
+sessions postmortem <id>                  # how a session's setup behaved: skills, hooks, blocks, context
+sessions hooks --month                    # what each hook did: runs, blocks, errors
+sessions hooks --name PreToolUse:Bash     # ...one hook's sessions, and the commands that blocked or failed
+sessions skills --retired                 # skills used before that have no definition on disk now
 sessions stats                            # database overview
 
 # Indexing
@@ -159,13 +163,13 @@ sessions doctor format --all              # ...and the ones already acknowledged
 sessions doctor format --ack [VALUE ...]  # mark every listed value (or only the named ones) reviewed
 ```
 
-Period flags (`--week`, `--month`, `--days N`) on `find`, `analytics`, `cost`, `friction`, `footprint --by` and `report memory` keep sessions *active* in the last 7, 30 or N days: a session counts if its last activity falls after a cutoff computed in UTC, even if it started earlier. `--days` must be at least 1, and `--week` can't be combined with `--month` or `--days`. `activity` is different: its `--week`/`--last-week`/`--from`/`--to` are local calendar days.
+Period flags (`--week`, `--month`, `--days N`) on `find`, `analytics`, `cost`, `friction`, `footprint --by`, `hooks` and `report memory` keep sessions *active* in the last 7, 30 or N days: a session counts if its last activity falls after a cutoff computed in UTC, even if it started earlier. `--days` must be at least 1, and `--week` can't be combined with `--month` or `--days`. `activity` is different: its `--week`/`--last-week`/`--from`/`--to` are local calendar days.
 
-`recent`, `find`, search, `files`, `resume`, `analytics`, `activity`, `cost`, `friction`, `footprint --by`, `audit` and `report` hide automated sessions (scratch dirs, SDK runs, near-empty sessions) by default; add `--include-automated` to see them. (`files --session <id>` names one session, so it always lists that session's files.)
+`recent`, `find`, search, `files`, `resume`, `analytics`, `activity`, `cost`, `friction`, `footprint --by`, `hooks`, `audit` and `report` hide automated sessions (scratch dirs, SDK runs, near-empty sessions) by default; add `--include-automated` to see them. (`files --session <id>` names one session, so it always lists that session's files.)
 
 `analytics` reports active time (idle gaps over `idle_gap_minutes` left out, as in `activity`) first, with wall-clock time in parentheses. `analytics`, `activity --by project`, `cost --by project` and `friction --by project` group by project identity (`project_id`), labelled with the project's name, so folders that resolve to the same project are one row. A project's identity is the full path of its git root (or of the working folder when there's no repo), so two different repos that are both called `api` stay two rows, both labelled `api`. To tell them apart, add a `project_names` entry keyed by the full path, for example `"/Users/me/clientA/api": "Client A API"`. Old databases move to these ids automatically the next time the index is written (`sessions index`, the LaunchAgent or the SessionEnd hook).
 
-`cost`, `friction`, `tools`, `skills`, `files`, `footprint --by` and `find --file` count sessions' own transcripts; add `--agents` to also count the subagents they started ([Subagents](#subagents) below). On `find`, only `--file` follows `--agents`.
+`cost`, `friction`, `tools`, `skills`, `files`, `footprint --by`, `hooks` and `find --file` count sessions' own transcripts; add `--agents` to also count the subagents they started ([Subagents](#subagents) below). On `find`, only `--file` follows `--agents`.
 
 Plain text defaults to search — `sessions "webhook debugging"` just works, no subcommand needed. A search whose first word is a command name (`agents`, `archive`, `doctor`, `index`, ...) needs `sessions search`: `sessions search doctor appointments`, `sessions search agents`.
 
@@ -406,6 +410,39 @@ subagents' pieces, counted under the session that started them, and `--top N` se
 (default 20). The flags for one form can't be used with the other. A session indexed before this release has
 no footprint until it's re-parsed. The first index pass after upgrading does that for every session whose
 transcript is still on disk or in the archive.
+
+## Setup post-mortems
+
+When a session goes badly, the cause is often the setup: a hook that blocked the right command, a permission rule that
+denied a tool, a skill that never loaded.
+
+`sessions postmortem <id>` puts what the index knows about that on one page, for the session and its subagents: skills
+in the order they loaded, MCP calls by server, what each hook did, every block and denial in order with what the user
+did next, friction counts, context size and compactions. Run it on a good session and a bad one to compare them.
+
+```
+Guardrails
+  2026-12-01 09:04  Bash blocked by PreToolUse:Bash [bash "json-guard.sh"] → interrupt: BLOCKED: use the Edit tool
+  2026-12-01 09:08  Edit denied by classifier: Permission for this action was denied by the Claude Code auto mode …
+  Total: 1 hook block, 1 denied by classifier
+  Other failed results: Bash ×2
+```
+
+A denial's source is `user`, `classifier` (auto mode), `rule` (a permission rule), `unapproved` (the command needed an
+approval no one gave), `safety` (a built-in check), `mode` or `other`. Before Claude Code 2.1.322 only the result's
+text tells them apart, so fewer are recognized.
+
+`sessions hooks` shows each hook across sessions: runs, context added, blocks, errors, and how many blocks an
+interrupt or correction followed (a sign the block misled the agent, not proof). `--name` takes a hook
+(`PreToolUse:Bash`) or an event (`PreToolUse`) and adds its newest sessions and the commands that blocked or failed.
+Claude Code doesn't always record which script blocked; those show as `script not recorded`.
+
+`sessions skills --retired` lists skills and slash commands you used before that have no definition now: not in a
+config directory, an installed plugin, a project they were used in, or Claude Code's built-in list
+(`session_index/builtin_commands.txt`). Commands a plugin's code adds can show up there though they still exist.
+
+The first index pass after upgrading re-parses every session once to record this, from the archive if the transcript
+is gone.
 
 ## Format drift
 

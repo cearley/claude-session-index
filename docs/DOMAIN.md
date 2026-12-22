@@ -217,8 +217,8 @@ step commits together with its `user_version` bump, so a step that fails or defe
 leaves the version unchanged and runs again on the next writer connect. Steps 1-13
 replay the schema's git history (source_env through the N8 friction columns). Step
 14 is the short-id rewrite, step 15 adds `archive_files` (A1), and step 16 adds
-`format_observations` and `format_reviews` (A5), and step 17 adds `session_subagents` (A2; like 16, it
-doesn't defer). Steps 14 and 15 defer when another
+`format_observations` and `format_reviews` (A5), step 17 adds `session_subagents` (A2), step 18 `session_turns` and
+`session_footprint` (A3), and step 19 `session_hooks` and `session_guardrails` (A4; like 16, steps 17-19 don't defer). Steps 14 and 15 defer when another
 writer holds the lock; step 16 doesn't, since a pass run without its tables would stamp
 sessions `parser_version` 16 with nothing observed. A
 database from before A0 has `user_version` 0, and the one-time bootstrap
@@ -263,7 +263,7 @@ The aggregate root. One row per JSONL file.
 | `client`, `tags` | Optional labels — see **Client** and **Tag** below. `client` is still always NULL until `config.clients` is populated. `tags` (F7, fixes B7): the old `>>> NAME ...... [tags]` title convention still wins when present; when it's absent, `tags` is auto-derived from the skills/slash-commands used in the session (`session_skills.skill_name`, leading `/` stripped, sorted, comma-joined) -- so it's no longer always NULL. |
 | `machine` | F7, fixes B7: `socket.gethostname()` of the indexing machine, written on every (re)parse. Pre-F7, this column existed in some live databases (an older version or another tool wrote it) but nothing in this codebase's schema or parser wrote or read it -- F7 makes it a real, current field, useful mainly if a `sessions.db` is synced between machines. |
 | `is_automated` | N6, fixes G5: true for a scratch/plugin-test run (`cwd` under `/private/tmp` or `/tmp`), an SDK/headless invocation (`entrypoint == "sdk-cli"` -- the only two values seen across ~500 sampled real session files are `"cli"` and `"sdk-cli"`; there's no separate `-p`/print-mode marker, so `"sdk-cli"` is taken to cover both), a near-empty session (`exchange_count <= 1` and no files touched), or a project listed in config's `exclude_projects`. `recent`/`find`/`analytics` exclude these by default, as do search, `files <path>`, `resume` and the other reporting commands; `--include-automated` shows them. |
-| `interrupts`, `tool_errors`, `ask_user_questions`, `corrections` | N8, friction signals: per-session counts, re-derived on every parse (`PARSER_VERSION` 14); NULL, not 0, on a row not parsed since N8 (including one frozen because its transcript is gone -- invariant 2). `interrupts` = `interrupt` rows in **Ordered event log** (a `user` entry starting `[Request interrupted by user`; a tool result that only quotes that text doesn't count). `tool_errors` = `tool_result` blocks with `is_error: true` -- the `error` events minus `api_error`. A user rejecting a tool call is one of these (its result is `is_error: true`), and usually also an interrupt, via the separate `[Request interrupted by user for tool use]` entry that follows (both shapes sampled from real transcripts, Dec 2026). `ask_user_questions` = `AskUserQuestion` tool_use blocks. `corrections` = real user turns (`REAL`, not slash commands) containing any `config.correction_patterns` phrase, as a case-insensitive substring; a config change reaches existing rows only on re-parse (`sessions index --force`). `sessions friction [--by project\|skill] [--days N]` (`SessionSearch.friction()`) counts, per bucket, the sessions with at least one of each; it leaves out NULL (unmeasured) rows, excludes automated sessions by default, and `--by skill` joins through **Skill**, so a session counts once per skill it used. |
+| `interrupts`, `tool_errors`, `ask_user_questions`, `corrections` | N8, friction signals: per-session counts, re-derived on every parse (`PARSER_VERSION` 14); NULL, not 0, on a row not parsed since N8 (including one frozen because its transcript is gone -- invariant 2). `interrupts` = `interrupt` rows in **Ordered event log** (a `user` entry starting `[Request interrupted by user`; a tool result that only quotes that text doesn't count). `tool_errors` = `tool_result` blocks with `is_error: true` -- the `error` events minus `api_error`, plus the `hook_block` and `denied` ones (A4). A user rejecting a tool call is one of these (its result is `is_error: true`), and usually also an interrupt, via the separate `[Request interrupted by user for tool use]` entry that follows (both shapes sampled from real transcripts, Dec 2026). `ask_user_questions` = `AskUserQuestion` tool_use blocks. `corrections` = real user turns (`REAL`, not slash commands) containing any `config.correction_patterns` phrase, as a case-insensitive substring; a config change reaches existing rows only on re-parse (`sessions index --force`). `sessions friction [--by project\|skill] [--days N]` (`SessionSearch.friction()`) counts, per bucket, the sessions with at least one of each; it leaves out NULL (unmeasured) rows, excludes automated sessions by default, and `--by skill` joins through **Skill**, so a session counts once per skill it used. |
 | `indexed_at`, `last_modified` | Bookkeeping, not domain facts. |
 
 A Session has several derived one-to-many relationships, all keyed by `session_id`
@@ -280,6 +280,7 @@ rows always hold a session id:
 - **1 → many Files touched** (N2, one row per distinct path+op)
 - **1 → many Activity by day** (N5, one row per local calendar date with active time)
 - **1 → many Ordered event** (N7, one row per event-producing transcript entry, in order)
+- **1 → many Hook run** and **1 → many Guardrail hit** (A4, in order)
 - **1 → 1 SessionContent** (its FTS projection)
 - **1 → many Subagent** (A2, one row per indexed child transcript)
 - **many → 1 Project** (NULL when no entry in the file carried a `cwd`)
@@ -453,7 +454,9 @@ often ties between rows, which is why `seq`, not `ts`, is the order.
 | `agent` | an `Agent`/`Task` `tool_use` | `subagent_type` (default `general-purpose`, as in **Agent**) | its `description` |
 | `skill` | a `Skill` `tool_use` with `input.skill` | the skill | its `args` |
 | `compact` | a `compact_boundary` system entry or legacy `type:"summary"` entry | `compactMetadata.trigger` (`manual`/`auto`), else NULL | NULL |
-| `error` | a `tool_result` block with `is_error: true`, or an assistant entry with `isApiErrorMessage` | the failing tool's name (looked up by `tool_use_id`), or `api_error` | the error text |
+| `error` | a `tool_result` block with `is_error: true` that is no guardrail hit, or an assistant entry with `isApiErrorMessage` | the failing tool's name (looked up by `tool_use_id`), or `api_error` | the error text |
+| `hook_block` | a failed `tool_result` a hook blocked (A4, **Guardrail hit**) | the hook name | the result text |
+| `denied` | a failed `tool_result` a permission check denied (A4, **Guardrail hit**) | the tool's name | the result text |
 
 `detail` is capped at 100 chars -- a hint, not a transcript copy.
 Successful tool results, harness noise, skill bodies and compaction-summary
@@ -682,6 +685,51 @@ Lifecycle: snapshot per owner, like **Ordered event**: `write_snapshots` deletes
 rows inside the session's upsert. `footprint_shape.measure` builds them (a pure pass, invariant 4). To go back to
 a release without A3, drop both tables and set `PRAGMA user_version = 17`.
 
+### Hook run — `session_hooks`, PK `(session_id, seq)`
+
+New in A4 (schema step 19). One row per hook run a transcript records (**What hooks and permission checks leave
+behind** above), in transcript order (`seq`, from 0): `ts`, `hook_event`, `hook_name`, `tool_use_id` (the tool call or
+turn it belongs to), `outcome`, `command`, `exit_code`, `duration_ms`, and a `message` of up to 500 characters that
+explains the outcome. Indexed on `hook_name`.
+
+| `outcome` | From | `message` |
+|---|---|---|
+| `ran` | `hook_success`, `async_hook_response`, or a hook only its Stop summary lists | none |
+| `context` | `hook_additional_context` | none (its size is a `hook` footprint piece) |
+| `message` | `hook_system_message` | the message |
+| `blocked` | `hook_blocking_error`, or a Stop summary's block reason with no such attachment | the reason |
+| `error` | `hook_non_blocking_error`, or a Stop summary's failure with no such attachment | `stderr` |
+| `cancelled` | `hook_cancelled` | `timed out after N ms`, when it did |
+| `stopped` | `hook_stopped_continuation`, or a Stop summary's `preventedContinuation` with no such attachment | the message |
+
+One hook can leave several rows for one call (it ran, and it added context), and the transcript doesn't say which
+belong together. So reports count *runs* as `ran`, `error` and `cancelled` rows only.
+
+### Guardrail hit — `session_guardrails`, PK `(session_id, seq)`
+
+New in A4 (schema step 19). One row per tool call a hook blocked or a permission check denied, and per turn end a Stop
+hook blocked, in transcript order (`seq`, from 0). `event_seq` is its result's row in **Ordered event**, NULL for a
+Stop block, which has no event. Also `ts`, `kind`, `tool` (NULL for a Stop block) and a `message` of up to 500
+characters.
+
+| `kind` | What it is | Its own columns |
+|---|---|---|
+| `hook_block` | A hook stopped it | `hook_name` (`PreToolUse:Bash`, `Stop`), or the reason code when nothing else names the hook (`hook:tool.check`, a plugin's permission hook); `command`, the script, NULL when the transcript doesn't name it |
+| `denied` | A permission check stopped it | `source`: `user`, `classifier`, `rule`, `unapproved` (it needed an approval no one gave), `safety`, `mode` or `other` |
+
+`followed_by` is what the user did before the next tool call of a later message: `interrupt`, `correction` (a prompt
+with a `correction_patterns` phrase, or that phrase in a rejection's own reply) or NULL. It is a sign that a hit
+misled the agent, not proof. An answer to `AskUserQuestion` or `ExitPlanMode` isn't a hit, though the transcript
+marks it as a failed result.
+
+The hits are found after the scan (`hook_shape.guardrails`), and `hook_shape.relabel` then turns their `error` events
+into `hook_block` or `denied`. The friction counts are taken first, so `tool_errors` still counts every failed result.
+If the two walks count different numbers of failed results, the events stay `error`, the hits have no `event_seq`, and
+one warning names the transcript.
+
+Lifecycle of both: snapshot per owner, like **Ordered event**. `sessions hooks` and `sessions postmortem` read them. To
+go back to a release without A4, drop both tables, set `PRAGMA user_version = 18` and run `sessions index --force`.
+
 ### Archived file — `archive_files`, PK `source_path`
 
 New in A1 (serves UC7), schema step 15. One row per source file the raw archive
@@ -810,9 +858,11 @@ Session 1 ──* Ordered event   (snapshot, replaced on re-index; ordered by se
 Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
 Session 1 ──* Turn            (snapshot, replaced on re-index; ordered by turn)
 Session 1 ──* Footprint piece (snapshot, replaced on re-index; ordered by seq, each at one Turn)
+Session 1 ──* Hook run        (snapshot, replaced on re-index; ordered by seq)
+Session 1 ──* Guardrail hit   (snapshot, replaced on re-index; ordered by seq; *──0..1 Ordered event via event_seq)
 Session 1 ──* Subagent        (snapshot, re-parsed with its session; Subagent *──0..1 Subagent via parent_agent_id)
 Subagent 1 ──* Tool, Agent, Skill, Model usage, Files touched, Activity by day, Ordered event, Turn,
-               Footprint piece, SessionContent
+               Footprint piece, Hook run, Guardrail hit, SessionContent
                               (under its agent_key, the owner key; never counted as a session's)
 Session 1 ··* Archived file   (via file_path = source_path, no FK; written by copying, outlives the source)
 Session 1 ··* Format observation (as its sample_session_id, no FK; accumulating, outlives the session)
@@ -874,15 +924,17 @@ Format observation *··1 Format review (via kind, value, across every cc_versio
    session are re-parsed and written together.
 4. **Raw-JSONL parsing is (mostly) boundary-isolated.** Only `SessionIndexer._parse_session`
    and `topic_capture.py`'s own tail-reader touch transcript format assumptions
-   directly. `_parse_session` hands its entries to two pure modules: `parsing.py`
+   directly. `_parse_session` hands its entries to pure modules: `parsing.py`
    (`scan_transcript`, the facts) and, since A5, `format_shape.py` (`observe`, which
    entry types, subtypes, block types and field names the entries hold, for the
-   format-drift canary). `parsing.py` imports only `records`, `text.py` and the
+   format-drift canary). `parsing.py` imports only `records`, `text.py`, `hook_shape.py` and the
    stdlib, and `format_shape.py` only `records` and the stdlib. A2's `subagent_shape.py`
    (the parent's `Agent`/`Skill` calls, a child's metadata fields, prompt and ending) is a
    third pure module, importing only `records`, `text.py` and the stdlib; `subagent_index`
    (A2 group 2) does its file reads. A3's `footprint_shape.py` (`measure`, the turns and the
-   footprint pieces) is a fourth, importing only `records`, `text.py` and the stdlib. `search.py`,
+   footprint pieces) is a fourth, importing only `records`, `text.py` and the stdlib. A4's `hook_shape.py` (hook runs,
+   guardrail hits and the relabelled event log) is a fifth, with the same imports; `parsing.py` takes its rule for a
+   failed result from it. `search.py`,
    `analyzer.py`, `resume.py` and `cli.py` only ever query SQLite — except two display readers, `analyzer.extract_exchanges` (through
    `get_context`) and `resume.last_messages` (the resume card), which re-read a JSONL
    file, but only for display of an already-identified session, never to establish

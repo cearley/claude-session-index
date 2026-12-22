@@ -34,6 +34,7 @@ Most questions fall into one of six use cases. Pick the matching route, run the 
 | "Sessions where basic-memory wasn't consulted first", "churn when I used /doctor", "how did that /doctor session go?" | UC4: audit how sessions behaved | `sessions audit first-tool …`, `sessions friction …` |
 | "Where did we leave off on X?", "what did we do yesterday?", "last work week?" | UC5: pick up where you left off | `sessions resume --project .` |
 | "What filled my context?", "why did that session compact so early?", "which MCP server or skill eats the most context?" | UC6: what filled the context | `sessions footprint <id>`, `sessions footprint --by …` |
+| "Why did that session go so wrong?", "is a hook getting in the way?", "what keeps getting denied?", "why did this session go better than that one?", "which skills did I stop using?" | UC6: how the setup behaved | `sessions postmortem <id>`, `sessions hooks …`, `sessions skills --retired` |
 
 ### UC1: find something Claude said or decided
 
@@ -130,7 +131,7 @@ sessions context <id-prefix>               # read the session, then judge it you
 
 **What did a session's subagents do?** `sessions agents <id-prefix>` lists them as a tree (each under the agent that started it) with type, task, tool calls, minutes, tokens and how each ended (`finished`, `stopped`, `failed`, `completion not observed`). Offer it when the user asks what agents, reviewers or teammates a session ran, why a session's token use was high, or which subagent failed; `sessions search agents` searches for the word.
 
-**Counting subagents' work.** `cost`, `friction`, `tools`, `skills`, `files`, `footprint --by` and `find --file` count only sessions' own transcripts by default. Add `--agents` to count each subagent's tokens, calls, file touches and signals as its session's (session counts, filters and `--by` buckets still go by the session). Use it when the question is about total work or spend ("how many tokens did I really use", "did anything touch this file"), and say which you ran. Time (`activity`, `analytics`) never counts subagents: their time overlaps the session's.
+**Counting subagents' work.** `cost`, `friction`, `tools`, `skills`, `files`, `footprint --by`, `hooks` and `find --file` count only sessions' own transcripts by default. Add `--agents` to count each subagent's tokens, calls, file touches and signals as its session's (session counts, filters and `--by` buckets still go by the session). Use it when the question is about total work or spend ("how many tokens did I really use", "did anything touch this file"), and say which you ran. Time (`activity`, `analytics`) never counts subagents: their time overlaps the session's.
 
 For order-of-events questions these don't cover, query `session_events` directly (see Raw SQL below).
 
@@ -159,6 +160,29 @@ sessions footprint --by skill --agents    # subagents' pieces too, as their sess
 ```
 
 When presenting, say three things the output also says: token columns marked `~` are estimates (bytes over `footprint_bytes_per_token`, default 2.5) while context sizes are exact; a piece counts once, when added, though every later request resends it until a compaction, so a 20k-token system prompt and tool definitions weigh more than one row suggests; and transcripts from before Claude Code 2.1.322 don't record the system prompt or tool definitions, so their growth shows as unexplained. A session indexed before the footprint existed shows none until re-indexed (`sessions index --session <id>`).
+
+### UC6: how the setup behaved
+
+**One session:** `sessions postmortem <id-prefix>` covers the session and its subagents: skills in order, MCP calls by server, hooks, every block and denial in order, friction, context and compactions.
+
+**Two sessions, one good and one bad:** run `postmortem` on both and compare section by section. Name what differs (a skill that loaded in one only, a hook that blocked in one, an early compaction) and quote the lines that show it. If nothing in the setup differs, say so; the cause may be the task or the prompts.
+
+**Across sessions:**
+
+```bash
+sessions hooks --month                       # each hook: runs, context, blocks, errors
+sessions hooks --name PreToolUse --agents    # one event or hook: its sessions, and the commands that blocked or failed
+sessions skills --retired                    # used before, no definition on disk now
+```
+
+When presenting:
+- A block's script is known only when the transcript names it. For `script not recorded`, name the hook (`PreToolUse:Bash`), not a guess at the script.
+- `→ interrupt` or `→ correction` after a block is a sign it misled the agent, not proof.
+- `Commands that failed` are hooks that crashed or timed out. The tool call usually went ahead, so a guard that fails this way isn't guarding: point it out.
+- `denied by unapproved` means a command needed an approval and no one was there to give it, common in subagents.
+- `--retired` can list a command that a plugin's code adds.
+
+For questions about the setup as it is now, Claude Code's own commands are better: `/context` (what fills this session), `/hooks` (what is configured), `/skill-doctor` or `/doctor` (installed skills that go unused).
 
 ## Environments
 
@@ -252,6 +276,8 @@ sqlite3 ~/.session-index/sessions.db "<query>"
 | `session_subagents` | One row per subagent transcript: `agent_key` (`<session_id>/<agent_id>`), `session_id`, `parent_agent_id`, `agent_type`, `team_name`, `description`, `prompt`, start/end, `active_minutes`, friction counts, `ended` |
 | `session_turns` | One row per API call (`turn`, from 1): `ts`, `model`, `input_tokens`, `cache_read_tokens`, `cache_creation_tokens` (their sum is the context size), `output_tokens` |
 | `session_footprint` | One row per piece the model was sent, in order (`seq`): the `turn` it went into, `kind` (`system`, `tool_def`, `prompt`, `tool_result`, `mcp_result`, `skill`, `reminder`, `hook`, `compaction`, `assistant`, `other`), `name`, `size` in bytes |
+| `session_hooks` | One row per hook run, in order (`seq`): `ts`, `hook_event`, `hook_name`, `outcome` (`ran`, `context`, `message`, `blocked`, `error`, `cancelled`, `stopped`), `command`, `exit_code`, `duration_ms`, `message` |
+| `session_guardrails` | One row per hook block or permission denial, in order (`seq`): `event_seq` (its `session_events.seq`), `ts`, `kind` (`hook_block`, `denied`), `hook_name`, `command`, `tool`, `source`, `followed_by`, `message` |
 | `session_content` | FTS5 full-text index, one row per `(session_id, role)`, `role` in `user`/`assistant`/`summary`; query with `MATCH` |
 | `format_observations` | Transcript-format values seen (`kind` in `type`/`subtype`/`block`/`field`, `value`), per `cc_version`, with `first_seen`, `last_seen` and `sample_session_id`; rows are never deleted |
 | `format_reviews` | Values acknowledged with `sessions doctor format --ack` (`kind`, `value`, `acked_at`), across every version |
@@ -281,6 +307,7 @@ sessions topics <id-prefix>        # topic timeline for one session
 sessions tools [name]              # top tools, or sessions that used one (--agents: subagents' calls too)
 sessions agents <id-prefix>        # a session's subagents as a tree
 sessions footprint <id-prefix>     # what filled a session's context (--by <group> across sessions)
+sessions postmortem <id-prefix>    # how a session's setup behaved
 sessions stats                     # database overview
 sessions index                     # index new/changed sessions (runs automatically on first use)
 sessions index --session <id>      # re-index one session
@@ -289,7 +316,7 @@ sessions doctor format             # "has Claude Code's transcript format change
 
 `sessions doctor format` lists entry types, subtypes, content blocks and fields that the index has seen in transcripts but that aren't on its known list. Each value comes with the Claude Code version and date it first appeared and a sample session to open with `sessions context <sample>`. Don't run `--ack` on the user's behalf; acknowledging values is their call. Nothing announces new values, so when the user mentions upgrading Claude Code or odd parsing results, offer to run it.
 
-`recent`, `find`, search (`sessions "<query>"`), `files <path>`, `resume`, `analytics`, `activity`, `cost`, `friction`, `footprint --by`, `audit first-tool` and `report memory` all accept `--include-automated` to bring back the scratch, SDK and near-empty sessions they leave out by default.
+`recent`, `find`, search (`sessions "<query>"`), `files <path>`, `resume`, `analytics`, `activity`, `cost`, `friction`, `footprint --by`, `hooks`, `audit first-tool` and `report memory` all accept `--include-automated` to bring back the scratch, SDK and near-empty sessions they leave out by default.
 
 ## Installation
 
