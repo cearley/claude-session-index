@@ -576,3 +576,15 @@ def test_counted_once_note(
     for args in ([SID], ["--by", "kind"]):
         _, out, _ = _run(monkeypatch, capsys, db, "footprint", *args)
         assert "count once, on the turn they were added" in out, args
+
+
+def test_top_pieces_column_fits_long_names(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], indexer: SessionIndexer, project_dir: Path
+) -> None:
+    long_name = "mcp__plugin_oh-my-claudecode_t__lsp_diagnostics_directory"  # 'mcp_result <name>' is 68 wide
+    db = _index(indexer, project_dir, _tool_session((long_name, 5_000), ("Bash", 300)))
+    _, out, _ = _run(monkeypatch, capsys, db, "footprint", SID)
+    section = out[out.index("Top pieces") :].splitlines()[1:]
+    rows = [line for line in section if line.startswith("  ")]
+    assert len(rows) >= 3
+    assert len({line.index(" B ") for line in rows}) == 1  # the byte column lines up on every row

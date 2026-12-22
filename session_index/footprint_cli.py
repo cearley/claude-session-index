@@ -36,7 +36,8 @@ NO_SHAPES = (
 )
 _TABLE = "{:>4}  {:<16}  {:>9}  {:>9}  {:>12}  {}"
 _BY_TABLE = "{:<{width}}  {:>14}  {:>12}  {:>7}  {:>8}"
-_BY_WIDTH = (16, 64)  # the label column: as wide as the widest label shown, within these bounds
+_BY_WIDTH = (16, 72)  # a label column's bounds: as wide as the widest label shown, within them
+_GROUP_WIDTH = (40, 72)  # 72 fits `mcp_result ` and the longest MCP tool names seen live (57)
 _BY_HEADING = {"kind": "Kind", "mcp": "MCP server", "tool_def": "Tool definition"}  # else the --by value, capitalized
 
 
@@ -106,8 +107,7 @@ def by_lines(a: FootprintArgs, by: records.FootprintGrouping, ratio: float) -> l
     if not rows:
         return [*out, NO_TOTALS]
     heading = _BY_HEADING.get(by.value, by.value.capitalize())
-    low, high = _BY_WIDTH
-    width = min(high, max(low, len(heading), *(len(_label(t)) for t in rows)))
+    width = fit([heading, *(_label(t) for t in rows)], _BY_WIDTH)
     out.append(_BY_TABLE.format(heading, "Bytes", "~Tokens", "Pieces", "Sessions", width=width))
     return out + [total_line(t, ratio, width) for t in rows]
 
@@ -137,10 +137,17 @@ def session_lines(fp: SessionFootprint, ratio: float, *, show_all: bool) -> list
     out += [turn_line(t, ratio) for t in shown]
     if left_out := len(fp.turns) - len(shown):
         out.append(f"({left_out} turns not listed; --all lists every turn)")
+    width = fit([label(g.kind, g.name) for s in fp.segments for g in s.top], _GROUP_WIDTH)
     for seg in (s for s in fp.segments if s.top):
         out += ["", f"Top pieces, turns {seg.first_turn}-{seg.last_turn}:"]
-        out += [group_line(g, ratio) for g in seg.top]
+        out += [group_line(g, ratio, width) for g in seg.top]
     return out
+
+
+def fit(labels: list[str], bounds: tuple[int, int]) -> int:
+    """A label column's width: the widest label, within `bounds`; the lower bound when there are none."""
+    low, high = bounds
+    return min(high, max(low, *(len(x) for x in labels))) if labels else low
 
 
 def turn_line(t: TurnLine, ratio: float) -> str:
@@ -161,10 +168,10 @@ def largest(p: PieceRow | None, ratio: float) -> str:
     return f"{label(p.kind, p.name)} (~{footprint.estimate(p.size, ratio):,})"
 
 
-def group_line(g: PieceGroup, ratio: float) -> str:
+def group_line(g: PieceGroup, ratio: float, width: int) -> str:
     pieces = "piece" if g.count == 1 else "pieces"
     tokens = footprint.estimate(g.size, ratio)
-    return f"  {label(g.kind, g.name):<40}  {g.count:>5} {pieces:<6}  {g.size:>12,} B  ~{tokens:,}"
+    return f"  {label(g.kind, g.name):<{width}}  {g.count:>5} {pieces:<6}  {g.size:>12,} B  ~{tokens:,}"
 
 
 def label(kind: str, name: str | None) -> str:
