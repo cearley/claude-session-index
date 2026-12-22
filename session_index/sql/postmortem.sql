@@ -8,7 +8,11 @@ FROM sessions
 WHERE session_id = ?
 
 -- name: events
-SELECT session_id AS owner, ts, kind, name
+-- A user's answer to a question is stored as a failed result; its kind here is 'answer'.
+SELECT session_id AS owner, ts,
+       CASE WHEN kind = 'error' AND name IN ('AskUserQuestion', 'ExitPlanMode') AND detail LIKE 'The user doesn''t want to proceed%'
+            THEN 'answer' ELSE kind END AS kind,
+       name
 FROM session_events
 WHERE (session_id = ? OR session_id IN (SELECT agent_key FROM session_subagents WHERE session_id = ?))
   AND kind IN ('tool', 'skill', 'slash', 'error', 'compact')
@@ -35,13 +39,15 @@ WHERE session_id = ? OR session_id IN (SELECT agent_key FROM session_subagents W
 ORDER BY ts IS NULL, ts, session_id, seq
 
 -- name: child_counts
--- Each subagent's own counts; other_failures are its failed results that are no guardrail hit.
+-- Each subagent's own counts; other_failures are its failed results that are no guardrail hit or question's answer.
 SELECT c.agent_id,
        (SELECT COUNT(*) FROM session_hooks h
         WHERE h.session_id = c.agent_key AND h.outcome IN ('ran', 'error', 'cancelled')) AS hook_runs,
        (SELECT COUNT(*) FROM session_guardrails g WHERE g.session_id = c.agent_key) AS hits,
        (SELECT COUNT(*) FROM session_events e
-        WHERE e.session_id = c.agent_key AND e.kind = 'error' AND e.name IS NOT 'api_error') AS other_failures,
+        WHERE e.session_id = c.agent_key AND e.kind = 'error' AND e.name IS NOT 'api_error'
+          AND NOT (IFNULL(e.name, '') IN ('AskUserQuestion', 'ExitPlanMode')
+                   AND IFNULL(e.detail, '') LIKE 'The user doesn''t want to proceed%')) AS other_failures,
        COALESCE(c.interrupts, 0) AS interrupts,
        COALESCE(c.tool_errors, 0) AS tool_errors
 FROM session_subagents c

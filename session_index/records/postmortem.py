@@ -32,7 +32,7 @@ class EventRow:
 
     owner: str
     ts: str | None
-    kind: str  # an EventKind value
+    kind: str  # an EventKind value, or `answer`: a user's answer to a question, stored as a failed result
     name: str | None
 
 
@@ -94,7 +94,8 @@ class ChildCounts:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SkillLoad:
     """A skill or slash command, in order of first use. `size` is its bytes in the session's own context, None when
-    the footprint has none under its name."""
+    the footprint has none under its name, or an earlier line has them (a skill used both by Claude and as a slash
+    command)."""
 
     name: str
     uses: int
@@ -149,12 +150,14 @@ class Postmortem:
 
     session: PostmortemSession
     skills: tuple[SkillLoad, ...]
+    unnamed_skills: PieceGroup | None  # skill bodies the transcript doesn't name
     mcp: tuple[McpUse, ...]
     hooks: tuple[HookCount, ...]
     hook_bytes: tuple[PieceGroup, ...]  # `hook` pieces by hook event
     problems: tuple[RepeatedProblem, ...]
     hits: tuple[HitRow, ...]
-    other_failures: tuple[tuple[str, int], ...]  # failed results that are no hit, by tool
+    other_failures: tuple[tuple[str, int], ...]  # failed results that are no hit or answer, by tool
+    answers: int  # users' answers to questions, stored as failed results
     footprint: FootprintHighlights | None
     compactions: tuple[Compaction, ...]
     children: tuple[ChildLine, ...]

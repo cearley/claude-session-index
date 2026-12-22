@@ -35,7 +35,10 @@ except ImportError:  # script mode: session_index/ itself on sys.path
 HOOKS_PARSER_VERSION = 19  # the first that records hook runs and guardrail hits
 DECISIONS_SINCE = (2, 1, 322)  # the first Claude Code version that records permission decisions
 NEEDS_INDEX = "This index has no hook activity yet: run `sessions index` first."
-STALE = "Indexed before hook activity was recorded: run `sessions index` to add its hooks and guardrail hits."
+STALE = (
+    "Indexed before hook activity was recorded. `sessions index` adds it, if the transcript or its archive copy still"
+    " exists."
+)
 TEXT_ONLY = (
     "This Claude Code version doesn't record permission decisions: denials are recognized by their result text only."
 )
@@ -89,7 +92,8 @@ def clock(ts: str | None) -> str:
 
 def many(n: int, noun: str) -> str:
     """`1 call`, `2 calls`; a noun phrase takes its plural at the end."""
-    return f"{n:,} {noun}" + ("" if n == 1 else "s")
+    plural = f"{noun[:-1]}ies" if noun.endswith("dy") else f"{noun}s"
+    return f"{n:,} {noun if n == 1 else plural}"
 
 
 def _words(text: str | None) -> str:
@@ -109,10 +113,14 @@ def header(p: Postmortem) -> list[str]:
 
 
 def skills(p: Postmortem) -> list[str]:
-    return [
+    out = [
         f"  {clock(s.first_ts)}  {s.name}  ×{s.uses}" + (f"  {s.size:,} B" if s.size is not None else "")
         for s in p.skills
     ] or _NONE
+    unnamed = p.unnamed_skills
+    if unnamed is None:
+        return out
+    return [*out, f"  ({many(unnamed.count, 'skill body')}, {unnamed.size:,} B, not named in the transcript)"]
 
 
 def mcp(p: Postmortem) -> list[str]:
@@ -168,6 +176,10 @@ def guardrails(p: Postmortem) -> list[str]:
         out.append(f"  Total: {', '.join(counts)}")
     if p.other_failures:
         out.append("  Other failed results: " + ", ".join(f"{tool} ×{n}" for tool, n in p.other_failures))
+    if p.answers:
+        out.append(
+            f"  Not failures: {many(p.answers, 'answer')} to questions, which the transcript marks as failed results"
+        )
     return out
 
 
@@ -209,21 +221,27 @@ def context(p: Postmortem, ratio: float) -> list[str]:
 def compactions(p: Postmortem) -> list[str]:
     out: list[str] = []
     for c in p.compactions:
-        sizes = f"  {c.before:,} → {c.after:,} tokens" if c.before is not None and c.after is not None else ""
+        before = "no earlier turn" if c.before is None else f"{c.before:,}"
+        after = "no later turn" if c.after is None else f"{c.after:,}"
+        sizes = "" if c.before is None and c.after is None else f"  {before} → {after} (tokens)"
         out.append(f"  {clock(c.ts)}  {c.trigger or 'unknown trigger'}{sizes}")
     return out or _NONE
 
 
 def subagents(p: Postmortem) -> list[str]:
-    return [subagent_line(c) for c in p.children] or _NONE
+    if not p.children:
+        return _NONE
+    stale = _stale(p)
+    return [*([f"  {STALE}"] if stale else []), *(subagent_line(c, stale=stale) for c in p.children)]
 
 
-def subagent_line(line: ChildLine) -> str:
+def subagent_line(line: ChildLine, *, stale: bool) -> str:
+    """A subagent and its counts that aren't zero; in a stale session only those recorded before hook activity was."""
     c, n = line.child, line.counts
     counts = (
-        (n.hook_runs, "hook run"),
-        (n.hits, "guardrail hit"),
-        (n.other_failures, "other failure"),
+        (0 if stale else n.hook_runs, "hook run"),
+        (0 if stale else n.hits, "guardrail hit"),
+        (0 if stale else n.other_failures, "other failure"),
         (n.interrupts, "interrupt"),
         (n.tool_errors, "tool error"),
     )

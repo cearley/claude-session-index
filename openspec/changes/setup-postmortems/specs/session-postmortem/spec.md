@@ -24,7 +24,7 @@ Put everything the index knows about how one session's setup behaved on one page
 - Source: `tests/test_postmortem_cli.py::test_does_not_migrate` (written in this change)
 
 ### Requirement: Skills and MCP sections
-The Skills section SHALL list each skill and slash command in order of first use, with its use count, the time of its first use, and, when the session's own footprint has `skill` pieces of that name, their bytes. The MCP section SHALL list each MCP server, grouped as `sessions footprint --by mcp` groups them, with its calls, failed calls (results that are `error`, `hook_block` or `denied` events), and its tools by calls.
+The Skills section SHALL list each skill and slash command in order of first use, with its use count, the time of its first use, and, when the session's own footprint has `skill` pieces of that name, their bytes, once per skill used both by Claude and as a slash command. Skill bodies the transcript doesn't name SHALL be summed on a line of their own. The MCP section SHALL list each MCP server, grouped as `sessions footprint --by mcp` groups them, with its calls, failed calls (results that are `error`, `hook_block` or `denied` events), and its tools by calls.
 
 #### Scenario: Skill order
 - **WHEN** a session calls skill `b`, then runs `/a`, then calls skill `b` again
@@ -37,7 +37,7 @@ The Skills section SHALL list each skill and slash command in order of first use
 - Source: `tests/test_postmortem.py::test_mcp_by_server` (written in this change)
 
 ### Requirement: Hooks and guardrails sections
-The Hooks section SHALL list each hook name with its runs per outcome, each hook event with the bytes of its `hook` footprint pieces, and then the runs with outcome `blocked`, `error` or `cancelled` by time, with their command when known and the first line of their message; runs with the same hook name, outcome, command and first line SHALL be one line, at the first one's time, with a count. The Guardrails section SHALL list every guardrail hit by time, marking a subagent's with its agent id, with its time, kind (hook block or denial), hook name or denial source, the blocking hook's command when known, tool (none for a Stop block), the first 100 characters of its message (without the `<HookEvent>:<Tool> hook error: [<command>]: ` it starts with), and what came next, followed by counts per kind and source, and then the count of other failed tool results by tool.
+The Hooks section SHALL list each hook name with its runs per outcome, each hook event with the bytes of its `hook` footprint pieces, and then the runs with outcome `blocked`, `error` or `cancelled` by time, with their command when known and the first line of their message; runs with the same hook name, outcome, command and first line SHALL be one line, at the first one's time, with a count. The Guardrails section SHALL list every guardrail hit by time, marking a subagent's with its agent id, with its time, kind (hook block or denial), hook name or denial source, the blocking hook's command when known, tool (none for a Stop block), the first 100 characters of its message (without the `<HookEvent>:<Tool> hook error: [<command>]: ` it starts with), and what came next, followed by counts per kind and source, and then the count of other failed tool results by tool. A user's answers to `AskUserQuestion` and `ExitPlanMode`, which the transcript marks as failed, SHALL be counted apart from them.
 
 #### Scenario: A block in order
 - **WHEN** a session has a hook block from `PreToolUse:Bash` followed by an interrupt, and later a denial with source `classifier` on `Bash`
@@ -55,7 +55,7 @@ The Hooks section SHALL list each hook name with its runs per outcome, each hook
 - Source: `tests/test_postmortem.py::test_repeated_hook_errors_collapse` (written in this change)
 
 ### Requirement: Friction, footprint and compactions sections
-The Friction section SHALL print the session's own stored interrupts, tool errors, AskUserQuestion calls and corrections; subagent counts are in the Subagents section. The Footprint and Compactions sections SHALL cover the session's own context only. The Footprint section SHALL print the context size at the last turn and at its peak, with the peak's turn number, the number of turns, and the three biggest piece groups by kind and name over the whole session with their bytes and estimated tokens, using `footprint_bytes_per_token`. The Compactions section SHALL list each compaction with its time and trigger, and the context size before and after it when the footprint has them.
+The Friction section SHALL print the session's own stored interrupts, tool errors, AskUserQuestion calls and corrections; subagent counts are in the Subagents section. The Footprint and Compactions sections SHALL cover the session's own context only. The Footprint section SHALL print the context size at the last turn and at its peak, with the peak's turn number, the number of turns, and the three biggest piece groups by kind and name over the whole session with their bytes and estimated tokens, using `footprint_bytes_per_token`. The Compactions section SHALL list each compaction with its time and trigger, and the context size before and after it, saying so when only one of them is known.
 
 #### Scenario: Peak and last
 - **WHEN** a session's turns have context sizes 10000, 90000 and 30000
@@ -76,12 +76,17 @@ The Subagents section SHALL list each subagent transcript under the agent that s
 - Source: `tests/test_postmortem.py::test_child_counts` (written in this change)
 
 ### Requirement: Sections say what wasn't recorded
-A section whose data the session's Claude Code version didn't record SHALL say so in one line instead of showing empty or zero counts as fact. A session indexed before parser version 19 SHALL get a note that its hooks and guardrails need a re-index. When the session's version is older than 2.1.322, the Guardrails section SHALL note that denial sources come from result text only. When the session's footprint has no request shapes, the Footprint section SHALL print the note `sessions footprint` prints for that case.
+A section whose data the session's Claude Code version didn't record SHALL say so in one line instead of showing empty or zero counts as fact. A session indexed before parser version 19 SHALL get a note in the Hooks, Guardrails and Subagents sections that they need a re-index, and its subagents' hook runs, guardrail hits and other failures SHALL be left out. When the session's version is older than 2.1.322, the Guardrails section SHALL note that denial sources come from result text only. When the session's footprint has no request shapes, the Footprint section SHALL print the note `sessions footprint` prints for that case.
 
 #### Scenario: Older version
 - **WHEN** `sessions postmortem` runs on a session recorded by Claude Code 2.1.140, whose footprint has no request shapes
 - **THEN** the Guardrails and Footprint sections SHALL each print their note
 - Source: `tests/test_postmortem.py::test_older_version_notes` (written in this change)
+
+#### Scenario: Indexed before hook activity
+- **WHEN** `sessions postmortem` runs on a session with a subagent, last indexed at parser version 18
+- **THEN** the Hooks, Guardrails and Subagents sections SHALL each print the note, and the subagent's line SHALL have no hook runs, guardrail hits or other failures
+- Source: `tests/test_postmortem.py::test_stale_session_says_so` (written in this change)
 
 #### Scenario: No footprint
 - **WHEN** a session has no turns

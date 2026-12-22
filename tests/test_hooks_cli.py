@@ -173,6 +173,17 @@ def test_name_wildcards_are_literal(rows: Rows, hooks, name: str) -> None:
     assert hooks("--name", name).strip() == hooks_cli.NO_HOOKS
 
 
+def test_session_line_counts(rows: Rows, hooks) -> None:
+    rows.session("s1")
+    rows.run("s1", "Stop", times=4)
+    for outcome in ("error", "error", "cancelled", "context", "blocked"):
+        rows.run("s1", "Stop", outcome)
+    for _ in range(3):
+        rows.hit("s1", "Stop")
+    (line,) = section(hooks("--name", "Stop"), "Sessions")
+    assert line.split()[2:8] == ["7", "runs", "3", "blocks", "2", "errors"]
+
+
 def test_top_limits_the_sessions(rows: Rows, hooks) -> None:
     for day in (1, 2, 3):
         rows.session(f"s{day}", f"2026-12-0{day}T10:00:00")
@@ -246,6 +257,7 @@ def test_window_and_automated(rows: Rows, hooks) -> None:
         rows.run(sid, "Stop")
     assert table(hooks())["Stop"]["Sessions"] == 2
     assert table(hooks("--week"))["Stop"]["Sessions"] == 1
+    assert table(hooks("--month"))["Stop"]["Sessions"] == 1
     assert table(hooks("--days", "3", "--include-automated"))["Stop"]["Sessions"] == 2
 
 

@@ -61,6 +61,7 @@ except ImportError:  # script mode: session_index/ itself on sys.path
     from sql import FootprintSQL, PostmortemSQL, SubagentSQL
 
 TOP_GROUPS = 3
+ANSWER = "answer"  # PostmortemSQL.events' kind for a user's answer to a question
 _MCP_PREFIX = "mcp__"
 _SHAPE_KINDS = (PieceKind.SYSTEM.value, PieceKind.TOOL_DEF.value)
 
@@ -79,12 +80,16 @@ def load(conn: sqlite3.Connection, session_id: str) -> Postmortem | None:
     return Postmortem(
         session=records.row_as(PostmortemSession, row),
         skills=skill_loads(events, pieces),
+        unnamed_skills=next(
+            iter(footprint.top_groups([p for p in pieces if p.kind == PieceKind.SKILL.value and not p.name], 1)), None
+        ),
         mcp=mcp_use(events, hits),
         hooks=tuple(records.rows_as(HookCount, conn.execute(PostmortemSQL.hook_counts, both))),
         hook_bytes=footprint.top_groups(hook_pieces, len(hook_pieces)),
         problems=repeated(records.rows_as(HookProblem, conn.execute(PostmortemSQL.hook_problems, both))),
         hits=tuple(hits),
         other_failures=by_count(e.name or "?" for e in events if _failed(e)),
+        answers=sum(1 for e in events if e.kind == ANSWER),
         footprint=highlights(turns, pieces),
         compactions=compactions([e for e in events if e.owner == session_id], turns),
         children=_children(conn, session_id),
@@ -92,7 +97,7 @@ def load(conn: sqlite3.Connection, session_id: str) -> Postmortem | None:
 
 
 def _failed(e: EventRow) -> bool:
-    """A failed tool result that is no guardrail hit."""
+    """A failed tool result that is no guardrail hit or question's answer."""
     return e.kind == EventKind.ERROR.value and e.name != API_ERROR_NAME
 
 
@@ -113,7 +118,7 @@ def skill_loads(events: Sequence[EventRow], pieces: Sequence[PieceRow]) -> tuple
         if p.kind == PieceKind.SKILL.value and p.name:
             sizes[p.name.lstrip("/")] += p.size
     return tuple(
-        SkillLoad(name=name, uses=uses[name], first_ts=ts, size=sizes.get(name.lstrip("/")))
+        SkillLoad(name=name, uses=uses[name], first_ts=ts, size=sizes.pop(name.lstrip("/"), None))
         for name, ts in first.items()
     )
 
