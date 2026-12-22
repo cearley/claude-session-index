@@ -10,6 +10,7 @@ full parse and topic_capture.py's live tail-read. Both need the same answer to
 import re
 from dataclasses import dataclass
 from enum import Enum
+from typing import cast
 
 
 class EntryKind(Enum):
@@ -46,15 +47,16 @@ _SKILL_BODY_PREFIX = "Base directory for this skill:"
 _INTERRUPT_PREFIX = "[Request interrupted by user"
 
 
-def extract_text_from_content(content) -> str:
+def extract_text_from_content(content: object) -> str:
     """Pull plain text out of a message.content value: a string, or a list of blocks."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        parts = []
-        for item in content:
-            if isinstance(item, dict) and item.get("type") == "text":
-                parts.append(item.get("text", ""))
+        parts: list[str] = []
+        for item in cast("list[object]", content):
+            block = cast("dict[str, str]", item) if isinstance(item, dict) else {}
+            if block.get("type") == "text":
+                parts.append(block.get("text", ""))
             elif isinstance(item, str):
                 parts.append(item)
         return " ".join(parts)
@@ -90,20 +92,23 @@ def is_interrupt(raw_text: str) -> bool:
     return raw_text.strip().startswith(_INTERRUPT_PREFIX)
 
 
-def is_tool_result_only(content) -> bool:
+def is_tool_result_only(content: object) -> bool:
     """True if a user entry's content is one or more tool_result blocks and nothing else."""
     if not isinstance(content, list) or not content:
         return False
-    return all(isinstance(item, dict) and item.get("type") == "tool_result" for item in content)
+    items = cast("list[object]", content)
+    return all(
+        isinstance(item, dict) and cast("dict[str, object]", item).get("type") == "tool_result" for item in items
+    )
 
 
-def classify_user_entry(entry: dict) -> CleanedEntry:
+def classify_user_entry(entry: dict[str, object]) -> CleanedEntry:
     """Classify one raw `type: "user"` JSONL entry and extract its cleaned text.
 
     Takes the full decoded entry (not just message.content) so compaction-summary
     detection (isCompactSummary) can be read directly.
     """
-    message = entry.get("message", {}) or {}
+    message = cast("dict[str, object]", entry.get("message") or {})
     content = message.get("content", "")
 
     if entry.get("isCompactSummary"):

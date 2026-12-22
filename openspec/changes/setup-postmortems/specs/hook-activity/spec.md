@@ -42,9 +42,9 @@ A `hook_blocking_error`'s `blockingError` is an object; its `blockingError` fiel
 
 ### Requirement: Hook runs from Stop summaries
 A `stop_hook_summary` system entry SHALL add runs, with hook event and hook name `Stop` (`SubagentStop` in a subagent transcript), for what the attachments sharing its `toolUseID` don't already record:
-- a `ran` run, with that item's command and duration, for each `hookInfos` item whose command no `ran`, `error`, `cancelled` or `blocked` attachment run of that `toolUseID` has (a `blocked` run's command being its `blockingError.command`);
-- an `error` run, with no command and the item as message, for each `hookErrors` item whose index is in `failedHookErrorIndexes` (a missing field counting as empty);
-- a `blocked` run, with no command and the item as message, for each other `hookErrors` item whose text no `hook_blocking_error` attachment of that `toolUseID` has as its message;
+- a `ran` run, with that item's command and duration, for each `hookInfos` item whose command no `ran`, `error`, `cancelled` or `blocked` attachment run of that `toolUseID` has (a `blocked` run's command being its `blockingError.command`), and no `blocked` run this summary adds has;
+- an `error` run, with no command and the item as message, for each `hookErrors` item whose index is in `failedHookErrorIndexes` (a missing field counting as empty) and whose text no `hook_non_blocking_error` attachment of that `toolUseID` has as its message;
+- a `blocked` run, with the item as message and the command in brackets at its start, `[<command>]: `, when it has one, for each other `hookErrors` item whose text no `hook_blocking_error` attachment of that `toolUseID` has as its message;
 - a `stopped` run when `preventedContinuation` is true, unless a `hook_stopped_continuation` attachment shares the `toolUseID`.
 
 #### Scenario: Summary without attachments
@@ -61,6 +61,16 @@ A `stop_hook_summary` system entry SHALL add runs, with hook event and hook name
 - **WHEN** a `stop_hook_summary` has `hookErrors` `["exit 1: no such file"]` and `failedHookErrorIndexes` `[0]`
 - **THEN** an `error` run with message `exit 1: no such file` SHALL be recorded
 - Source: `tests/test_hook_shape.py::test_stop_summary_failed_error` (written in this change)
+
+#### Scenario: A failed Stop hook with its attachment
+- **WHEN** a `stop_hook_summary` has `hookErrors` `["exit 1: no such file"]` and `failedHookErrorIndexes` `[0]`, and a `hook_non_blocking_error` attachment of its `toolUseID` has `stderr` `exit 1: no such file`
+- **THEN** only the attachment's `error` run SHALL be recorded for that failure
+- Source: `tests/test_hook_shape.py::test_stop_summary_failed_error_with_attachment` (written in this change)
+
+#### Scenario: A summary block that names its script
+- **WHEN** a `stop_hook_summary` lists command `gate.sh`, has `hookErrors` `["[gate.sh]: UNIT TESTS FAILED"]` and `failedHookErrorIndexes` `[]`, and no attachment shares its `toolUseID`
+- **THEN** one `blocked` run with command `gate.sh` SHALL be recorded, and no `ran` run for `gate.sh`
+- Source: `tests/test_hook_shape.py::test_stop_summary_block_names_its_command` (written in this change)
 
 #### Scenario: Two block reasons, one attachment
 - **WHEN** a `stop_hook_summary` has `hookErrors` `["Run the tests first", "Update the docs"]`, `failedHookErrorIndexes` `[]`, and one `hook_blocking_error` attachment of its `toolUseID` with message `Run the tests first`
@@ -128,9 +138,14 @@ Every hit SHALL record the tool it stopped (none for a Stop block) and its messa
 - Source: `tests/test_hook_shape.py::test_ordinary_failure_not_a_hit` (written in this change)
 
 #### Scenario: One user entry, two results
-- **WHEN** one user entry holds a text block, a failed result with a hook-error prefix and a failed result with `Exit code 1`
+- **WHEN** one user entry holds a failed result with `Exit code 1` and a failed result with a hook-error prefix
 - **THEN** exactly one hit SHALL be recorded, and its event number SHALL be that of the result's `hook_block` event
 - Source: `tests/test_hook_shape.py::test_mixed_entry_pairs_hits_with_events` (written in this change)
+
+#### Scenario: A result beside a text block
+- **WHEN** a user entry holds a text block and a failed result with a hook-error prefix
+- **THEN** no hit SHALL be recorded, because the event log has no event for a result in such an entry
+- Source: `tests/test_hook_shape.py::test_result_beside_text_is_not_a_hit` (written in this change)
 
 ### Requirement: Denial sources
 A denial's source SHALL come from its `permissionDecision`, by the first rule that matches: `user` (source `user_reject`); `classifier` (reason type `classifier`, or a reason code starting `classifier:`); `rule` (a reason code starting `rule:`); `unapproved` (a reason code starting `bashMiss:` or `subcommands:`, a command that needed approval no one gave); `safety` (reason type `safetyCheck`); `mode` (reason type `mode`, or a reason code starting `mode:`); otherwise `other`. Without a `permissionDecision`, the source SHALL come from `toolDenialKind`: `user` for `user-rejected`, `classifier` for a kind starting `automode-`, otherwise `other`. A text-only denial SHALL take the source its phrase gives in `docs/DOMAIN.md`.
@@ -146,7 +161,7 @@ A denial's source SHALL come from its `permissionDecision`, by the first rule th
 - Source: `tests/test_hook_shape.py::test_denial_kind_without_decision` (written in this change)
 
 ### Requirement: What came after a hit
-Each guardrail hit SHALL record what came next: `interrupt` when the next user-side entry (a real prompt, slash command or interrupt marker) is an interrupt marker, `correction` when it is a prompt containing one of the configured `correction_patterns`, otherwise nothing. Only entries before the next tool, agent or skill call SHALL count. For a denial with source `user`, the text after `the user said:` in the result SHALL be checked for a correction first, and an interrupt marker ending `for tool use]` directly after it SHALL be read as part of the rejection and skipped.
+Each guardrail hit SHALL record what came next: `interrupt` when the next user-side entry (a real prompt, slash command or interrupt marker) is an interrupt marker, `correction` when it is a prompt containing one of the configured `correction_patterns`, otherwise nothing. Only entries before the next tool, agent or skill call SHALL count, and entries Claude Code writes itself (`isMeta`, such as a Stop hook's feedback) SHALL be passed over. For a denial with source `user`, the text after `the user said:` in the result SHALL be checked for a correction first, and an interrupt marker ending `for tool use]` directly after it SHALL be read as part of the rejection and skipped.
 
 #### Scenario: Block then interrupt
 - **WHEN** a hook block is followed by an interrupt marker before any further tool call
@@ -162,6 +177,11 @@ Each guardrail hit SHALL record what came next: `interrupt` when the next user-s
 - **WHEN** a hook block is followed by another tool call and only then an interrupt
 - **THEN** the hit SHALL record nothing
 - Source: `tests/test_hook_shape.py::test_block_then_tool_call` (written in this change)
+
+#### Scenario: Hook feedback is not the user
+- **WHEN** a Stop hook's block is followed by a meta entry starting `Stop hook feedback:` and then an interrupt marker
+- **THEN** the hit SHALL record `interrupt`
+- Source: `tests/test_hook_shape.py::test_hook_feedback_is_passed_over` (written in this change)
 
 #### Scenario: The user's own rejection
 - **WHEN** a user denial of `Edit` whose result text ends `the user said:\nthat's wrong, keep the old name` is followed by `[Request interrupted by user for tool use]`

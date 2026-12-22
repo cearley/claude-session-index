@@ -331,7 +331,7 @@ def _extract_user_events(entry: dict, ts: str | None, events: list[Event], tool_
     tool-result entry yields an `error` event per `is_error: true` result.
     Noise, skill bodies and compaction summaries yield nothing (the
     compaction itself is logged from its boundary marker)."""
-    classified = text_rules.classify_user_entry(entry)
+    classified = text_rules.classify_user_entry(cast("dict[str, object]", entry))
     content = entry.get("message", {}).get("content", "")
     if classified.kind == text_rules.EntryKind.REAL:
         _add_event(events, ts, EventKind.USER, None, classified.text)
@@ -470,7 +470,7 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int, correction_patte
             message_count += 1
 
         if entry_type == "user":
-            classified = text_rules.classify_user_entry(entry)
+            classified = text_rules.classify_user_entry(cast("dict[str, object]", entry))
             if classified.kind == text_rules.EntryKind.COMPACTION_SUMMARY:
                 summaries.append(classified.text)
             elif classified.kind == text_rules.EntryKind.SLASH_COMMAND:

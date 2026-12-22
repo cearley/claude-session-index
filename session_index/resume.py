@@ -6,6 +6,7 @@ label the CLI and analytics print for a session's environment."""
 import json
 import shlex
 from pathlib import Path
+from typing import cast
 
 try:
     from . import records, transcripts
@@ -62,7 +63,7 @@ def last_messages(session_path: str | Path, n_user: int = 3) -> records.LastMess
                     user_prompts.append(cleaned)
             elif entry_type == "assistant":
                 msg = entry.get("message", {}) or {}
-                reply = text_rules.extract_text_from_content(msg.get("content", "")).strip()
+                reply = text_rules.extract_text_from_content(cast("object", msg.get("content", ""))).strip()
                 if reply:
                     last_assistant = reply
 

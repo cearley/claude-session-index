@@ -273,12 +273,6 @@
         "count": 1
       },
       {
-        "file": "session_index/text.py",
-        "rule": "ANN001",
-        "message": "Missing type annotation for function argument `content`",
-        "count": 2
-      },
-      {
         "file": "session_index/topic_capture.py",
         "rule": "ANN001",
         "message": "Missing type annotation for function argument `value`",
@@ -907,18 +901,6 @@
       {
         "file": "session_index/parsing.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"classify_user_entry\" is partially unknown Type of \"classify_user_entry\" is \"(entry: dict[Unknown, Unknown]) -> CleanedEntry\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"extract_text_from_content\" is partially unknown Type of \"extract_text_from_content\" is \"(content: Unknown) -> str\"",
-        "count": 3
-      },
-      {
-        "file": "session_index/parsing.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
         "count": 46
       },
@@ -1453,12 +1435,6 @@
       {
         "file": "session_index/resume.py",
         "rule": "reportUnknownMemberType",
-        "message": "Type of \"extract_text_from_content\" is partially unknown Type of \"extract_text_from_content\" is \"(content: Unknown) -> str\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/resume.py",
-        "rule": "reportUnknownMemberType",
         "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Any | Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
         "count": 1
       },
@@ -1493,96 +1469,6 @@
         "count": 1
       },
       {
-        "file": "session_index/text.py",
-        "rule": "reportMissingParameterType",
-        "message": "Type annotation is missing for parameter \"content\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportMissingTypeArgument",
-        "message": "Expected type arguments for generic class \"dict\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"all\" Argument type is \"Generator[Unknown | bool, None, None]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is partially unknown Argument corresponds to parameter \"iterable\" in function \"join\" Argument type is \"list[Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"content\" in function \"extract_text_from_content\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"content\" in function \"is_tool_result_only\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownArgumentType",
-        "message": "Argument type is unknown Argument corresponds to parameter \"object\" in function \"append\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"append\" is partially unknown Type of \"append\" is \"(object: Unknown, /) -> None\"",
-        "count": 2
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
-        "count": 5
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"get\" is partially unknown Type of \"get\" is \"Unknown | Overload[(key: Unknown, default: None = None, /) -> (Unknown | None), (key: Unknown, default: Unknown, /) -> Unknown, (key: Unknown, default: _T@get, /) -> (Unknown | _T@get)]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"content\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownParameterType",
-        "message": "Type of parameter \"entry\" is partially unknown Parameter type is \"dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"content\" is unknown",
-        "count": 1
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"item\" is unknown",
-        "count": 2
-      },
-      {
-        "file": "session_index/text.py",
-        "rule": "reportUnknownVariableType",
-        "message": "Type of \"message\" is partially unknown Type of \"message\" is \"Unknown | dict[Unknown, Unknown]\"",
-        "count": 1
-      },
-      {
         "file": "session_index/topic_capture.py",
         "rule": "reportMissingParameterType",
         "message": "Type annotation is missing for parameter \"value\"",
@@ -1605,12 +1491,6 @@
         "rule": "reportUnknownMemberType",
         "message": "Type of \"append\" is partially unknown Type of \"append\" is \"(object: Unknown, /) -> None\"",
         "count": 1
-      },
-      {
-        "file": "session_index/topic_capture.py",
-        "rule": "reportUnknownMemberType",
-        "message": "Type of \"classify_user_entry\" is partially unknown Type of \"classify_user_entry\" is \"(entry: dict[Unknown, Unknown]) -> CleanedEntry\"",
-        "count": 2
       },
       {
         "file": "session_index/topic_capture.py",

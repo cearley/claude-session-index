@@ -1,6 +1,6 @@
 """Typed records for query results, the checked row mapping, and closed string sets (docs/TYPES.md).
 
-Split by area (archive, args, base, footprint, format, search, analyzer, transcript, subagent, settings); every
+Split by area (archive, args, base, footprint, format, hooks, search, analyzer, transcript, subagent, settings); every
 name is re-exported here, so callers write `records.X`.
 Standard library only, so the script-mode import fallbacks keep working."""
 
@@ -75,6 +75,7 @@ from .footprint import (
     TurnRow,
 )
 from .format import DriftRow, FormatCoverage, FormatKind, FormatSighting, ObservationRow
+from .hooks import DenialSource, FollowedBy, GuardrailHit, GuardrailKind, Guardrails, HookOutcome, HookRun
 from .search import (
     ActivityRow,
     BucketModelUsage,
@@ -152,6 +153,7 @@ __all__ = [
     "DateRange",
     "DayTrend",
     "DbStats",
+    "DenialSource",
     "DoctorFormatArgs",
     "DriftRow",
     "EnvTime",
@@ -162,6 +164,7 @@ __all__ = [
     "FileTouch",
     "FilesArgs",
     "FindArgs",
+    "FollowedBy",
     "FootprintArgs",
     "FindSession",
     "FirstToolMiss",
@@ -175,6 +178,11 @@ __all__ = [
     "FrictionArgs",
     "FrictionGrouping",
     "FrictionRow",
+    "GuardrailHit",
+    "GuardrailKind",
+    "Guardrails",
+    "HookOutcome",
+    "HookRun",
     "IndexArgs",
     "LastMessages",
     "McpServerUse",

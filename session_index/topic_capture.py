@@ -108,7 +108,7 @@ def get_exchange_count(session_path: Path) -> int:
         with open(session_path, encoding="utf-8", errors="ignore") as f:
             for line in f:
                 entry = _user_entry(line)
-                if entry and text_rules.classify_user_entry(entry).kind in _REAL_TURN_KINDS:
+                if entry and text_rules.classify_user_entry(cast("dict[str, object]", entry)).kind in _REAL_TURN_KINDS:
                     count += 1
     except OSError:
         pass
@@ -242,7 +242,7 @@ def _candidate_text(line: str) -> str | None:
     entry = _user_entry(line)
     if not entry:
         return None
-    classified = text_rules.classify_user_entry(entry)
+    classified = text_rules.classify_user_entry(cast("dict[str, object]", entry))
     if classified.kind == text_rules.EntryKind.REAL:
         return classified.text
     if classified.kind == text_rules.EntryKind.SLASH_COMMAND:

@@ -41,17 +41,17 @@ stops and the question goes back to the user.
 
 ## 2. The pure pass (commit 2, `feat:`)
 
-- [ ] 2.1 Add `records/hooks.py` (`HookRun`, `HookOutcome`, `GuardrailHit`, `DenialSource`, `FollowedBy`) and
+- [x] 2.1 Add `records/hooks.py` (`HookRun`, `HookOutcome`, `GuardrailHit`, `DenialSource`, `FollowedBy`) and
   `session_index/hook_shape.py::runs` (D5). Verify the spec's "Hook runs from attachments" and "Hook runs from Stop
   summaries" scenarios in `tests/test_hook_shape.py`, plus a numeric-string `exitCode`, an `async_hook_response` with
   no `toolUseID`, a timed-out `hook_cancelled`, and a summary in a subagent transcript named `SubagentStop`.
-- [ ] 2.2 Add `failed_results`, and the hits of `guardrails` without what came next (D2, D3). Verify the spec's
+- [x] 2.2 Add `failed_results`, and the hits of `guardrails` without what came next (D2, D3). Verify the spec's
   "Blocked and denied calls are guardrail hits" and "Denial sources" scenarios, a 600-character message cut to 500,
   that a result with a hook-error prefix and an `accept` decision is still a block, and that a Stop block recorded by
   both an attachment and its summary is one hit.
-- [ ] 2.3 Add what came after a hit (D4). Verify the spec's "What came after a hit" scenarios, and that a curly
+- [x] 2.3 Add what came after a hit (D4). Verify the spec's "What came after a hit" scenarios, and that a curly
   apostrophe in the prompt still matches `that's`.
-- [ ] 2.4 Check the parsing boundary: `hook_shape` imports only `records`, `text` and the stdlib, and every function
+- [x] 2.4 Check the parsing boundary: `hook_shape` imports only `records`, `text` and the stdlib, and every function
   in it is under the complexity threshold. Verify with
   `tests/test_hook_shape.py::test_hook_shape_imports_only_records_text_and_stdlib` and `just lint`.
 

@@ -131,9 +131,9 @@ and the stdlib) has:
   `parsing._extract_user_events` uses for `error` events (`classify_user_entry` is `TOOL_RESULT_ONLY`, and
   `is_error is True`). `parsing.py` is changed to call it, so the two can't drift;
 - `runs(entries) -> tuple[HookRun, ...]` (D5);
-- `guardrails(entries, correction_patterns) -> tuple[GuardrailHit, ...]`: one walk building every hit (D3), with
-  what came next (D4) and, for a result hit, its index among the transcript's failed results;
-- `relabel(events, hits) -> tuple[Event, ...]`: the event log with each hit result's `error` event, found by that
+- `guardrails(entries, correction_patterns) -> Guardrails`: every hit (D3), with what came next (D4), each result hit's
+  index among the transcript's failed results, and how many failed results there are;
+- `relabel(events, guardrails) -> Relabelled | None` (None when the two walks disagree): the event log with each hit result's `error` event, found by that
   index among the `error` events not named `api_error`, replaced by a `hook_block` or `denied` event; and each hit
   given its `event_seq`.
 
@@ -181,7 +181,8 @@ function, so a Stop block appears once whether an attachment or a summary record
 ### D4: What came after a hit
 
 From the hit on, `guardrails` looks for the first user-side entry: a real prompt, slash command or interrupt, by
-`text.classify_user_entry`. An assistant `tool_use` block before it ends the search with nothing. Interrupt
+`text.classify_user_entry`, passing over `isMeta` entries (a Stop block is followed by Claude Code's own `Stop hook
+feedback:` entry, which reads as a real prompt). An assistant `tool_use` block before it ends the search with nothing. Interrupt
 markers are matched on the entry's raw text, because `classify_user_entry` returns empty text for them. For a `user`
 denial, the result's text after `the user said:` is checked for a correction first, and an interrupt ending
 `for tool use]` right after the hit is skipped (Claude Code writes one with every rejection). A correction is
@@ -197,8 +198,8 @@ command), `message` for `stopped`, `content` for `message`, `timed out after N m
 already a footprint `hook` piece). `exitCode` and `durationMs` are read as integers, a numeric string accepted.
 
 A `stop_hook_summary` adds the runs the spec lists, after the attachments of its `toolUseID` are known: a `ran` run
-for each listed command no attachment run has (a blocked run's command is its `blockingError.command`), and a
-`blocked` run per block reason no attachment's message matches, item by item (two live summaries have two reasons
+for each listed command no attachment run or added block has (a blocked run's command is its `blockingError.command`),
+an `error` run per failure and a `blocked` run per block reason no attachment's message matches, item by item (two live summaries have two reasons
 and one attachment). Stop attachments come before their summary in all 3,060 live cases, and no summary lists a
 command twice, so one pass with commands matched as a set is enough.
 
