@@ -309,6 +309,15 @@ kept while the file is smaller, but once it grows past its old size, `archive._u
 `_full_copy` replaces the copy. Reproduce it in a test first, then keep the old copy. No environment here sets the
 variable in its settings today.
 
+*Follow-up (open, found 2026-12-22 by reading the code, not reproduced):* set-aside transcripts would be indexed as
+separate sessions. Claude Code can keep a session's previous transcript as
+`<session>.orphaned-<timestamp>-<suffix>.jsonl` beside the current one
+(https://code.claude.com/docs/en/claude-directory). The index pass takes every `*.jsonl` in a project folder, so that
+file would become a second session, count its work twice in the totals, and make `sessions index --session <prefix>`
+ambiguous. Decide whether to skip these files or attach them to their session; the archive should keep them either way.
+The other set-aside form, `<session>.jsonl.superseded-<timestamp>`, doesn't match `*.jsonl`, so it is neither indexed
+nor archived. No environment here has an orphaned file today.
+
 **A2. Subagent and agent-team transcripts (serves UC6; replaces N10, now approved).** *Approved 2026-12-20 (#33). Done: #34. Children are excluded from totals by default and added with `--agents`; their time is never counted. OpenSpec change: `openspec/changes/archive/2026-12-20-subagent-transcripts/`.*
 - First verify, in each environment, where subagent transcripts live (expected
   `<project>/<session-id>/subagents/` and/or `agent-*.jsonl`) and where agent-team teammates'
