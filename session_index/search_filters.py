@@ -55,6 +55,12 @@ OWNER_FILLS = {
         "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.kind, t.name, t.size"
         " FROM session_footprint t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id)",
     },
+    # A4 D8: one row per event.
+    "events": {
+        "own": "session_events",
+        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.ts, t.kind, t.name"
+        " FROM session_events t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id)",
+    },
     # A4 D6: one row per hook run and per guardrail hit.
     "hooks": {
         "own": "session_hooks",

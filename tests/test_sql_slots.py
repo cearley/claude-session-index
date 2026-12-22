@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from session_index import analyzer, footprint, hooks_cli, sql
+from session_index import analyzer, footprint, hooks_cli, skill_inventory, sql
 from session_index.indexer import SessionIndexer
 from session_index.search import Filters
 
@@ -112,7 +112,7 @@ def test_dynamic_queries_exist_for_the_slot_test():
     names = {name for _, name, _ in _templated_queries()}
     assert {"find_sessions", "activity", "cost", "cost_per_model", "friction"} <= names
     assert {"time_per_client", "by_project", "tool_trends", "by_mcp_server"} <= names
-    assert {"by_group", "by_name", "by_session", "failing_commands", "blocking_commands"} <= names
+    assert {"by_group", "by_name", "by_session", "failing_commands", "blocking_commands", "used", "used_in"} <= names
 
 
 def test_every_templated_query_has_a_whitelist():
@@ -121,7 +121,7 @@ def test_every_templated_query_has_a_whitelist():
     covered = [t.query for t in sql.Template.registry]
     for _, name, text in _templated_queries():
         assert covered.count(text) == 1, name
-    assert None not in (analyzer, footprint, hooks_cli)  # their Templates register on import
+    assert None not in (analyzer, footprint, hooks_cli, skill_inventory)  # their Templates register on import
 
 
 _WHERE_VARIANTS = ["1=1", *Filters.CONDITIONS.values()]

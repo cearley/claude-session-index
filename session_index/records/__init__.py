@@ -132,6 +132,7 @@ from .search import (
     TopicEntry,
 )
 from .settings import Config
+from .skills import SkillPlace, UsedSkill
 from .subagent import AgentCall, AgentEnd, AgentMeta, AgentRef, ChildBatch, ChildRow, ParsedChild, StoredChild
 from .transcript import (
     API_ERROR_NAME,
@@ -197,6 +198,8 @@ __all__ = [
     "PostmortemSession",
     "RepeatedProblem",
     "SkillLoad",
+    "SkillPlace",
+    "UsedSkill",
     "PostmortemArgs",
     "DenialSource",
     "FailingCommand",

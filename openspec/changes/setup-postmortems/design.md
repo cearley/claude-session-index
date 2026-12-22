@@ -249,16 +249,18 @@ data read the session's `cc_version`, `parser_version` and the footprint's `has_
   `omc-plan` and `omc-review`) differ from their folders;
 - the built-in list is `session_index/builtin_commands.txt`, package data read by path as `format_known.txt` is.
 
-Then it lists the used names not in the set, from one query over `session_skills` grouped by name and source
-(`sql/skill_inventory.sql`, `SkillInventorySQL`, `{owner}` for `--agents`). Only two things are parsed:
+Then it lists the used names not in the set, from one query over the `skill` and `slash` events grouped by name and
+kind (`sql/skill_inventory.sql`, `SkillInventorySQL`, `{owner}` for `--agents`): `session_skills` has the same counts but
+no times, and the list shows each name's last use. Only two things are parsed:
 `installed_plugins.json`, and the `name:` line of a `SKILL.md`'s frontmatter, read with a line match because the
 package has no YAML dependency. A nested skill (`<path>:<name>`) is checked at the one path its name gives; the tree
 isn't walked. `claude plugin list --json` is the documented source for install paths, but it reports one config dir
 per run and needs `claude` on the PATH, so the file is read directly. `cli_usage.cmd_skills` calls it when `--retired`
 is given, and rejects `--retired` with a name (exit status 2).
 
-Not found, so possibly listed as retired while still installed: skills from folders added with `--add-dir`, and
-project skills whose `cwd` is gone. The command prints a line saying so.
+Not found, so possibly listed as retired while still installed: skills from folders added with `--add-dir`,
+project skills whose `cwd` is gone, and commands a plugin's mod registers in code (live: `/home`), which no file
+names. The command prints a line saying so.
 
 The built-in list starts from the commands page of the Claude Code docs, with the version it was taken from in a
 comment, plus every slash name in the live index with no file definition that task 6.1 confirms is built in. It will

@@ -65,7 +65,7 @@ A missing or unreadable file or folder SHALL count as defining nothing and SHALL
 - Source: `tests/test_skill_inventory.py::test_bad_plugin_list_ignored` (written in this change)
 
 ### Requirement: Retired skills
-`sessions skills --retired` SHALL list each skill and slash command with uses in the index and no definition, with its source, total uses, number of sessions and the date of its last use, newest first. `--agents` SHALL count subagent uses too. `--retired` with a skill name SHALL be an error with exit status 2. When nothing is retired, it SHALL say so. After a list, it SHALL print a note that skills from folders added with `--add-dir`, and project skills whose folder is gone, can be listed though they still exist elsewhere.
+`sessions skills --retired` SHALL list each skill and slash command with uses in the index and no definition, with its source, total uses, number of sessions and the date of its last use, newest first. `--agents` SHALL count subagent uses too. `--retired` with a skill name SHALL be an error with exit status 2. When nothing is retired, it SHALL say so. After a list, it SHALL print a note that skills from folders added with `--add-dir`, project skills whose folder is gone, and commands a plugin's code adds can be listed though they still exist.
 
 #### Scenario: A removed plugin
 - **WHEN** the index has 6 uses of `timesheet-tools:month-calendar` across 3 sessions, last on 2026-11-02, and no plugin named `timesheet-tools` is installed

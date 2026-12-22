@@ -367,7 +367,7 @@ FULL = {
     "recent": ["recent", "15", "--env", "work", "--include-automated"],
     "find": ["find", "--days", "30", "--tool", "Bash", "--skill", "tdd", "--file", "cli.py", "-n", "10", "--agents"],
     "tools": ["tools", "Bash", "--agents"],
-    "skills": ["skills", "tdd", "--agents"],
+    "skills": ["skills", "--retired", "--agents"],
     "files": ["files", "cli.py", "-n", "5", "--agents"],
     "agents": ["agents", "a5b111c6"],
     "postmortem": ["postmortem", "a5b111c6"],

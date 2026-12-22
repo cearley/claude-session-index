@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from session_index import analyzer, footprint, hooks_cli, records, resume, sql
+from session_index import analyzer, footprint, hooks_cli, records, resume, skill_inventory, sql
 from session_index.indexer import SessionIndexer
 from session_index.parsing import scan_transcript
 from session_index.records import TextEnum, check_columns, row_as, rows_as
@@ -126,7 +126,7 @@ def test_text_enum_json_dumps_is_value() -> None:
 
 # --- every covered query's columns match its row record (D2) -----------------
 
-_TEMPLATE_MODULES = (footprint, hooks_cli)  # its Templates register on import, for _fills
+_TEMPLATE_MODULES = (footprint, hooks_cli, skill_inventory)  # its Templates register on import, for _fills
 
 # (query text, row record name). Names, not classes, so a missing record fails only its own case.
 
@@ -184,6 +184,8 @@ _COVERED = [
     (sql.PostmortemSQL.hook_problems, "HookProblem"),
     (sql.PostmortemSQL.hits, "HitRow"),
     (sql.PostmortemSQL.child_counts, "ChildCounts"),
+    (sql.SkillInventorySQL.used, "UsedSkill"),
+    (sql.SkillInventorySQL.used_in, "SkillPlace"),
     (sql.HookSQL.by_name, "HookTotal"),
     (sql.HookSQL.by_session, "HookSession"),
     (sql.HookSQL.failing_commands, "FailingCommand"),

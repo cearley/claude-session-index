@@ -169,6 +169,7 @@ def _add_usage_parsers(add_parser: _AddParser, handlers: _Handlers) -> None:
     # skills
     sp = add_parser("skills", help="Skill/slash-command usage")
     sp.add_argument("skill_name", nargs="?", help="Specific skill or slash command")
+    sp.add_argument("--retired", action="store_true", help="Those used before with no definition on disk now")
     _add_agents_flag(sp, "Also count subagents' calls, as their sessions'")
     sp.set_defaults(func=handlers["skills"])
 

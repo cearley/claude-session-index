@@ -9,7 +9,7 @@ import argparse
 import sys
 
 try:
-    from . import config, records
+    from . import config, records, skill_inventory
     from .cli_tables import print_cost_table, print_friction_table
     from .records import FileMatch, SessionFile
     from .search import SessionSearch
@@ -17,6 +17,7 @@ try:
 except ImportError:
     import config
     import records
+    import skill_inventory
     from cli_tables import print_cost_table, print_friction_table
     from records import FileMatch, SessionFile
     from search import SessionSearch
@@ -82,9 +83,19 @@ def cmd_tools(args: argparse.Namespace) -> None:
 
 def cmd_skills(args: argparse.Namespace) -> None:
     a = records.args_as(records.SkillsArgs, args)
+    if a.retired and a.skill_name:
+        print("sessions skills: give a skill name or --retired, not both", file=sys.stderr)
+        sys.exit(2)
     searcher = SessionSearch(db_path=a.db_path, agents=a.agents)
     searcher.connect()
     try:
+        if a.retired:
+            print(
+                "\n".join(
+                    skill_inventory.report(skill_inventory.retired(searcher.db, a.projects_dirs, agents=a.agents))
+                )
+            )
+            return
         if a.skill_name:
             print(f"\n🧩 Sessions using '{a.skill_name}'\n")
             for r in searcher.sessions_using_skill(a.skill_name):

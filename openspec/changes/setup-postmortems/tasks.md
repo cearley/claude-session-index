@@ -106,12 +106,12 @@ stops and the question goes back to the user.
 
 ## 6. `sessions skills --retired` (commit 6, `feat:`)
 
-- [ ] 6.1 Write `session_index/builtin_commands.txt` (D8) from https://code.claude.com/docs/en/commands, with the Claude
+- [x] 6.1 Write `session_index/builtin_commands.txt` (D8) from https://code.claude.com/docs/en/commands, with the Claude
   Code version in a comment: the documented built-in commands and bundled
   skills, plus each slash name in the live index with no file definition that the docs or a live session confirm
   is built in. Verify: list the live index's undefined names before and after, and every name the list removes is
   in the PR with where it was confirmed.
-- [ ] 6.2 Add `sql/skill_inventory.sql` (`SkillInventorySQL`), `session_index/skill_inventory.py` and its records,
+- [x] 6.2 Add `sql/skill_inventory.sql` (`SkillInventorySQL`), `session_index/skill_inventory.py` and its records,
   and `--retired` in `cli_usage.cmd_skills` and the `skills` parser (D8). Verify the skill-inventory spec's scenarios
   in `tests/test_skill_inventory.py` (tmp config dirs, plugin lists and project dirs only), `--agents`, that
   `builtin_commands.txt` is found in script mode, and that `tests/test_cli_help.py` passes with `skills.txt`

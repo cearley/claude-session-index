@@ -313,6 +313,13 @@ class PostmortemSQL(Queries, file="postmortem.sql"):
     child_counts: str
 
 
+class SkillInventorySQL(Queries, file="skill_inventory.sql"):
+    """session_index/skill_inventory.py's queries (A4)."""
+
+    used: str
+    used_in: str
+
+
 class SubagentSQL(Queries, file="subagent.sql"):
     """session_index/subagent_index.py's queries (A2)."""
 

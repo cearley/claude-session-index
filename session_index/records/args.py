@@ -117,6 +117,7 @@ class SkillsArgs:
     db_path: Path
     projects_dirs: tuple[Path, ...]
     skill_name: str | None
+    retired: bool  # --retired (A4 D8): used names with no definition on disk
     agents: bool  # --agents (A2 D7): children's rows counted as their sessions'
 
 
