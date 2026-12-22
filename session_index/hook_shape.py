@@ -22,6 +22,7 @@ except ImportError:
     from records import DenialSource, FollowedBy, GuardrailHit, GuardrailKind, Guardrails, HookOutcome, HookRun
 
 MESSAGE_CHARS = 500
+INT_DIGITS = 18  # what fits an SQLite integer; Python itself refuses to parse very long digit strings
 STOP, SUBAGENT_STOP = "Stop", "SubagentStop"
 QUESTION_TOOLS = ("AskUserQuestion", "ExitPlanMode")  # a user "rejection" of these is an answer (DOMAIN.md)
 
@@ -69,12 +70,14 @@ _TOOL_INTERRUPT_END = "for tool use]"  # Claude Code writes this marker with eve
 
 @dataclass(frozen=True, slots=True)
 class _Found:
-    """A hit with the entry it is in, its index among the failed results, and the user's reply its text holds."""
+    """A hit with the entry it is in, its index among the failed results, the message that made its call, and the
+    user's reply its text holds."""
 
     entry: int
     hit: GuardrailHit
-    failure: int | None
-    reply: str
+    failure: int | None = None
+    message_id: str | None = None
+    reply: str = ""
 
 
 def _obj(value: object) -> Mapping[str, object]:
@@ -90,7 +93,7 @@ def _str(value: object) -> str | None:
 
 
 def _int(value: object) -> int | None:
-    if isinstance(value, str) and value.isdecimal():
+    if isinstance(value, str) and value.isdecimal() and len(value) <= INT_DIGITS:
         return int(value)
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
@@ -241,6 +244,14 @@ def _hook_block(entry: _Entry, raw: str, blocking: HookRun | None) -> tuple[str,
     return None
 
 
+def _answers_a_question(entry: _Entry, tool: str | None) -> bool:
+    """A user "rejection" that is a reply. With the call missing, a `user_reject` still is: no live one refuses a
+    tool call (DOMAIN.md)."""
+    if tool is None:
+        return _obj(entry.get("permissionDecision")).get("source") == "user_reject"
+    return tool in QUESTION_TOOLS
+
+
 def _result_hit(entry: _Entry, raw: str, tool: str | None, blocking: HookRun | None) -> GuardrailHit | None:
     hit = GuardrailHit(
         event_seq=None,
@@ -257,7 +268,7 @@ def _result_hit(entry: _Entry, raw: str, tool: str | None, blocking: HookRun | N
     if block is not None:
         return replace(hit, hook_name=block[0], command=block[1])
     source = _denial_source(entry, raw)
-    if source is None or (source is DenialSource.USER and tool in QUESTION_TOOLS):
+    if source is None or (source is DenialSource.USER and _answers_a_question(entry, tool)):
         return None
     return replace(hit, kind=GuardrailKind.DENIED, source=source)
 
@@ -276,6 +287,10 @@ def _stop_hit(run: HookRun) -> GuardrailHit:
     )
 
 
+def _message_id(entry: _Entry) -> str | None:
+    return _str(_obj(entry.get("message")).get("id"))
+
+
 def _tool_calls(entry: _Entry) -> dict[str, str]:
     """The entry's tool calls: each one's tool, by its id."""
     if entry.get("type") != "assistant":
@@ -288,13 +303,16 @@ def _find(entries: Sequence[_Entry]) -> tuple[list[_Found], int]:
     """Every hit in transcript order, and the number of failed results."""
     found: list[_Found] = []
     tools: dict[str, str] = {}
+    messages: dict[str, str | None] = {}
     blocking: dict[str, HookRun] = {}
     failures = 0
     for index, (entry, entry_runs) in enumerate(zip(entries, _runs_by_entry(entries), strict=True)):
-        tools.update(_tool_calls(entry))
+        calls = _tool_calls(entry)
+        tools.update(calls)
+        messages.update(dict.fromkeys(calls, _message_id(entry)))
         for run in (r for r in entry_runs if r.outcome is HookOutcome.BLOCKED):
             if run.hook_event in (STOP, SUBAGENT_STOP):
-                found.append(_Found(index, _stop_hit(run), None, ""))
+                found.append(_Found(index, _stop_hit(run)))
             elif run.tool_use_id is not None:
                 blocking[run.tool_use_id] = run
         for block in failed_results(entry):
@@ -302,7 +320,8 @@ def _find(entries: Sequence[_Entry]) -> tuple[list[_Found], int]:
             tool_use_id = str(block.get("tool_use_id"))
             hit = _result_hit(entry, raw, tools.get(tool_use_id), blocking.get(tool_use_id))
             if hit is not None:
-                found.append(_Found(index, hit, failures, raw.partition(_USER_REPLY)[2]))
+                reply = raw.partition(_USER_REPLY)[2]
+                found.append(_Found(index, hit, failures, messages.get(tool_use_id), reply))
             failures += 1
     return found, failures
 
@@ -321,13 +340,14 @@ def _user_act(entry: _Entry, patterns: list[str]) -> tuple[FollowedBy | None] | 
 
 
 def _followed_by(entries: Sequence[_Entry], found: _Found, patterns: list[str]) -> FollowedBy | None:
-    """What the user did after a hit, before the next tool call (D4)."""
+    """What the user did after a hit, before the next tool call (D4). A parallel call of the blocked call's own message
+    can be logged after its result, and isn't the agent moving on."""
     own_marker = found.hit.source is DenialSource.USER
     if own_marker and text.is_correction(found.reply, patterns):
         return FollowedBy.CORRECTION
     for index in range(found.entry + 1, len(entries)):
         entry = entries[index]
-        if _tool_calls(entry):
+        if _tool_calls(entry) and (found.message_id is None or _message_id(entry) != found.message_id):
             return None
         act = _user_act(entry, patterns)
         if act is None:

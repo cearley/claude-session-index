@@ -227,6 +227,25 @@ def test_stop_summary_does_not_repeat_a_stop() -> None:
     assert outcomes(entries) == [(O.STOPPED, None)]
 
 
+def test_stop_summary_matches_only_its_own_attachments() -> None:
+    entries = [success("Stop", "a.sh", "t0"), summary(["a.sh"])]
+    assert [(r.tool_use_id, r.command) for r in hook_shape.runs(entries)] == [("t0", "a.sh"), ("t1", "a.sh")]
+
+
+def test_failed_index_picks_its_own_error() -> None:
+    entries = [summary([], ["Run the tests first", "exit 1"], failedHookErrorIndexes=[1])]
+    assert [(r.outcome, r.message) for r in hook_shape.runs(entries)] == [
+        (O.BLOCKED, "Run the tests first"),
+        (O.ERROR, "exit 1"),
+    ]
+
+
+def test_absurd_exit_code_is_dropped() -> None:
+    """Python refuses to parse a digit string this long; it must not stop an index pass."""
+    (run,) = hook_shape.runs([attachment("hook_success", "Stop", exitCode="9" * 5000)])
+    assert run.exit_code is None
+
+
 def test_subagent_summary_is_subagent_stop() -> None:
     (run,) = hook_shape.runs([summary(["a.sh"], agentId="a1")])
     assert (run.hook_event, run.hook_name) == ("SubagentStop", "SubagentStop")
@@ -276,6 +295,40 @@ def test_pretooluse_block_by_attachment() -> None:
     )
 
 
+def test_attachment_blocks_only_its_own_call() -> None:
+    entries = [
+        call("t1", "Read"),
+        call("t2", "Bash"),
+        blocking("PreToolUse:Bash", "no", tid="t2"),
+        user([failed("t1", "Exit code 1")]),
+        user([failed("t2", "no")]),
+    ]
+    found = hook_shape.guardrails(entries, PATTERNS)
+    assert [(h.tool, h.hook_name) for h in found.hits] == [("Bash", "PreToolUse:Bash")]
+    assert (found.failures, found.failed_results) == ((1,), 2)
+
+
+def test_mixed_entry_pairs_hits_with_events() -> None:
+    content = [failed("t1", "Exit code 1"), failed("t2", "PreToolUse:Bash hook error: no")]
+    found = hook_shape.guardrails([user(content), blocking("Stop", "m", tid="s1")], PATTERNS)
+    assert (found.failures, found.failed_results) == ((1, None), 2)
+
+
+def test_quoted_block_or_denial_is_not_a_hit() -> None:
+    assert hits(denied_call("Exit code 1\nPreToolUse:Bash hook error: no")) == ()
+    assert hits(denied_call(f"Exit code 1\n{USER_REJECTION}")) == ()
+
+
+def test_accepted_by_a_hook_is_not_a_block() -> None:
+    fields = {"permissionDecision": {"decision": "accept", "source": "hook", "reasonCode": "hook:PreToolUse"}}
+    assert hits(denied_call("Exit code 1", **fields)) == ()
+
+
+def test_hook_source_without_a_type_or_prefix() -> None:
+    hit = only_hit(denied_call("no", **reject("hook", None, "hook:PreToolUse")))
+    assert (hit.kind, hit.hook_name) == (GuardrailKind.HOOK_BLOCK, "hook:PreToolUse")
+
+
 def test_permission_hook_block() -> None:
     hit = only_hit(
         denied_call("Permission to use Bash denied by plugins a, b: no", **reject("config", "hook", "hook:tool.check"))
@@ -297,6 +350,10 @@ def test_stop_block() -> None:
         None,
         "Run the tests first",
     )
+
+
+def test_subagent_stop_block_is_a_hit() -> None:
+    assert only_hit([blocking("SubagentStop", "Finish first")]).hook_name == "SubagentStop"
 
 
 def test_stop_block_in_attachment_and_summary_is_one_hit() -> None:
@@ -329,6 +386,11 @@ def test_question_reply_not_a_denial(tool: str, fields: dict) -> None:
     assert hits(denied_call(USER_REJECTION, tool, **fields)) == ()
 
 
+def test_user_reject_of_an_unknown_call_is_a_question_reply() -> None:
+    """Its call isn't in the transcript, and every live `user_reject` answers a question (DOMAIN.md)."""
+    assert hits([user([failed("gone", USER_REJECTION)], **reject("user_reject"))]) == ()
+
+
 def test_ordinary_failure_not_a_hit() -> None:
     accepted = {"permissionDecision": {"decision": "accept", "source": "config"}}
     assert hits(denied_call("Exit code 1")) == ()
@@ -345,6 +407,10 @@ def test_only_user_entries_hold_results() -> None:
     blob = user([failed("t1", "PreToolUse:Bash hook error: no")]) | {"type": "api-request-blob"}
     found = hook_shape.guardrails([call("t1"), blob], PATTERNS)
     assert (found.hits, found.failed_results) == ((), 0)
+
+
+def test_compaction_summary_is_not_a_result() -> None:
+    assert hits([user([failed("t1", "PreToolUse:Bash hook error: no")], isCompactSummary=True)]) == ()
 
 
 def test_result_beside_text_is_not_a_hit() -> None:
@@ -374,6 +440,7 @@ def test_message_is_cut_to_500_characters() -> None:
         (reject("config", "mode"), S.MODE),
         (reject("config", None, "mode:plan"), S.MODE),
         (reject("config", "asyncAgent"), S.OTHER),
+        (reject("config", None, "rule:userSettings") | {"toolDenialKind": "permission-rule"}, S.RULE),
     ],
 )
 def test_denial_sources(fields: dict, source: DenialSource) -> None:
@@ -423,6 +490,14 @@ def test_block_then_tool_call() -> None:
     assert followed(call("t2"), user(INTERRUPT)) is None
 
 
+def test_parallel_call_of_the_same_message_is_not_moving_on() -> None:
+    """One message's calls can be logged around the first one's result (its later call was already made)."""
+    sibling = call("t2")
+    sibling["message"]["id"] = "m-t1"
+    done = user([{"type": "tool_result", "tool_use_id": "t2", "content": "ok"}])
+    assert followed(sibling, done, user(INTERRUPT)) is FollowedBy.INTERRUPT
+
+
 def test_block_then_text_and_harness_noise() -> None:
     reply = {"type": "assistant", "message": {"content": [{"type": "text", "text": "I'll stop."}]}}
     noise = user("<local-command-stdout>ok</local-command-stdout>")
@@ -438,6 +513,11 @@ def test_hook_feedback_is_passed_over() -> None:
 def test_user_rejection_reply_is_a_correction() -> None:
     reply = f"{USER_REJECTION} To tell you how to proceed, the user said:\nthat's wrong, keep the old name"
     assert followed(user(TOOL_INTERRUPT), before=denied_call(reply, "Edit")) is FollowedBy.CORRECTION
+
+
+def test_only_a_users_rejection_holds_a_reply() -> None:
+    """A hook's own message can contain the phrase; it isn't the user's."""
+    assert followed(before=denied_call(f"{BLOCK}. Yesterday the user said: that's wrong")) is None
 
 
 def test_user_rejection_skips_its_own_marker_once() -> None:
