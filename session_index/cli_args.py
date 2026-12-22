@@ -80,6 +80,7 @@ def build_parser(handlers: _Handlers) -> argparse.ArgumentParser:
     _add_usage_parsers(subparsers.add_parser, handlers)
     _add_footprint_parser(subparsers.add_parser, handlers)
     _add_hooks_parser(subparsers.add_parser, handlers)
+    _add_postmortem_parser(subparsers.add_parser, handlers)
     _add_time_parsers(subparsers.add_parser, handlers)
     _add_signal_parsers(subparsers.add_parser, handlers)
     _add_audit_parsers(subparsers.add_parser, handlers)
@@ -226,6 +227,13 @@ def _add_hooks_parser(add_parser: _AddParser, handlers: _Handlers) -> None:
     sp.add_argument("--include-automated", action="store_true", help="Include scratch/SDK/near-empty sessions")
     _add_agents_flag(sp, "Also count subagents' hook runs and blocks, as their sessions'")
     sp.set_defaults(func=handlers["hooks"])
+
+
+def _add_postmortem_parser(add_parser: _AddParser, handlers: _Handlers) -> None:
+    """`postmortem` (A4 D7)."""
+    sp = add_parser("postmortem", help="How a session's setup behaved: skills, hooks, blocks, context (serves UC6)")
+    sp.add_argument("session", metavar="ID", help="Session ID or prefix")
+    sp.set_defaults(func=handlers["postmortem"])
 
 
 def _add_time_parsers(add_parser: _AddParser, handlers: _Handlers) -> None:

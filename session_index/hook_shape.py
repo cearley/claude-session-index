@@ -281,6 +281,12 @@ def _answers_a_question(entry: _Entry, tool: str | None) -> bool:
     return tool in QUESTION_TOOLS
 
 
+def block_reason(message: str) -> str:
+    """A block's message without the hook name and command it starts with, which the hit has in its own fields."""
+    named = _HOOK_ERROR_RE.match(message)
+    return message[named.end() :] if named else message
+
+
 def _result_hit(entry: _Entry, raw: str, tool: str | None, blocking: HookRun | None) -> GuardrailHit | None:
     hit = GuardrailHit(
         event_seq=None,

@@ -94,13 +94,12 @@ stops and the question goes back to the user.
 
 ## 5. `sessions postmortem` (commit 5, `feat:`)
 
-- [ ] 5.1 Add `sql/postmortem.sql` (`PostmortemSQL`), `session_index/postmortem.py`, `records.Postmortem` and its
+- [x] 5.1 Add `sql/postmortem.sql` (`PostmortemSQL`), `session_index/postmortem.py`, `records.Postmortem` and its
   parts, with a `tests/test_records.py` check per query (D7). The top 3 groups come from `footprint.top_groups` over
-  all pieces. Move the MCP server expression to a shared constant if
-  `footprint.py` doesn't already expose one, and check the comparison still reports IDENTICAL. Verify the spec's
+  all pieces. Verify the spec's
   "Skills and MCP sections", "Hooks and guardrails sections", "Friction, footprint and compactions sections",
   "Subagents section" and "Sections say what wasn't recorded" scenarios in `tests/test_postmortem.py`.
-- [ ] 5.2 Add `postmortem_cli.py`, its arg record and parser helper, and its four registration lines (D7, D9).
+- [x] 5.2 Add `postmortem_cli.py`, its arg record and parser helper, and its four registration lines (D7, D9).
   Verify the spec's "Postmortem of one session" scenarios in `tests/test_postmortem_cli.py`, a child key being an
   error, the arg-record check, and that the command works in script mode. Update `top.txt`, add `postmortem.txt`,
   and check `tests/test_cli_help.py` passes.

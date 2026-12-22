@@ -302,6 +302,17 @@ class HookSQL(Queries, file="hooks.sql"):
     blocking_commands: str
 
 
+class PostmortemSQL(Queries, file="postmortem.sql"):
+    """session_index/postmortem.py's queries (A4)."""
+
+    session: str
+    events: str
+    hook_counts: str
+    hook_problems: str
+    hits: str
+    child_counts: str
+
+
 class SubagentSQL(Queries, file="subagent.sql"):
     """session_index/subagent_index.py's queries (A2)."""
 

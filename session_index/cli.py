@@ -60,6 +60,7 @@ try:
     from .cli_usage import cmd_cost, cmd_files, cmd_friction, cmd_skills, cmd_tools, cost_since
     from .footprint_cli import cmd_footprint
     from .hooks_cli import cmd_hooks
+    from .postmortem_cli import cmd_postmortem
     from .records import FoundSession, SearchHit
     from .resume import env_label, format_resume_entry
     from .search import AmbiguousSessionId, SessionSearch
@@ -81,6 +82,7 @@ except ImportError:
     from cli_usage import cmd_cost, cmd_files, cmd_friction, cmd_skills, cmd_tools, cost_since
     from footprint_cli import cmd_footprint
     from hooks_cli import cmd_hooks
+    from postmortem_cli import cmd_postmortem
     from records import FoundSession, SearchHit
     from resume import env_label, format_resume_entry
     from search import AmbiguousSessionId, SessionSearch
@@ -98,6 +100,7 @@ SUBCOMMANDS = {
     "agents",
     "footprint",
     "hooks",
+    "postmortem",
     "topics",
     "stats",
     "index",
@@ -641,6 +644,7 @@ HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
     "agents": cmd_agents,
     "footprint": cmd_footprint,
     "hooks": cmd_hooks,
+    "postmortem": cmd_postmortem,
     "activity": _cmd_activity,
     "cost": cmd_cost,
     "friction": cmd_friction,

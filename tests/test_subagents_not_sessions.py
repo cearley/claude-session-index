@@ -26,6 +26,7 @@ SKIPPED = ("doctor format", "archive status", "archive verify")
 EXTRA = (
     "hooks",
     "hooks --name PreToolUse",
+    "postmortem hooks-session",
     "activity --from 2026-11-01 --to 2026-11-30 --by day,project --format json",
     "analytics --project demo-project",
     "cost --by day --days 400",

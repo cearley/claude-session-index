@@ -31,6 +31,7 @@ HELP_CASES = {
     "agents": ["agents"],
     "footprint": ["footprint"],
     "hooks": ["hooks"],
+    "postmortem": ["postmortem"],
     "activity": ["activity"],
     "cost": ["cost"],
     "friction": ["friction"],

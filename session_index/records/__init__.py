@@ -1,7 +1,6 @@
 """Typed records for query results, the checked row mapping, and closed string sets (docs/TYPES.md).
 
-Split by area (archive, args, base, footprint, format, hooks, search, analyzer, transcript, subagent, settings); every
-name is re-exported here, so callers write `records.X`.
+Split by area, one module each; every name is re-exported here, so callers write `records.X`.
 Standard library only, so the script-mode import fallbacks keep working."""
 
 from .analyzer import (
@@ -41,6 +40,7 @@ from .args import (
     FrictionArgs,
     HooksArgs,
     IndexArgs,
+    PostmortemArgs,
     RecentArgs,
     ReportMemoryArgs,
     ResumeArgs,
@@ -88,6 +88,21 @@ from .hooks import (
     HookRun,
     HookSession,
     HookTotal,
+)
+from .postmortem import (
+    ChildCounts,
+    ChildLine,
+    Compaction,
+    EventRow,
+    FootprintHighlights,
+    HitRow,
+    HookCount,
+    HookProblem,
+    McpUse,
+    Postmortem,
+    PostmortemSession,
+    RepeatedProblem,
+    SkillLoad,
 )
 from .search import (
     ActivityRow,
@@ -169,6 +184,20 @@ __all__ = [
     "DayTrend",
     "DbStats",
     "BlockingCommand",
+    "ChildCounts",
+    "ChildLine",
+    "Compaction",
+    "EventRow",
+    "FootprintHighlights",
+    "HitRow",
+    "HookCount",
+    "HookProblem",
+    "McpUse",
+    "Postmortem",
+    "PostmortemSession",
+    "RepeatedProblem",
+    "SkillLoad",
+    "PostmortemArgs",
     "DenialSource",
     "FailingCommand",
     "HookSession",
