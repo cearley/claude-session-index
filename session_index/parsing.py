@@ -359,19 +359,6 @@ def _extract_events(entry: dict, events: list[Event], tool_names: dict) -> None:
         _add_event(events, ts, EventKind.COMPACT, (entry.get("compactMetadata") or {}).get("trigger"))
 
 
-def _normalize_for_match(text: str) -> str:
-    """Lowercase, with curly apostrophes made straight, so a prompt typed
-    with a curly apostrophe still matches a configured "that's"."""
-    return text.lower().replace("\u2019", "'")
-
-
-def _is_correction(prompt: str, normalized_patterns: list[str]) -> bool:
-    """True when a real user turn contains any correction pattern (N8) --
-    a plain substring check, the patterns already normalized."""
-    haystack = _normalize_for_match(prompt)
-    return any(pattern in haystack for pattern in normalized_patterns)
-
-
 def _count_friction(events: list[Event], tools: dict) -> tuple[int, int, int]:
     """(interrupts, tool_errors, ask_user_questions) for N8, read off the
     N7 event log and tool tally rather than detected afresh. Sampled
@@ -427,7 +414,7 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int, correction_patte
     entrypoint_counts: dict = {}
     git_branch = None
     corrections = 0
-    normalized_patterns = [_normalize_for_match(p) for p in correction_patterns]
+    normalized_patterns = [text_rules.normalize_for_match(p) for p in correction_patterns]
 
     for entry in entries:
         entry_type = entry.get("type")
@@ -494,7 +481,7 @@ def scan_transcript(entries: list[dict], idle_gap_minutes: int, correction_patte
                     user_prompts.append(classified.text)
             elif classified.kind == text_rules.EntryKind.REAL:
                 real_user_turns += 1
-                corrections += _is_correction(classified.text, normalized_patterns)
+                corrections += text_rules.is_correction(classified.text, normalized_patterns)
                 if len(classified.text) > 10:
                     user_prompts.append(classified.text)
 

@@ -22,7 +22,7 @@ stops and the question goes back to the user.
 
 ## 0. Refactor (commit 0, `refactor:`)
 
-- [ ] 0.1 Move `parsing._normalize_for_match` and `_is_correction` to `text.py` as public functions, with `parsing.py`
+- [x] 0.1 Move `parsing._normalize_for_match` and `_is_correction` to `text.py` as public functions, with `parsing.py`
   calling them (D4). Verify `tests/test_friction_signals.py` passes, the comparison reports IDENTICAL and
   `parsing.py` shrinks.
 

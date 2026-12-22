@@ -1743,7 +1743,7 @@
       {
         "file": "session_index/parsing.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (571/500)",
+        "message": "Too many lines in module (558/500)",
         "count": 1
       },
       {

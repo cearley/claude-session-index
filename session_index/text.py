@@ -151,3 +151,16 @@ def clean_user_text(entry: dict[str, object]) -> str | None:
 def entry_kind(entry: dict[str, object]) -> EntryKind:
     """`classify_user_entry`'s kind for a user entry, typed for callers that read only the kind (the A3 footprint)."""
     return classify_user_entry(entry).kind
+
+
+def normalize_for_match(text: str) -> str:
+    """Lowercase, with curly apostrophes made straight, so a prompt typed
+    with a curly apostrophe still matches a configured "that's"."""
+    return text.lower().replace("\u2019", "'")
+
+
+def is_correction(prompt: str, normalized_patterns: list[str]) -> bool:
+    """True when a real user turn contains any correction pattern (N8) --
+    a plain substring check, the patterns already normalized."""
+    haystack = normalize_for_match(prompt)
+    return any(pattern in haystack for pattern in normalized_patterns)
