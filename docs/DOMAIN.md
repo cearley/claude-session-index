@@ -149,6 +149,63 @@ environments (2026-12-21, Claude Code 2.1.112-2.1.353). The context footprint is
   median of 2.15 (quartiles 1.73-2.43). Thinking's tokens are in the growth but not in the bytes, so the true
   ratio for measured text is somewhat higher; `footprint_bytes_per_token` defaults to 2.5.
 
+## What hooks and permission checks leave behind (A4)
+
+What a transcript records of hooks, blocks and denials, from a read-only survey of the 1,540 live transcripts in all
+four environments, subagent transcripts included (2026-12-22, Claude Code up to 2.1.356). The docs call the transcript
+format internal; only the bracketed block text below is documented (https://code.claude.com/docs/en/hooks).
+
+- **Hook runs** are `attachment` entries, each with `hookEvent` and `hookName`:
+
+  | `attachment.type` | Count | Other fields used |
+  |---|---|---|
+  | `hook_success` | 115,629 | `toolUseID`, `command`, `exitCode`, `durationMs` |
+  | `async_hook_response` | 37,748 | `exitCode`; no `toolUseID`, `command` or duration |
+  | `hook_additional_context` | 14,604 | `toolUseID` |
+  | `hook_non_blocking_error` | 711 | `toolUseID`, `command`, `exitCode`, `durationMs`, `stderr` |
+  | `hook_system_message` | 221 | `toolUseID`, `content` |
+  | `hook_blocking_error` | 60 | `toolUseID`, `blockingError` (an object: `blockingError` is the text, `command` the script) |
+  | `hook_cancelled` | 41 | `toolUseID`; all but one also `command`, `durationMs`, `timedOut`, `timeoutMs` |
+  | `hook_stopped_continuation` | 31 | `toolUseID`, `message` |
+
+  An async hook writes only its `async_hook_response`; the `hook_success` logged near it is another hook's.
+- **Hook names** are `<event>:<tool>` for tool events, `<event>:<source or agent type>` for `SessionStart`, `SessionEnd`
+  and `SubagentStart` (which also occur bare), and the bare event for `Stop`, `SubagentStop` and `UserPromptSubmit`.
+- **Stop summaries:** a `system` entry with subtype `stop_hook_summary` (3,314) lists every Stop hook run in `hookInfos`
+  (`command`, `durationMs`; no command twice). Of the 23,197 runs listed, 15,502 also have an attachment with the
+  summary's `toolUseID`; 7,331 don't though others in the summary do; 364 are in summaries with no attachments.
+  `failedHookErrorIndexes` (absent in 412) points into `hookErrors`, not `hookInfos`: an item it lists is a failure
+  (27), any other is a Stop block's reason (70, in 67 summaries). The 18 summaries with an `agentId` are the ones in
+  subagent transcripts.
+- **Blocked tool calls** are failed results in one of three shapes:
+  - text starting `<HookEvent>:<Tool> hook error: ` (67, all `PreToolUse`); 43 go on with the script,
+    `[<command>]: <message>`, and 24 don't name it. No other entry records the script;
+  - the bare message, after a `hook_blocking_error` for the same `toolUseID` (8). The other 52 blocking errors are
+    `Stop` hooks'; no other event has one;
+  - `Permission to use <Tool> denied by plugins …`, with reason code `hook:tool.check` (50).
+- **`permissionDecision`** (from 2.1.322) is on the user entry holding the result: `accept` 38,688, `reject` 399, every
+  reject a failed result. Rejects by `source`, `reasonType` and `reasonCode`: hooks 117 (`hook:PreToolUse` 67,
+  `hook:tool.check` 50), commands needing an approval no one gave 110 (`bashMiss:*`, `subcommands:*`), classifier 84
+  (`classifier:auto-mode` 40, `…:unavailable` 44), `user_reject` 52, rules 22 (`rule:*`), safety checks 6, other 8. It
+  isn't the hook output field of the same name, whose values are `allow`, `deny`, `ask` and `defer`.
+- **`toolDenialKind`** (from 2.1.325) is on every denied result's entry: `user-rejected`, `permission-rule`,
+  `automode-blocked` or `automode-unavailable`. It is coarser than the reason codes, but 38 denials have it and no
+  `permissionDecision`: 31 `user-rejected` (4 of them `AskUserQuestion`) and 7 `permission-rule` (a mod's own denials).
+- **A question's answer isn't a denial.** All 52 `user_reject` decisions are `AskUserQuestion` or `ExitPlanMode` results
+  carrying the user's reply. A tool call the user refused has no `permissionDecision`.
+- **Denial phrases**, used only when an entry has neither field:
+
+  | The text starts with | Source |
+  |---|---|
+  | `The user doesn't want to proceed with this tool use` | `user` |
+  | `Permission for this action was denied by the Claude Code auto mode classifier` | `classifier` |
+  | `The server-side auto mode classifier` | `classifier` |
+  | `Permission for this action has been denied. Reason: ` | `classifier` |
+  | `Permission for this tool use was denied` | `other` |
+  | `Permission to use ` … ` has been denied` | `other` |
+
+A sample of 25 results these rules pick out, across every kind and source, were all real blocks or denials.
+
 ## Schema versioning
 
 `session_index/sql/schema.sql` is the current schema. A new, empty database gets it

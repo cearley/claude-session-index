@@ -28,7 +28,7 @@ stops and the question goes back to the user.
 
 ## 1. Survey and shapes (commit 1, `docs:`)
 
-- [ ] 1.1 Re-run the survey over every live transcript in all environments, read-only (design § Context), and record
+- [x] 1.1 Re-run the survey over every live transcript in all environments, read-only (design § Context), and record
   in DOMAIN.md, with the date and file count: the hook attachment types with their fields and counts, the
   `hookName` forms, `stop_hook_summary`'s fields, the `permissionDecision` fields with the reject reason codes and
   sources, the PreToolUse block text with and without a command, and the denial phrases (D3). Note that the hook output

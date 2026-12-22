@@ -156,13 +156,18 @@ The spec gives the rules and the source order. A failed result is checked in thi
 seen earlier for its `tool_use_id`; the text prefix `^(\w+):(\S+) hook error: (?:\[([^\]\n]+)\]: )?`, whose third
 group is the hook's command; `permissionDecision` (hook, then
 the `AskUserQuestion`/`ExitPlanMode` exclusion, then the denial source rules); then, only without a
-`permissionDecision`, the denial phrases, a module constant mirrored in DOMAIN.md:
+`permissionDecision`, the entry's `toolDenialKind`; then, with neither, the denial phrases, a module constant mirrored
+in DOMAIN.md. Task 1.1 found `toolDenialKind`: from 2.1.325 it marks every denial, including 27 refusals by the user
+that have no `permissionDecision`. It comes second because its values are coarser (`permission-rule` covers hooks,
+rules and safety checks, and `user-rejected` covers commands no one was there to approve).
 
 | Phrase the text starts with | Source |
 |---|---|
 | `The user doesn't want to proceed with this tool use` | `user` |
 | `Permission for this action was denied by the Claude Code auto mode classifier` | `classifier` |
 | `The server-side auto mode classifier` | `classifier` |
+| `Permission for this action has been denied. Reason: ` | `classifier` |
+| `Permission for this tool use was denied` | `other` |
 | `Permission to use ` … ` has been denied` | `other` |
 
 The command pattern needs `]: ` right after the first `]`, so a message that opens with its own tag (`[OMC READ BUDGET]
@@ -197,9 +202,8 @@ for each listed command no attachment run has (a blocked run's command is its `b
 and one attachment). Stop attachments come before their summary in all 3,060 live cases, and no summary lists a
 command twice, so one pass with commands matched as a set is enough.
 
-Whether an async hook writes both a `hook_success` and an `async_hook_response` for one run, and so counts twice, is
-checked in task 1.1. If it does, the `async_hook_response` of a command that already has a `hook_success` in the same
-group is dropped, and the spec gets a scenario for it.
+An async hook writes only an `async_hook_response`, so its run counts once (task 1.1): the live async hook
+(`project-memory-posttool.mjs`) has no `hook_success`, and the one logged next to each response is another hook's.
 
 ### D6: `sessions hooks`
 
@@ -297,5 +301,4 @@ events back into `error` events.
 
 ## Open Questions
 
-None blocking. Task 1.1 settles whether async hooks double count (D5); the built-in list's contents are settled in
-task 6.1.
+None blocking. The built-in list's contents are settled in task 6.1.

@@ -76,7 +76,7 @@ A `stop_hook_summary` system entry SHALL add runs, with hook event and hook name
 On each parse the system SHALL record a guardrail hit for each hook block and each denial, numbered 0, 1, … in transcript order, with the number of its event in the event log when it is a tool result (a Stop block has no event):
 - a failed tool result (`is_error: true`) is a **hook block** when its `tool_use_id` matches an earlier `hook_blocking_error` attachment's `toolUseID` (hook name from the attachment), or its text starts `<HookEvent>:<Tool> hook error: ` (hook name from the text), or its entry's `permissionDecision` is a `reject` whose `source` or `reasonType` is `hook` (hook name from the text when it has one, otherwise the `reasonCode`);
 - a `blocked` run whose hook event is `Stop` or `SubagentStop` is a **hook block** with no tool;
-- any other failed tool result is a **denial** when its entry's `permissionDecision` is a `reject`, or, when the entry has no `permissionDecision`, its text starts with one of the denial phrases in `docs/DOMAIN.md`; except that a user's reply to `AskUserQuestion` or `ExitPlanMode` (source `user_reject`, or the user phrase in older text) SHALL NOT be a hit.
+- any other failed tool result is a **denial** when its entry's `permissionDecision` is a `reject`, or, when the entry has no `permissionDecision`, it has a `toolDenialKind`, or, when it has neither, its text starts with one of the denial phrases in `docs/DOMAIN.md`; except that a user's reply to `AskUserQuestion` or `ExitPlanMode` (source `user_reject`, kind `user-rejected` with no decision, or the user phrase in older text) SHALL NOT be a hit.
 
 A hook block SHALL also record the command of the hook that blocked, when the transcript names it: the attachment's command, or the text in brackets directly after `hook error: ` when it is followed by `: `, or the `blocked` run's command for a Stop block. A block whose text has no such brackets SHALL have no command.
 
@@ -133,12 +133,17 @@ Every hit SHALL record the tool it stopped (none for a Stop block) and its messa
 - Source: `tests/test_hook_shape.py::test_mixed_entry_pairs_hits_with_events` (written in this change)
 
 ### Requirement: Denial sources
-A denial's source SHALL come from its `permissionDecision`, by the first rule that matches: `user` (source `user_reject`); `classifier` (reason type `classifier`, or a reason code starting `classifier:`); `rule` (a reason code starting `rule:`); `unapproved` (a reason code starting `bashMiss:` or `subcommands:`, a command that needed approval no one gave); `safety` (reason type `safetyCheck`); `mode` (reason type `mode`, or a reason code starting `mode:`); otherwise `other`. A text-only denial SHALL take the source its phrase gives in `docs/DOMAIN.md`.
+A denial's source SHALL come from its `permissionDecision`, by the first rule that matches: `user` (source `user_reject`); `classifier` (reason type `classifier`, or a reason code starting `classifier:`); `rule` (a reason code starting `rule:`); `unapproved` (a reason code starting `bashMiss:` or `subcommands:`, a command that needed approval no one gave); `safety` (reason type `safetyCheck`); `mode` (reason type `mode`, or a reason code starting `mode:`); otherwise `other`. Without a `permissionDecision`, the source SHALL come from `toolDenialKind`: `user` for `user-rejected`, `classifier` for a kind starting `automode-`, otherwise `other`. A text-only denial SHALL take the source its phrase gives in `docs/DOMAIN.md`.
 
 #### Scenario: Sources
 - **WHEN** failed results carry `reject` decisions with source `user_reject` on `Edit`; reason type `classifier`; reason code `rule:localSettings` with reason type `subcommandResults`; reason code `bashMiss:too-complex`; reason type `safetyCheck`; and reason code `unknown` with reason type `asyncAgent`
 - **THEN** six denials SHALL be recorded with sources `user`, `classifier`, `rule`, `unapproved`, `safety` and `other`
 - Source: `tests/test_hook_shape.py::test_denial_sources` (written in this change)
+
+#### Scenario: A denial kind without a decision
+- **WHEN** an `Edit` result's entry has `toolDenialKind` `user-rejected` and no `permissionDecision`, and a `Write` result's entry has `toolDenialKind` `permission-rule`, no `permissionDecision` and a text that matches no phrase
+- **THEN** two denials SHALL be recorded, with sources `user` and `other`
+- Source: `tests/test_hook_shape.py::test_denial_kind_without_decision` (written in this change)
 
 ### Requirement: What came after a hit
 Each guardrail hit SHALL record what came next: `interrupt` when the next user-side entry (a real prompt, slash command or interrupt marker) is an interrupt marker, `correction` when it is a prompt containing one of the configured `correction_patterns`, otherwise nothing. Only entries before the next tool, agent or skill call SHALL count. For a denial with source `user`, the text after `the user said:` in the result SHALL be checked for a correction first, and an interrupt marker ending `for tool use]` directly after it SHALL be read as part of the rejection and skipped.
