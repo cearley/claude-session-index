@@ -53,7 +53,7 @@ Defines how the indexer turns Claude Code transcript files into database rows: i
 - Source: (untested) `session_index/indexer.py` `backfill_all`
 
 ### Requirement: Parser-version-driven re-parse
-The system SHALL re-parse a row whose stored parser version is older than the current `PARSER_VERSION`, or missing, even when the transcript file is unchanged, and SHALL stamp every parsed row with the current version. Version 16 first records format observations and version 17 first indexes subagent transcripts, so an older database has every session with a source or an archive copy re-parsed once.
+The system SHALL re-parse a row whose stored parser version is older than the current `PARSER_VERSION`, or missing, even when the transcript file is unchanged, and SHALL stamp every parsed row with the current version. Version 16 first records format observations, version 17 first indexes subagent transcripts and version 18 first records context footprints, so an older database has every session with a source or an archive copy re-parsed once.
 
 #### Scenario: Fresh index stamps the current version
 - **WHEN** a session is indexed
@@ -78,7 +78,12 @@ The system SHALL re-parse a row whose stored parser version is older than the cu
 #### Scenario: Upgrade to version 17 indexes existing children
 - **WHEN** a database last indexed at parser version 16 holds an unchanged session whose `subagents/` folder has two agent transcripts, and an incremental pass runs
 - **THEN** the session SHALL be re-parsed and stamped 17, and both children SHALL be indexed
-- Source: `tests/test_subagents.py::test_upgrade_indexes_existing_children` (written in this change)
+- Source: `tests/test_subagents.py::test_upgrade_indexes_existing_children`
+
+#### Scenario: Upgrade to version 18 records footprints
+- **WHEN** a database last indexed at parser version 17 holds one unchanged session on disk with a child and one session only in the archive, and an incremental pass runs
+- **THEN** both sessions SHALL be re-parsed and stamped 18, and both sessions and the child SHALL have turns
+- Source: `tests/test_footprint.py::test_upgrade_records_footprints` (written in this change)
 
 ### Requirement: Forced re-parse
 `sessions index --force` SHALL re-parse every transcript found on disk regardless of file changes or parser version, with or without `--backfill`, and SHALL rebuild every indexed session whose transcript is gone but archived (session-archive: "A re-parse rebuilds an archived row").

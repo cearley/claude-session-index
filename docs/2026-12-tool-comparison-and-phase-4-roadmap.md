@@ -318,7 +318,7 @@ grows. `archive verify` reports zero mismatches on the live data.
 *Acceptance:* for one real multi-agent session, `sessions agents <id>` lists every subagent with
 plausible counts, and a term that appears only in a subagent transcript is found by search.
 
-**A3. Context footprint (serves UC6: "what filled my context").** *Approved 2026-12-21 (#36). Done: #37. Built as two new tables (`session_turns`, `session_footprint`) rather than wider `session_events`, with the system prompt and tool definitions measured from the transcript's request shapes (Claude Code 2.1.322 on); `sessions footprint <id>` and `sessions footprint --by kind|tool|mcp|skill|reminder|hook|tool_def`. OpenSpec change: `openspec/changes/context-footprint/`.*
+**A3. Context footprint (serves UC6: "what filled my context").** *Approved 2026-12-21 (#36). Done: #37. Built as two new tables (`session_turns`, `session_footprint`) rather than wider `session_events`, with the system prompt and tool definitions measured from the transcript's request shapes (Claude Code 2.1.322 on); `sessions footprint <id>` and `sessions footprint --by kind|tool|mcp|skill|reminder|hook|tool_def`. OpenSpec change: `openspec/changes/archive/2026-12-22-context-footprint/`.*
 - Extend `session_events` (N7) so assistant turns carry usage (`input`, `cache_read`,
   `cache_creation`, `output`). Context size at a turn is `input + cache_read + cache_creation`.
 - Give tool results, injected skill bodies, `<system-reminder>` blocks, hook outputs, MCP results
