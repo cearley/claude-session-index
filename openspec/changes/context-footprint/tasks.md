@@ -93,7 +93,7 @@ registration, the work stops and the question goes back to the user. Registratio
 
 ## 7. Docs (commit 7, `docs:`)
 
-- [ ] 7.1 Update DOMAIN.md (the two tables, the kinds table, the estimate), README (§ The CLI and § Optional config
+- [x] 7.1 Update DOMAIN.md (the two tables, the kinds table, the estimate), README (§ The CLI and § Optional config
   file), CLAUDE.md (the new modules, the module count, and the table list, fourteen to sixteen), TECH-DEBT.md
   (search counts meta entries with `origin`, `hookText` or `sourceToolUseID` as prompts, design D6), the `session-index` skill (route "what filled my
   context" questions to `sessions footprint`), and mark A3 done in the roadmap. Verify by reading each against the

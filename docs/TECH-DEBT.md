@@ -229,6 +229,22 @@ Keep each entry until it ships or is explicitly dropped.
   parameter. The other fills aggregate tables their default queries already
   scan.
 
+### Search counts some meta user entries as prompts (found in A3)
+
+- **Status:** open, recorded by A3 (`openspec/changes/context-footprint/`, design D6) and not fixed
+  there, because the fix changes search output.
+- **Behavior:** `text.classify_user_entry` sorts a user entry by its text alone. A meta entry (`isMeta`)
+  whose text looks like a real prompt is counted as one: messages from other sessions (`origin`, 364 in the
+  Dec 2026 survey), hook feedback (`hookText` 57, `hookFeedback` 23, `hookKinds` 8) and skill bodies
+  (`sourceToolUseID` 315, `invokedSkill` 35). Their text lands in the `user` role of `session_content`, so
+  `sessions "<term>" --mine` can match words you never typed, and they count as user turns wherever
+  `parsing.py` counts real prompts.
+- **Where the footprint differs:** `footprint_shape` checks those fields first (DOMAIN.md, **Footprint
+  piece**), so the two disagree on these entries.
+- **Next step:** an OpenSpec change that applies the same field checks in `text.py` for every reader. It
+  changes search results and counts, so it needs a `PARSER_VERSION` bump and before/after output in the
+  change.
+
 ## After this phase
 
 P0 is done, and so is the roadmap it unblocked: Phases 1–3 shipped as v1.0.0

@@ -139,6 +139,8 @@ sessions skills                           # skill/slash-command usage
 sessions files indexer.py                 # when was this file last touched?
 sessions files --session <id>             # files touched in one session
 sessions agents <id>                      # the subagents a session started, as a tree
+sessions footprint <id>                   # what filled a session's context, turn by turn
+sessions footprint --by tool --month      # the largest tool results across sessions (kind, mcp, skill, ...)
 sessions stats                            # database overview
 
 # Indexing
@@ -157,13 +159,13 @@ sessions doctor format --all              # ...and the ones already acknowledged
 sessions doctor format --ack [VALUE ...]  # mark every listed value (or only the named ones) reviewed
 ```
 
-Period flags (`--week`, `--month`, `--days N`) on `find`, `analytics`, `cost`, `friction` and `report memory` keep sessions *active* in the last 7, 30 or N days: a session counts if its last activity falls after a cutoff computed in UTC, even if it started earlier. `--days` must be at least 1, and `--week` can't be combined with `--month` or `--days`. `activity` is different: its `--week`/`--last-week`/`--from`/`--to` are local calendar days.
+Period flags (`--week`, `--month`, `--days N`) on `find`, `analytics`, `cost`, `friction`, `footprint --by` and `report memory` keep sessions *active* in the last 7, 30 or N days: a session counts if its last activity falls after a cutoff computed in UTC, even if it started earlier. `--days` must be at least 1, and `--week` can't be combined with `--month` or `--days`. `activity` is different: its `--week`/`--last-week`/`--from`/`--to` are local calendar days.
 
-`recent`, `find`, search, `files`, `resume`, `analytics`, `activity`, `cost`, `friction`, `audit` and `report` hide automated sessions (scratch dirs, SDK runs, near-empty sessions) by default; add `--include-automated` to see them. (`files --session <id>` names one session, so it always lists that session's files.)
+`recent`, `find`, search, `files`, `resume`, `analytics`, `activity`, `cost`, `friction`, `footprint --by`, `audit` and `report` hide automated sessions (scratch dirs, SDK runs, near-empty sessions) by default; add `--include-automated` to see them. (`files --session <id>` names one session, so it always lists that session's files.)
 
 `analytics` reports active time (idle gaps over `idle_gap_minutes` left out, as in `activity`) first, with wall-clock time in parentheses. `analytics`, `activity --by project`, `cost --by project` and `friction --by project` group by project identity (`project_id`), labelled with the project's name, so folders that resolve to the same project are one row. A project's identity is the full path of its git root (or of the working folder when there's no repo), so two different repos that are both called `api` stay two rows, both labelled `api`. To tell them apart, add a `project_names` entry keyed by the full path, for example `"/Users/me/clientA/api": "Client A API"`. Old databases move to these ids automatically the next time the index is written (`sessions index`, the LaunchAgent or the SessionEnd hook).
 
-`cost`, `friction`, `tools`, `skills`, `files` and `find --file` count sessions' own transcripts; add `--agents` to also count the subagents they started ([Subagents](#subagents) below). On `find`, only `--file` follows `--agents`.
+`cost`, `friction`, `tools`, `skills`, `files`, `footprint --by` and `find --file` count sessions' own transcripts; add `--agents` to also count the subagents they started ([Subagents](#subagents) below). On `find`, only `--file` follows `--agents`.
 
 Plain text defaults to search — `sessions "webhook debugging"` just works, no subcommand needed. A search whose first word is a command name (`agents`, `archive`, `doctor`, `index`, ...) needs `sessions search`: `sessions search doctor appointments`, `sessions search agents`.
 
@@ -356,6 +358,55 @@ first: `DROP TABLE session_subagents;` and, on each of `session_tools`, `session
 `session_models`, `session_files`, `session_activity`, `session_events` and `session_content`, `DELETE FROM
 <table> WHERE session_id LIKE '%/%';`.
 
+## Context footprint
+
+`sessions footprint <id>` shows what filled a session's context. Each turn (one API call) shows its context
+size, which comes from the transcript's own token counts. It also shows how much the context grew and the
+largest piece added on that turn. A *piece* is one thing the model was sent: the system prompt, a tool
+definition, a prompt, a tool or MCP result, a skill body, a `<system-reminder>`, hook output, a compaction
+summary, or Claude's own previous reply. After the table, a list of the largest pieces is printed once per
+*segment*. Segments are split wherever the context shrank, which is usually a compaction. (The session's title
+line is left out of this example.)
+
+```
+Columns marked ~ are estimates, at 2.5 bytes per token; context sizes are from usage.
+Pieces count once, on the turn they were added, not on every turn that resends them.
+Turns: 6 · peak 66,800 · final 11,700 · compactions 1
+
+Turn  Time                Context     Growth  ~Unexplained  Largest piece
+   1  2026-12-21 10:00     14,200     14,200         2,317  system (~7,560)
+   2  2026-12-21 10:00     53,100     38,900           482  tool_result Bash (~38,400)
+   3  2026-12-21 10:00     58,300      5,200           381  mcp_result mcp__basic-memory__bm_search (~4,800)
+   4  2026-12-21 10:00     66,800      8,500           488  tool_result Read (~8,000)
+   5  2026-12-21 10:00      9,900    -56,900                compaction (~24)
+   6  2026-12-21 10:00     11,700      1,800           189  tool_result Bash (~1,600)
+
+Top pieces, turns 1-4:
+  tool_result Bash                              1 piece         96,000 B  ~38,400
+  tool_result Read                              1 piece         20,000 B  ~8,000
+  system                                        1 piece         18,900 B  ~7,560
+  ...
+```
+
+Pieces are measured in bytes. The token columns, marked `~`, are estimates: bytes divided by
+`footprint_bytes_per_token`, which defaults to 2.5. *Unexplained* growth is the part of a turn's growth that its
+pieces don't account for. Thinking and images fill it. So do the system prompt and tool definitions in
+transcripts from before Claude Code 2.1.322, which don't record them.
+
+A piece is counted once, on the turn it was added. The model is sent it again on every later turn until a
+compaction drops it, so a large system prompt costs more than its single row suggests. The table lists the 20
+turns that grew most, plus every turn where the context shrank; `--all` lists every turn. `--top N` sets how
+many pieces each segment lists (default 10).
+
+`sessions footprint --by kind|tool|mcp|skill|reminder|hook|tool_def` ranks pieces across sessions. Each row
+shows a group's total bytes, estimated tokens, number of pieces, and how many sessions they came from. `mcp`
+groups results by MCP server. `--week`, `--month` and `--days N` keep only sessions active in that window, and
+automated sessions are left out unless you add `--include-automated`, the same as for `cost`. `--agents` adds
+subagents' pieces, counted under the session that started them, and `--top N` sets how many rows are shown
+(default 20). The flags for one form can't be used with the other. A session indexed before this release has
+no footprint until it's re-parsed. The first index pass after upgrading does that for every session whose
+transcript is still on disk or in the archive.
+
 ## Format drift
 
 The parser reads Claude Code's transcript format, which changes without notice: new entry types, new fields, new kinds of content block. Every parse records which of these each transcript holds, per Claude Code version, so a change is noticed instead of silently missed. `sessions doctor format` lists the values that aren't on the index's known list (`session_index/format_known.txt`, shipped with the package):
@@ -451,7 +502,7 @@ sessions analytics --month --env work
 
 Single-path `"projects_dir"` still works for backward compatibility.
 
-Each key has one type: `projects_dir`, `db_path`, `topics_dir`, `archive_dir` and `default_client` are strings; `projects_dirs` is a list of strings (or one string); `clients`, `exclude_projects` and `correction_patterns` are lists of strings; `project_names` maps strings to strings; `idle_gap_minutes` and `assistant_text_cap_chars` are whole numbers; `archive_keep_days` is a whole number of 1 or more (`0`, a negative number or `true` is ignored, so copies are kept forever); `price_table` maps a model name or prefix to an object of rate names and numbers. A value of the wrong type is ignored, so the default applies, and `sessions` prints a line saying so, e.g. `sessions: ~/.session-index/config.json: ignoring "clients": expected a list of strings`. A file that can't be read, isn't valid JSON, or isn't a JSON object is ignored the same way. `null` counts as absent, and unknown keys are ignored. The topic-capture hook never prints these.
+Each key has one type: `projects_dir`, `db_path`, `topics_dir`, `archive_dir` and `default_client` are strings; `projects_dirs` is a list of strings (or one string); `clients`, `exclude_projects` and `correction_patterns` are lists of strings; `project_names` maps strings to strings; `idle_gap_minutes` and `assistant_text_cap_chars` are whole numbers; `footprint_bytes_per_token` is a number greater than 0; `archive_keep_days` is a whole number of 1 or more (`0`, a negative number or `true` is ignored, so copies are kept forever); `price_table` maps a model name or prefix to an object of rate names and numbers. A value of the wrong type is ignored, so the default applies, and `sessions` prints a line saying so, e.g. `sessions: ~/.session-index/config.json: ignoring "clients": expected a list of strings`. A file that can't be read, isn't valid JSON, or isn't a JSON object is ignored the same way. `null` counts as absent, and unknown keys are ignored. The topic-capture hook never prints these.
 
 - **`clients`** — Optional. If provided, sessions are auto-tagged with matching client names. If empty, client detection is skipped.
 - **`archive_dir`** — Optional. Where [the raw archive](#the-raw-archive) keeps its copies (default `~/.session-index/archive`; `SESSION_INDEX_ARCHIVE` overrides it). Copies are recorded relative to it, so a moved or emptied archive is refilled on the next index pass from the files still on disk.
@@ -463,6 +514,10 @@ Each key has one type: `projects_dir`, `db_path`, `topics_dir`, `archive_dir` an
 
   A missing `archive_dir` and a session whose transcript is still on disk are skipped silently; the other skips
   are logged to `.copy-errors.log`, a line at a time, without repeating a line the log already holds.
+- **`footprint_bytes_per_token`** — Optional (default 2.5). The ratio `sessions footprint` uses to turn bytes
+  into estimated tokens. Across a survey of real transcripts, the median was about 2.15 bytes per token, but
+  that figure includes thinking tokens, which have no bytes to measure, so the true ratio for text is somewhat
+  higher.
 - **`project_names`** — Optional. Maps Claude's directory-based project names to friendly labels. If empty, auto-generates from directory names. A key can also be a project's full path (its `project_id`, any case) or, for older configs, its lowercased short name.
 
 ---
