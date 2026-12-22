@@ -58,4 +58,4 @@ The system SHALL record, for each indexed session, an ordered log of events of t
 #### Scenario: Denial
 - **WHEN** an `Edit` result is an error whose entry's `permissionDecision` is a `reject` with source `user_reject`
 - **THEN** the log SHALL contain a `denied` event named `Edit` with the result text as detail, and no `error` event for that result
-- Source: `tests/test_session_events.py::test_denied_result_is_a_denied_event` (written in this change)
+- Source: `tests/test_session_events.py::test_user_rejection_is_a_denied_event` (written in this change)

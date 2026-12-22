@@ -225,7 +225,8 @@ with `LIKE` escaping. A hit named by a reason code (`hook:tool.check`) gets a li
 children from `SubagentSQL.children_of`. It reuses:
 - `footprint.load` for the last and peak size, the turn count and `has_shapes`, and `footprint.top_groups` over all
   the session's pieces for the top 3 (`load`'s groups are per segment);
-- `footprint.py`'s MCP server expression for the MCP section, moved to a shared constant if it isn't one;
+- `footprint.py`'s MCP server rule (the name between `mcp__` and the next `__`), written in Python because the section
+  is built from event rows already read;
 - `agents_cli.tree` for the subagent nesting;
 - `resolve_session_prefix` and `session_header` for the id, as `sessions footprint` does (an ambiguous prefix raises
   `AmbiguousSessionId`, which `cli.main` already reports with exit status 1).
@@ -297,8 +298,10 @@ means running `postmortem` on both and comparing section by section, quoting the
 Schema step 19 adds the two tables to an existing DB (and `schema.sql` gets them for a new one). `PARSER_VERSION`
 19 re-parses every session and child once on the next pass, from the archive where the source is gone (A1), which
 also relabels their blocked and denied `error` events. Friction counts are unchanged by construction (D2), and task
-3.5 checks it on real transcripts. Rollback: an older release ignores the two tables, and its re-parse turns the new
-events back into `error` events.
+3.5 checks it on real transcripts. Rollback: an older release ignores the two tables. It leaves the new
+events of an unchanged session as they are (its stamp, 19, isn't older), and a session it does re-parse gets `error`
+events and stamp 18 again, which the next upgrade re-parses; a full revert takes a forced re-index. No shipped query
+reads `error` events.
 
 ## Open Questions
 

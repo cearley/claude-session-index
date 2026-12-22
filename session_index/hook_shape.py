@@ -110,14 +110,21 @@ def _list(value: object) -> list[object]:
     return cast("list[object]", value) if isinstance(value, list) else []
 
 
+def _storable(value: str) -> str:
+    """`value` with any lone surrogate (output cut in mid-emoji) replaced: SQLite can't store one."""
+    return value if value.isascii() else value.encode("utf-8", "replace").decode("utf-8")
+
+
 def _str(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
+    return _storable(value) if isinstance(value, str) and value else None
 
 
 def _int(value: object) -> int | None:
     if isinstance(value, str) and value.isdecimal() and len(value) <= INT_DIGITS:
         return int(value)
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
+    if not isinstance(value, int) or isinstance(value, bool):
+        return None
+    return value if abs(value) < 10**INT_DIGITS else None
 
 
 def _cut(message: str | None) -> str | None:
@@ -338,7 +345,7 @@ def _find(entries: Sequence[_Entry]) -> tuple[list[_Found], int]:
             elif run.tool_use_id is not None:
                 blocking[run.tool_use_id] = run
         for block in failed_results(entry):
-            raw = text.extract_text_from_content(block.get("content", ""))
+            raw = _storable(text.extract_text_from_content(block.get("content", "")))
             tool_use_id = str(block.get("tool_use_id"))
             hit = _result_hit(entry, raw, tools.get(tool_use_id), blocking.get(tool_use_id))
             if hit is not None:

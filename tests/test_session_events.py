@@ -312,6 +312,14 @@ def test_denied_result_is_a_denied_event() -> None:
     assert event.detail.startswith("Permission for this action was denied by the Claude Code auto mode")
 
 
+def test_user_rejection_is_a_denied_event() -> None:
+    edit: dict[str, object] = {"type": "tool_use", "id": "t1", "name": "Edit", "input": {}}
+    failed: dict[str, object] = {"type": "tool_result", "tool_use_id": "t1", "is_error": True, "content": "no"}
+    decision = {"permissionDecision": {"decision": "reject", "source": "user_reject"}}
+    events = labelled([{"type": "assistant", "message": {"content": [edit]}}, _user([failed]) | decision])
+    assert [(e.kind.value, e.name, e.detail) for e in events[1:]] == [("denied", "Edit", "no")]
+
+
 def test_only_kind_and_name_change() -> None:
     entries = read_entries(fixture_path("hooks-session"))
     before = scan_transcript(entries, IDLE_GAP_MINUTES).events

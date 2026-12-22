@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import shutil
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -71,7 +72,8 @@ def test_runs_and_hits_are_written_and_replaced(tmp_path: Path, projects_root: P
     idx = _index(tmp_path / "s.db", projects_root)
     try:
         for force in (False, True):
-            idx.index_incremental(force=force)
+            stats = idx.index_incremental(force=force)
+            assert (stats["indexed"], stats["errors"]) == (2, 0)
             assert _rows(idx.conn, RUNS, HOOKS) == [
                 (0, "PreToolUse:Bash", "ran", "log-call.sh", 0, 12),
                 (1, "PostToolUse:Bash", "error", "missing.sh", 127, 7),
@@ -89,20 +91,37 @@ def test_runs_and_hits_are_written_and_replaced(tmp_path: Path, projects_root: P
         idx.close()
 
 
+def test_reindex_removes_rows_the_transcript_lost(tmp_path: Path, projects_root: Path) -> None:
+    transcript = _tree(projects_root) / f"{HOOKS}.jsonl"
+    idx = _index(tmp_path / "s.db", projects_root)
+    try:
+        idx.index_incremental()
+        transcript.write_text("".join(transcript.read_text().splitlines(keepends=True)[:4]))
+        assert idx.index_incremental()["errors"] == 0
+        assert [r[1] for r in _rows(idx.conn, RUNS, HOOKS)] == ["PreToolUse:Bash"]
+        assert [r[1] for r in _rows(idx.conn, HITS, HOOKS)] == ["hook_block"]
+    finally:
+        idx.close()
+
+
+@pytest.mark.parametrize("off_by", [1, -1])
 def test_disagreeing_walks_warn_and_still_index(
-    tmp_path: Path, projects_root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    projects_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    off_by: int,
 ) -> None:
     """A bug in one of the two walks costs the labels, not the session or the pass (D2)."""
     shutil.copytree(FIXTURES / PROJECT, projects_root / PROJECT)
     shutil.copy(fixture_path(HOOKS), projects_root / PROJECT / f"{HOOKS}.jsonl")
     real = hook_shape.guardrails
 
-    def one_too_many(*args: object) -> Guardrails:
-        found = real(*args)  # type: ignore[arg-type]
-        extra = 1 if len(found.hits) > 0 else 0
-        return Guardrails(hits=found.hits, failures=found.failures, failed_results=found.failed_results + extra)
+    def miscounted(entries: list[dict[str, object]], patterns: list[str]) -> Guardrails:
+        found = real(entries, patterns)
+        return replace(found, failed_results=found.failed_results + off_by) if found.hits else found
 
-    monkeypatch.setattr(hook_shape, "guardrails", one_too_many)
+    monkeypatch.setattr(hook_shape, "guardrails", miscounted)
     idx = _index(tmp_path / "s.db", projects_root)
     try:
         assert idx.index_incremental()["indexed"] == 2

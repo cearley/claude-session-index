@@ -152,6 +152,14 @@ def test_run_message_is_cut_to_500_characters() -> None:
     assert run.message == "x" * 500
 
 
+def test_lone_surrogate_is_replaced() -> None:
+    """A hook that cuts its output in mid-emoji writes one, and SQLite can't store it."""
+    broken = attachment("hook_non_blocking_error", "Stop", command="a\ud83d.sh", stderr="bad \ud83d")
+    (run,) = hook_shape.runs([broken])
+    assert (run.command, run.message) == ("a?.sh", "bad ?")
+    assert only_hit(denied_call("PreToolUse:Bash hook error: [x\ud83d]: no \ud83d")).command == "x?"
+
+
 def test_attachment_without_a_hook_name_is_not_a_run() -> None:
     entry = {"type": "attachment", "attachment": {"type": "hook_success", "hookEvent": "Stop"}}
     assert hook_shape.runs([entry]) == ()
@@ -242,8 +250,9 @@ def test_failed_index_picks_its_own_error() -> None:
 
 def test_absurd_exit_code_is_dropped() -> None:
     """Python refuses to parse a digit string this long; it must not stop an index pass."""
-    (run,) = hook_shape.runs([attachment("hook_success", "Stop", exitCode="9" * 5000)])
-    assert run.exit_code is None
+    for absurd in ("9" * 5000, 10**20, -(10**20), True, 1.5):
+        (run,) = hook_shape.runs([attachment("hook_success", "Stop", exitCode=absurd)])
+        assert run.exit_code is None
 
 
 def test_subagent_summary_is_subagent_stop() -> None:

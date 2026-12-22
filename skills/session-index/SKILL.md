@@ -248,7 +248,7 @@ sqlite3 ~/.session-index/sessions.db "<query>"
 | `session_models` | Per-session, per-model message counts and token usage (input, output, cache creation, cache read) |
 | `session_files` | Files read or edited: `path`, `rel_path`, `op` (Read/Edit/Write/MultiEdit/NotebookEdit), `count`, `first_ts`, `last_ts` |
 | `session_activity` | Active minutes per session per local calendar day (`local_date`, `active_minutes`) |
-| `session_events` | Ordered event log: `seq` (order), `ts`, `kind` (`user`, `slash`, `interrupt`, `tool`, `agent`, `skill`, `compact`, `error`), `name`, `detail` (≤100 chars) |
+| `session_events` | Ordered event log: `seq` (order), `ts`, `kind` (`user`, `slash`, `interrupt`, `tool`, `agent`, `skill`, `compact`, `error`, and for a failed call a hook blocked or a permission check denied, `hook_block` or `denied`), `name`, `detail` (≤100 chars) |
 | `session_subagents` | One row per subagent transcript: `agent_key` (`<session_id>/<agent_id>`), `session_id`, `parent_agent_id`, `agent_type`, `team_name`, `description`, `prompt`, start/end, `active_minutes`, friction counts, `ended` |
 | `session_turns` | One row per API call (`turn`, from 1): `ts`, `model`, `input_tokens`, `cache_read_tokens`, `cache_creation_tokens` (their sum is the context size), `output_tokens` |
 | `session_footprint` | One row per piece the model was sent, in order (`seq`): the `turn` it went into, `kind` (`system`, `tool_def`, `prompt`, `tool_result`, `mcp_result`, `skill`, `reminder`, `hook`, `compaction`, `assistant`, `other`), `name`, `size` in bytes |
@@ -266,7 +266,7 @@ WHERE session_id LIKE 'a5b111c6%' ORDER BY seq LIMIT 5;
 -- sessions where /doctor ran and a tool error followed it
 SELECT DISTINCT e1.session_id FROM session_events e1
 JOIN session_events e2 ON e2.session_id = e1.session_id AND e2.seq > e1.seq
-WHERE e1.kind = 'slash' AND e1.name = '/doctor' AND e2.kind = 'error';
+WHERE e1.kind = 'slash' AND e1.name = '/doctor' AND e2.kind IN ('error', 'hook_block', 'denied');
 
 -- active hours per environment this month
 SELECT source_env, ROUND(SUM(active_minutes) / 60.0, 1) AS hours FROM sessions
