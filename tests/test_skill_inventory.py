@@ -54,6 +54,11 @@ class Setup:
             self.conn.execute(
                 "INSERT INTO session_events (session_id, seq, ts, kind, name) VALUES (?, ?, ?, ?, ?)", row
             )
+            self.conn.execute(
+                "INSERT INTO session_skills (session_id, skill_name, source, use_count) VALUES (?, ?, ?, 1)"
+                " ON CONFLICT DO UPDATE SET use_count = use_count + 1",
+                (sid, name, "slash" if kind == "slash" else "tool"),
+            )
         self.conn.commit()
         return sid
 
@@ -218,6 +223,16 @@ def test_retired_listed(setup: Setup, monkeypatch: pytest.MonkeyPatch, capsys: p
         ["2026-11-02", name, "(tool", ")", "6", "uses", "(3", "sessions)"],
     ]
     assert out.rstrip().endswith(skill_inventory.NOTE)
+
+
+def test_session_without_an_event_log_counts(setup: Setup) -> None:
+    skill(setup.repo / ".claude" / "skills" / "in-project")
+    setup.use("/clear")  # gives the folder's cwd
+    old = setup.use("old-one", "in-project")
+    setup.conn.execute("DELETE FROM session_events WHERE session_id = ?", (old,))
+    setup.conn.execute("UPDATE sessions SET cwd = NULL, end_time = '2026-02-03T10:00:00Z' WHERE session_id = ?", (old,))
+    (found,) = skill_inventory.retired(setup.conn, [setup.projects], agents=False)
+    assert (found.name, found.total, found.last_ts) == ("old-one", 1, "2026-02-03T10:00:00Z")
 
 
 def test_nothing_retired(setup: Setup, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

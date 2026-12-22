@@ -79,6 +79,7 @@ def load(conn: sqlite3.Connection, session_id: str) -> Postmortem | None:
     hook_pieces = [p for p in pieces if p.kind == PieceKind.HOOK.value]
     return Postmortem(
         session=records.row_as(PostmortemSession, row),
+        has_events=conn.execute(PostmortemSQL.has_events, (session_id,)).fetchone() is not None,
         skills=skill_loads(events, pieces),
         unnamed_skills=next(
             iter(footprint.top_groups([p for p in pieces if p.kind == PieceKind.SKILL.value and not p.name], 1)), None

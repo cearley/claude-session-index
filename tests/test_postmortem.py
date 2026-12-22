@@ -367,6 +367,16 @@ def test_stale_session_says_so(indexer: SessionIndexer, build: Build) -> None:
     assert line.endswith("a1: task · 1 tool error")
 
 
+def test_session_without_an_event_log_says_so(indexer: SessionIndexer, build: Build) -> None:
+    build(Transcript().user("go"))
+    indexer.conn.execute("UPDATE sessions SET parser_version = NULL")
+    indexer.conn.execute("DELETE FROM session_events")
+    found = postmortem.load(indexer.conn, SID)
+    assert found is not None
+    for section in ("skills", "mcp", "compactions"):
+        assert getattr(postmortem_cli, section)(found) == [f"  {postmortem_cli.NO_EVENTS}"], section
+
+
 def test_empty_sections_say_none(build: Build) -> None:
     found = build(Transcript().user("go"))
     for section in ("skills", "mcp", "hooks", "guardrails", "compactions", "subagents"):

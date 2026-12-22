@@ -306,6 +306,7 @@ class PostmortemSQL(Queries, file="postmortem.sql"):
     """session_index/postmortem.py's queries (A4)."""
 
     session: str
+    has_events: str
     events: str
     hook_counts: str
     hook_problems: str

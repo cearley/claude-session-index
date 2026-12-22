@@ -42,6 +42,7 @@ STALE = (
 TEXT_ONLY = (
     "This Claude Code version doesn't record permission decisions: denials are recognized by their result text only."
 )
+NO_EVENTS = "Not recorded: this session was last indexed before the event log existed."
 MESSAGE_SHOWN = 100
 _NONE = ["  none"]
 
@@ -112,7 +113,18 @@ def header(p: Postmortem) -> list[str]:
     return [f"{s.title_display or '(unnamed)'} ({s.session_id})", " · ".join(f for f in facts if f)]
 
 
+def _stale(p: Postmortem) -> bool:
+    return (p.session.parser_version or 0) < HOOKS_PARSER_VERSION
+
+
+def _no_log(p: Postmortem) -> bool:
+    """Whether the session predates the event log; one parsed since can have an empty log."""
+    return _stale(p) and not p.has_events
+
+
 def skills(p: Postmortem) -> list[str]:
+    if _no_log(p):
+        return [f"  {NO_EVENTS}"]
     out = [
         f"  {clock(s.first_ts)}  {s.name}  ×{s.uses}" + (f"  {s.size:,} B" if s.size is not None else "")
         for s in p.skills
@@ -124,15 +136,13 @@ def skills(p: Postmortem) -> list[str]:
 
 
 def mcp(p: Postmortem) -> list[str]:
+    if _no_log(p):
+        return [f"  {NO_EVENTS}"]
     out: list[str] = []
     for m in p.mcp:
         tools = ", ".join(f"{name} ×{count}" for name, count in m.tools)
         out.append(f"  {m.server}  {many(m.calls, 'call')}, {m.failed:,} failed: {tools}")
     return out or _NONE
-
-
-def _stale(p: Postmortem) -> bool:
-    return (p.session.parser_version or 0) < HOOKS_PARSER_VERSION
 
 
 def hooks(p: Postmortem) -> list[str]:
@@ -219,6 +229,8 @@ def context(p: Postmortem, ratio: float) -> list[str]:
 
 
 def compactions(p: Postmortem) -> list[str]:
+    if _no_log(p):
+        return [f"  {NO_EVENTS}"]
     out: list[str] = []
     for c in p.compactions:
         before = "no earlier turn" if c.before is None else f"{c.before:,}"

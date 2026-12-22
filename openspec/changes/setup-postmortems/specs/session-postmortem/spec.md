@@ -76,7 +76,7 @@ The Subagents section SHALL list each subagent transcript under the agent that s
 - Source: `tests/test_postmortem.py::test_child_counts` (written in this change)
 
 ### Requirement: Sections say what wasn't recorded
-A section whose data the session's Claude Code version didn't record SHALL say so in one line instead of showing empty or zero counts as fact. A session indexed before parser version 19 SHALL get a note in the Hooks, Guardrails and Subagents sections that they need a re-index, and its subagents' hook runs, guardrail hits and other failures SHALL be left out. When the session's version is older than 2.1.322, the Guardrails section SHALL note that denial sources come from result text only. When the session's footprint has no request shapes, the Footprint section SHALL print the note `sessions footprint` prints for that case.
+A section whose data the session's Claude Code version didn't record SHALL say so in one line instead of showing empty or zero counts as fact. A session indexed before parser version 19 SHALL get a note in the Hooks, Guardrails and Subagents sections that they need a re-index, a session with no event log at all SHALL say so in the Skills, MCP and Compactions sections; and its subagents' hook runs, guardrail hits and other failures SHALL be left out. When the session's version is older than 2.1.322, the Guardrails section SHALL note that denial sources come from result text only. When the session's footprint has no request shapes, the Footprint section SHALL print the note `sessions footprint` prints for that case.
 
 #### Scenario: Older version
 - **WHEN** `sessions postmortem` runs on a session recorded by Claude Code 2.1.140, whose footprint has no request shapes

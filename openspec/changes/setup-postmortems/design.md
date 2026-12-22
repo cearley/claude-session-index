@@ -249,9 +249,10 @@ data read the session's `cc_version`, `parser_version` and the footprint's `has_
   `omc-plan` and `omc-review`) differ from their folders;
 - the built-in list is `session_index/builtin_commands.txt`, package data read by path as `format_known.txt` is.
 
-Then it lists the used names not in the set, from one query over the `skill` and `slash` events grouped by name and
-kind (`sql/skill_inventory.sql`, `SkillInventorySQL`, `{owner}` for `--agents`): `session_skills` has the same counts but
-no times, and the list shows each name's last use. Only two things are parsed:
+Then it lists the used names not in the set, from one query over `session_skills` grouped by name and source
+(`sql/skill_inventory.sql`, `SkillInventorySQL`, with `{skills}` and `{events}` slots for `--agents`). The event log
+gives each name's last use, but not its count: about 1,300 live sessions were last parsed before the log existed and
+can't be parsed again, because their transcripts are gone. Only two things are parsed:
 `installed_plugins.json`, and the `name:` line of a `SKILL.md`'s frontmatter, read with a line match because the
 package has no YAML dependency. A nested skill (`<path>:<name>`) is checked at the one path its name gives; the tree
 isn't walked. `claude plugin list --json` is the documented source for install paths, but it reports one config dir

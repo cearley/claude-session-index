@@ -149,6 +149,7 @@ class Postmortem:
     """Everything `sessions postmortem` prints for one session."""
 
     session: PostmortemSession
+    has_events: bool  # False when it was last indexed before the event log, so nothing below built from it is known
     skills: tuple[SkillLoad, ...]
     unnamed_skills: PieceGroup | None  # skill bodies the transcript doesn't name
     mcp: tuple[McpUse, ...]

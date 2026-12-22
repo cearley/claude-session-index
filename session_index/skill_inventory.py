@@ -33,9 +33,11 @@ NOTE = (
 )
 _FRONTMATTER_LINES = 60  # `name` comes early; a file with no closing `---` isn't read further
 _NAME_RE = re.compile(r"""name:\s*(["']?)(.+?)\1\s*(?:\s#.*)?$""")
-_CHOICES = {who: {"owner": rows} for who, rows in OWNER_FILLS["events"].items()}
-_USED = Template(SkillInventorySQL.used, choices=_CHOICES)
-_USED_IN = Template(SkillInventorySQL.used_in, choices=_CHOICES)
+_WHO = ("own", "agents")
+_USED = Template(
+    SkillInventorySQL.used, choices={who: {t: OWNER_FILLS[t][who] for t in ("skills", "events")} for who in _WHO}
+)
+_USED_IN = Template(SkillInventorySQL.used_in, choices={who: {"skills": OWNER_FILLS["skills"][who]} for who in _WHO})
 
 
 def retired(conn: sqlite3.Connection, projects_dirs: Sequence[Path], *, agents: bool) -> list[UsedSkill]:

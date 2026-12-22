@@ -119,14 +119,14 @@ stops and the question goes back to the user.
 
 ## 7. Docs (commit 7, `docs:`)
 
-- [ ] 7.1 Update DOMAIN.md (the two tables, the two event kinds and the hook-run outcomes), README (§ The CLI),
+- [x] 7.1 Update DOMAIN.md (the two tables, the two event kinds and the hook-run outcomes), README (§ The CLI),
   CLAUDE.md (the new modules, the module count, the table list from sixteen to eighteen, and the subcommand list),
   the `session-index` skill (D10), and mark A4 done in the roadmap. Verify by reading each against the specs, and
   that `tests/` doc-drift checks pass.
 
 ## 8. Acceptance
 
-- [ ] 8.1 On a tmp copy of the live DB, with tmp paths for every `SESSION_INDEX_*` variable, run an index pass, then
+- [x] 8.1 On a tmp copy of the live DB, with tmp paths for every `SESSION_INDEX_*` variable, run an index pass, then
   `sessions hooks`, `sessions hooks --name PreToolUse`, `sessions skills --retired`, and `sessions postmortem` on a
   session with hook blocks and on one pre-2.1.322 session. Verify with a script: the counts of hook runs per outcome
   and of hits per kind and source equal the survey's (task 1.1) for the indexed files. (Friction is checked by task

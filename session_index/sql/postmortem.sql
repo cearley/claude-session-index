@@ -7,6 +7,10 @@ SELECT session_id, title_display, project_name, source_env, start_time, active_m
 FROM sessions
 WHERE session_id = ?
 
+-- name: has_events
+-- Any event at all, prompts included.
+SELECT 1 FROM session_events WHERE session_id = ? LIMIT 1
+
 -- name: events
 -- A user's answer to a question is stored as a failed result; its kind here is 'answer'.
 SELECT session_id AS owner, ts,
