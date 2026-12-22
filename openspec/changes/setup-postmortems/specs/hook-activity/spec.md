@@ -78,12 +78,24 @@ On each parse the system SHALL record a guardrail hit for each hook block and ea
 - a `blocked` run whose hook event is `Stop` or `SubagentStop` is a **hook block** with no tool;
 - any other failed tool result is a **denial** when its entry's `permissionDecision` is a `reject`, or, when the entry has no `permissionDecision`, its text starts with one of the denial phrases in `docs/DOMAIN.md`; except that a user's reply to `AskUserQuestion` or `ExitPlanMode` (source `user_reject`, or the user phrase in older text) SHALL NOT be a hit.
 
+A hook block SHALL also record the command of the hook that blocked, when the transcript names it: the attachment's command, or the text in brackets directly after `hook error: ` when it is followed by `: `, or the `blocked` run's command for a Stop block. A block whose text has no such brackets SHALL have no command.
+
 Every hit SHALL record the tool it stopped (none for a Stop block) and its message, up to 500 characters: the result text, or the run's message for a Stop block. A failed result that is neither SHALL NOT be a hit.
 
 #### Scenario: PreToolUse block by text
 - **WHEN** a `Bash` call's result is an error whose text is `PreToolUse:Bash hook error: Use bm_write instead`, and its entry's `permissionDecision` has source `hook`
 - **THEN** one hook block SHALL be recorded with hook name `PreToolUse:Bash`, tool `Bash` and that text as message
 - Source: `tests/test_hook_shape.py::test_pretooluse_block_by_text` (written in this change)
+
+#### Scenario: PreToolUse block that names its script
+- **WHEN** a `Bash` call's result is an error whose text is `PreToolUse:Bash hook error: [bash "guard.sh"]: Do not edit JSON config`
+- **THEN** one hook block SHALL be recorded with hook name `PreToolUse:Bash` and command `bash "guard.sh"`
+- Source: `tests/test_hook_shape.py::test_text_block_names_its_command` (written in this change)
+
+#### Scenario: A bracketed message is not a command
+- **WHEN** a `Read` call's result is an error whose text is `PreToolUse:Read hook error: [OMC READ BUDGET] Denied: big.md is too large`
+- **THEN** the hook block SHALL have no command
+- Source: `tests/test_hook_shape.py::test_bracketed_message_is_not_a_command` (written in this change)
 
 #### Scenario: PreToolUse block by attachment
 - **WHEN** a `hook_blocking_error` attachment with hook name `PreToolUse:Read` and `toolUseID` `t1` is followed by a failed result for `t1` whose text is the bare blocking message
@@ -154,7 +166,7 @@ Each guardrail hit SHALL record what came next: `interrupt` when the next user-s
 ### Requirement: Hooks report
 `sessions hooks` SHALL list one line per hook name, with: runs (rows with outcome `ran`, `error` or `cancelled`), context added (rows with outcome `context`), messages, blocks (guardrail hits of that name), errors, cancellations, stops, blocks followed by an interrupt or correction, and the number of sessions. A hook name with hits but no runs (such as `hook:tool.check`) SHALL be listed with 0 runs. Lines SHALL be sorted by blocks plus errors, then runs, most first. `--days N`, `--week` and `--month` SHALL keep sessions last active in the period, as `sessions cost` does. `--agents` SHALL add subagent runs and hits. Automated sessions SHALL be left out unless `--include-automated` is given.
 
-`--name X` SHALL keep hook names equal to `X`, or that start with `X:`, and SHALL then also list each session with its runs, blocks and errors, newest first, and each command whose runs had outcome `error` or `cancelled`, with its count and the first line of its last message. The command SHALL open the database read-only and SHALL NOT migrate it; a database without the hook tables SHALL read as having no hook runs.
+`--name X` SHALL keep hook names equal to `X`, or that start with `X:`, and SHALL then also list each session with its runs, blocks and errors, newest first, each command whose runs had outcome `error` or `cancelled`, with its count and the first line of its last message, and each command that blocked, with its count, blocks with no recorded command being counted together as `script not recorded`. The command SHALL open the database read-only and SHALL NOT migrate it; a database without the hook tables SHALL read as having no hook runs.
 
 #### Scenario: Summary line
 - **WHEN** two sessions have 10 `PreToolUse:Bash` runs between them, 2 hook blocks named `PreToolUse:Bash`, one of them followed by an interrupt, and 1 error
@@ -170,6 +182,11 @@ Each guardrail hit SHALL record what came next: `interrupt` when the next user-s
 - **WHEN** `sessions hooks --name PostToolUse:Edit` runs and one command had three `error` runs, the last with message `No such file\nmore`
 - **THEN** the command SHALL be listed with count 3 and `No such file`
 - Source: `tests/test_hooks_cli.py::test_failing_commands` (written in this change)
+
+#### Scenario: Blocking commands
+- **WHEN** `sessions hooks --name PreToolUse:Bash` runs over two blocks by `guard.sh` and one block with no command
+- **THEN** it SHALL list `guard.sh` with 2 blocks and `script not recorded` with 1
+- Source: `tests/test_hooks_cli.py::test_blocking_commands` (written in this change)
 
 #### Scenario: Database from before this change
 - **WHEN** `sessions hooks` runs on a database without the hook tables

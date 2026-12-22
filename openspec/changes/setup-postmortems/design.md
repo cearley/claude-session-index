@@ -29,8 +29,10 @@ saved in DOMAIN.md by task 1.1:
   whose index isn't in `failedHookErrorIndexes` (66 summaries) is a Stop block's reason, not a failure; 27 have
   `[0]` with one item.
 - **Blocks.** Two shapes:
-  - a failed result whose text is `PreToolUse:<Tool> hook error: <message>` (67). No run of its group has exit
-    code 2 or a `deny` in its stdout, so the script isn't identifiable, only the hook name;
+  - a failed result whose text is `PreToolUse:<Tool> hook error: <message>` (67). In 43 the message starts with the
+    hook's command, `[<command>]: `, the form the hooks docs give for a hook that exits 2; 24 have no command. None of
+    the 43 commands has a run attachment on its call, and no run of any group has exit code 2 or a `deny` in its
+    stdout, so the text is the only record of the script;
   - a `hook_blocking_error` attachment (exit code 2), which names its script: 51 `Stop`, and 8 `PreToolUse` each
     followed by a failed result for the same `tool_use_id` whose text is the bare message, with no
     `permissionDecision` (2.1.116).
@@ -58,8 +60,8 @@ saved in DOMAIN.md by task 1.1:
 **Goals:**
 - A blocked or denied call is told apart from an ordinary failure everywhere it's shown, and the friction counts
   don't change.
-- Everything recorded is in the transcript. Where the transcript can't say (which script made a text-prefix block,
-  why a denial happened before 2.1.322), the output says so.
+- Everything recorded is in the transcript. Where the transcript can't say (which script made a block whose text
+  doesn't name it, why a denial happened before 2.1.322), the output says so.
 - Every existing command prints what it prints today.
 
 **Non-Goals:**
@@ -102,6 +104,7 @@ CREATE TABLE session_guardrails (
     ts TEXT,
     kind TEXT NOT NULL,                -- 'hook_block' or 'denied'
     hook_name TEXT,                    -- hook blocks
+    command TEXT,                      -- hook blocks: the hook's command, NULL when the transcript doesn't name it
     tool TEXT,                         -- NULL for a Stop block
     source TEXT,                       -- denials: records.DenialSource
     followed_by TEXT,                  -- records.FollowedBy, or NULL
@@ -150,7 +153,8 @@ earlier entry, which would mean a new argument through `scan_transcript`, which 
 ### D3: Classifying a hit
 
 The spec gives the rules and the source order. A failed result is checked in this order: a `hook_blocking_error`
-seen earlier for its `tool_use_id`; the text prefix `^(\w+):(\S+) hook error: `; `permissionDecision` (hook, then
+seen earlier for its `tool_use_id`; the text prefix `^(\w+):(\S+) hook error: (?:\[([^\]\n]+)\]: )?`, whose third
+group is the hook's command; `permissionDecision` (hook, then
 the `AskUserQuestion`/`ExitPlanMode` exclusion, then the denial source rules); then, only without a
 `permissionDecision`, the denial phrases, a module constant mirrored in DOMAIN.md:
 
@@ -160,6 +164,10 @@ the `AskUserQuestion`/`ExitPlanMode` exclusion, then the denial source rules); t
 | `Permission for this action was denied by the Claude Code auto mode classifier` | `classifier` |
 | `The server-side auto mode classifier` | `classifier` |
 | `Permission to use ` … ` has been denied` | `other` |
+
+The command pattern needs `]: ` right after the first `]`, so a message that opens with its own tag (`[OMC READ BUDGET]
+Denied: …`, live) isn't read as a command. A command that itself contains `]` is recorded as unnamed, not cut short;
+none of the 43 does.
 
 A text-only denial is never `rule`, `unapproved`, `mode` or `safety`: older versions didn't say why. Stop blocks are
 the `blocked` runs of `runs` with hook event `Stop` or `SubagentStop`; `guardrails` takes them from the same
@@ -227,19 +235,28 @@ data read the session's `cc_version`, `parser_version` and the footprint's `has_
 
 `session_index/skill_inventory.py` builds the set of defined names (spec, "Where definitions are looked for"):
 - config dirs are the parents of `SkillsArgs.projects_dirs` (which honours `--projects-dir`);
-- each plugin's install paths come from `installed_plugins.json`, every install of every listed plugin counting, with
-  skills at `skills/<name>/SKILL.md` or `<name>/SKILL.md` and commands at `commands/**/<name>.md`;
-- project dirs are the distinct `cwd`s of the sessions that used each candidate name, read by one query;
+- each plugin's install paths come from `installed_plugins.json`, every install of every listed plugin counting;
+- project dirs are the distinct `cwd`s of the sessions that used each candidate name, read by one query, and their
+  parents up to the nearest folder holding `.git`;
+- a skill folder gives two names, the folder's and the frontmatter `name`'s, because the skills docs say either
+  invokes it, and a plugin skill's bare name too. Live, only `oh-my-claudecode`'s `plan` and `review` (named
+  `omc-plan` and `omc-review`) differ from their folders;
 - the built-in list is `session_index/builtin_commands.txt`, package data read by path as `format_known.txt` is.
 
 Then it lists the used names not in the set, from one query over `session_skills` grouped by name and source
-(`sql/skill_inventory.sql`, `SkillInventorySQL`, `{owner}` for `--agents`). File checks are `Path.is_file` only;
-nothing is parsed but `installed_plugins.json`. `cli_usage.cmd_skills` calls it when `--retired` is given, and
-rejects `--retired` with a name (exit status 2).
+(`sql/skill_inventory.sql`, `SkillInventorySQL`, `{owner}` for `--agents`). Only two things are parsed:
+`installed_plugins.json`, and the `name:` line of a `SKILL.md`'s frontmatter, read with a line match because the
+package has no YAML dependency. A nested skill (`<path>:<name>`) is checked at the one path its name gives; the tree
+isn't walked. `claude plugin list --json` is the documented source for install paths, but it reports one config dir
+per run and needs `claude` on the PATH, so the file is read directly. `cli_usage.cmd_skills` calls it when `--retired`
+is given, and rejects `--retired` with a name (exit status 2).
 
-The built-in list starts from Claude Code's documented commands and bundled skills, plus every slash name in the
-live index with no file definition that task 6.1 confirms is built in. It will go stale; a new built-in shows as
-retired until added, which is visible and harmless.
+Not found, so possibly listed as retired while still installed: skills from folders added with `--add-dir`, and
+project skills whose `cwd` is gone. The command prints a line saying so.
+
+The built-in list starts from the commands page of the Claude Code docs, with the version it was taken from in a
+comment, plus every slash name in the live index with no file definition that task 6.1 confirms is built in. It will
+go stale; a new built-in shows as retired until added, which is visible and harmless.
 
 ### D9: CLI and limits
 
@@ -256,11 +273,13 @@ means running `postmortem` on both and comparing section by section, quoting the
 
 ## Risks / Trade-offs
 
-- **The hook and permission fields are undocumented.** A later Claude Code may rename them. The format canary (A5)
+- **The transcript format is internal.** The docs say it "changes between versions", so a later Claude Code may rename
+  these fields. Only the bracketed block text is documented. (The docs do describe a `permissionDecision`, but it's a
+  hook's output field with other values, `allow`/`deny`/`ask`/`defer`; DOMAIN.md says so.) The format canary (A5)
   reports new and vanished attachment types and top-level fields (`permissionDecision` is one), and the text prefix
   rule doesn't depend on them.
-- **Text-prefix blocks are attributed to a hook name, not a script.** When two hooks match `PreToolUse:Bash`,
-  `sessions hooks` can't say which blocked. `--name` lists the commands that ran under that name.
+- **Some blocks don't name their script** (24 of 67 live). `sessions hooks --name` counts them as `script not
+  recorded` rather than guessing from the commands that ran under that name.
 - **What-came-next is a heuristic.** An interrupt after a block may be about something else. It is reported as a
   count next to the blocks, labelled as a sign rather than a cause.
 - **The relabel depends on the two walks agreeing.** They share `failed_results`, a test covers an entry mixing text

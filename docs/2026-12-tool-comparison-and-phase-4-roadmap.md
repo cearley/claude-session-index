@@ -303,6 +303,12 @@ cleanup and can always be re-parsed after a `PARSER_VERSION` bump.
 rebuilds its rows from the archive. A resumed session's archive copy is replaced when its source
 grows. `archive verify` reports zero mismatches on the live data.
 
+*Follow-up (open, found 2026-12-22 by reading the code, not reproduced):* a trimmed transcript can overwrite its fuller
+copy. With `CLAUDE_CODE_TRANSCRIPT_LOCAL_GC` set, Claude Code removes pre-compaction history from the file. The copy is
+kept while the file is smaller, but once it grows past its old size, `archive._update` finds the tail changed and
+`_full_copy` replaces the copy. Reproduce it in a test first, then keep the old copy. No environment here sets the
+variable in its settings today.
+
 **A2. Subagent and agent-team transcripts (serves UC6; replaces N10, now approved).** *Approved 2026-12-20 (#33). Done: #34. Children are excluded from totals by default and added with `--agents`; their time is never counted. OpenSpec change: `openspec/changes/archive/2026-12-20-subagent-transcripts/`.*
 - First verify, in each environment, where subagent transcripts live (expected
   `<project>/<session-id>/subagents/` and/or `agent-*.jsonl`) and where agent-team teammates'
@@ -368,6 +374,11 @@ contributor, and context size per turn matches the transcript's `usage` values.
 - First new adapter: Codex CLI (`CODEX_HOME`, default `~/.codex`). Use claude-explorer's and
   Omnilogue's Codex readers as format references; verify against real files.
 - Only when the user starts using another agent.
+- The Agent SDK's `SessionStore` was considered as the adapter interface (2026-12-22) and isn't one: it mirrors sessions
+  run through the SDK to external storage, treats entries as opaque, has no parse step or file watching, and covers
+  Claude sessions only. Borrow its `(project_key, session_id, subpath)` key, its split between listing sessions and
+  loading entries, and the idea of one conformance test suite that every adapter must pass.
+  See https://code.claude.com/docs/en/agent-sdk/session-storage.
 
 *Acceptance:* existing tests pass unchanged after the refactor. With a Codex fixture, search and
 `recent` return Codex sessions tagged `source_agent=codex`.

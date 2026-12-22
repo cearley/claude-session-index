@@ -37,7 +37,7 @@ The Skills section SHALL list each skill and slash command in order of first use
 - Source: `tests/test_postmortem.py::test_mcp_by_server` (written in this change)
 
 ### Requirement: Hooks and guardrails sections
-The Hooks section SHALL list each hook name with its runs per outcome, each hook event with the bytes of its `hook` footprint pieces, and then every run with outcome `blocked`, `error` or `cancelled` in transcript order, with its command when known and the first line of its message or `stderr`. The Guardrails section SHALL list every guardrail hit in transcript order with its time, kind (hook block or denial), hook name or denial source, tool (none for a Stop block), the first 100 characters of its message, and what came next, followed by counts per kind and source, and then the count of other failed tool results by tool.
+The Hooks section SHALL list each hook name with its runs per outcome, each hook event with the bytes of its `hook` footprint pieces, and then every run with outcome `blocked`, `error` or `cancelled` in transcript order, with its command when known and the first line of its message or `stderr`. The Guardrails section SHALL list every guardrail hit in transcript order with its time, kind (hook block or denial), hook name or denial source, the blocking hook's command when known, tool (none for a Stop block), the first 100 characters of its message, and what came next, followed by counts per kind and source, and then the count of other failed tool results by tool.
 
 #### Scenario: A block in order
 - **WHEN** a session has a hook block from `PreToolUse:Bash` followed by an interrupt, and later a denial with source `classifier` on `Bash`

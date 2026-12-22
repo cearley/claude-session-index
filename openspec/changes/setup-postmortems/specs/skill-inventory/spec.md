@@ -6,13 +6,13 @@ Tell which skills and slash commands in the index still have a definition on dis
 ## ADDED Requirements
 
 ### Requirement: Where definitions are looked for
-A skill or slash command SHALL count as defined when its name, with any leading `/` removed, matches one of:
-- a `skills/<name>/SKILL.md` or `commands/<name>.md` file in any Claude Code config directory the index reads (the parent of each projects directory, `--projects-dir` included), with a command in a subfolder named `<folder>:<name>`;
-- the same files, or a `<name>/SKILL.md` directly in the install path, under the install path of any plugin listed in a config directory's `plugins/installed_plugins.json`, named `<plugin>:<name>`, where `<plugin>` is the part of the plugin's key before `@`;
-- the same files under `.claude/` in the `cwd` of any session that used it;
-- a name in the shipped list of Claude Code's built-in commands and skills.
+A skill or slash command SHALL count as defined when its name, with any leading `/` removed, matches one of the names below. A skill folder's names are its folder name and the `name` in its `SKILL.md` frontmatter, when it has one.
+- **Config directories** (the parent of each projects directory, `--projects-dir` included): a skill in `skills/` or `skills/synced/`, or a `commands/**/<name>.md` file, named `<folder>:<name>` in a subfolder.
+- **Plugins** listed in a config directory's `plugins/installed_plugins.json`: a skill in `skills/` or directly in the install path, a `SKILL.md` at the install path's root, or a `commands/` file. Each is named `<plugin>:<name>`, where `<plugin>` is the part of the plugin's key before `@`, and a skill also by its bare name. A frontmatter `name` that already starts `<plugin>:` SHALL NOT be prefixed again.
+- **Projects**: a skill or command under `.claude/` in the `cwd` of any session that used the name, or in a parent folder of it up to the repository root (the nearest folder holding `.git`; with none, only the `cwd`). A name `<path>:<name>` also matches a skill in `<path>/.claude/skills/` under any of those folders.
+- **Built-ins**: the shipped list of Claude Code's built-in commands and bundled skills.
 
-A missing or unreadable file or folder SHALL count as defining nothing and SHALL NOT be an error.
+A missing or unreadable file or folder SHALL count as defining nothing and SHALL NOT be an error. A `SKILL.md` with no readable frontmatter SHALL still define its folder name.
 
 #### Scenario: User skill
 - **WHEN** a config directory has `skills/save-session/SKILL.md`
@@ -21,13 +21,33 @@ A missing or unreadable file or folder SHALL count as defining nothing and SHALL
 
 #### Scenario: Plugin skill
 - **WHEN** `installed_plugins.json` lists `superpowers@claude-plugins-official` at a path holding `skills/brainstorming/SKILL.md`
-- **THEN** `superpowers:brainstorming` SHALL count as defined, and `brainstorming` SHALL NOT
+- **THEN** `superpowers:brainstorming` and `brainstorming` SHALL both count as defined, and `other:brainstorming` SHALL NOT
 - Source: `tests/test_skill_inventory.py::test_plugin_skill_namespaced` (written in this change)
 
 #### Scenario: Plugin skill outside a skills folder
 - **WHEN** a listed plugin `code-quality` has `clean-code/SKILL.md` directly in its install path
 - **THEN** `code-quality:clean-code` SHALL count as defined
 - Source: `tests/test_skill_inventory.py::test_plugin_skill_at_top_level` (written in this change)
+
+#### Scenario: Name from frontmatter
+- **WHEN** a listed plugin `oh-my-claudecode` has `skills/plan/SKILL.md` with frontmatter `name: omc-plan`
+- **THEN** `oh-my-claudecode:omc-plan` and `oh-my-claudecode:plan` SHALL both count as defined
+- Source: `tests/test_skill_inventory.py::test_frontmatter_name_defined` (written in this change)
+
+#### Scenario: Skill at a plugin's root
+- **WHEN** a listed plugin `reviewer` has a `SKILL.md` at its install path's root with frontmatter `name: review`
+- **THEN** `reviewer:review` SHALL count as defined
+- Source: `tests/test_skill_inventory.py::test_plugin_root_skill_defined` (written in this change)
+
+#### Scenario: Skill in a parent folder
+- **WHEN** a session's `cwd` is `repo/packages/web`, `repo` holds `.git` and `.claude/skills/deploy/SKILL.md`, and the folder above `repo` holds `.claude/skills/other/SKILL.md`
+- **THEN** `deploy` SHALL count as defined and `other` SHALL NOT
+- Source: `tests/test_skill_inventory.py::test_parent_folders_up_to_repo_root` (written in this change)
+
+#### Scenario: Nested skill
+- **WHEN** a session in `repo` used `apps/web:deploy`, and `repo/apps/web/.claude/skills/deploy/SKILL.md` exists
+- **THEN** `apps/web:deploy` SHALL count as defined
+- Source: `tests/test_skill_inventory.py::test_nested_skill_defined` (written in this change)
 
 #### Scenario: Project command in a subfolder
 - **WHEN** a session's `cwd` has `.claude/commands/opsx/apply.md`
@@ -45,11 +65,11 @@ A missing or unreadable file or folder SHALL count as defining nothing and SHALL
 - Source: `tests/test_skill_inventory.py::test_bad_plugin_list_ignored` (written in this change)
 
 ### Requirement: Retired skills
-`sessions skills --retired` SHALL list each skill and slash command with uses in the index and no definition, with its source, total uses, number of sessions and the date of its last use, newest first. `--agents` SHALL count subagent uses too. `--retired` with a skill name SHALL be an error with exit status 2. When nothing is retired, it SHALL say so.
+`sessions skills --retired` SHALL list each skill and slash command with uses in the index and no definition, with its source, total uses, number of sessions and the date of its last use, newest first. `--agents` SHALL count subagent uses too. `--retired` with a skill name SHALL be an error with exit status 2. When nothing is retired, it SHALL say so. After a list, it SHALL print a note that skills from folders added with `--add-dir`, and project skills whose folder is gone, can be listed though they still exist elsewhere.
 
 #### Scenario: A removed plugin
 - **WHEN** the index has 6 uses of `timesheet-tools:month-calendar` across 3 sessions, last on 2026-11-02, and no plugin named `timesheet-tools` is installed
-- **THEN** `sessions skills --retired` SHALL list it with source `tool`, 6 uses, 3 sessions and 2026-11-02
+- **THEN** `sessions skills --retired` SHALL list it with source `tool`, 6 uses, 3 sessions and 2026-11-02, followed by the note
 - Source: `tests/test_skill_inventory.py::test_retired_listed` (written in this change)
 
 #### Scenario: Defined skills are not listed

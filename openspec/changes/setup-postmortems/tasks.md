@@ -31,9 +31,12 @@ stops and the question goes back to the user.
 - [ ] 1.1 Re-run the survey over every live transcript in all environments, read-only (design § Context), and record
   in DOMAIN.md, with the date and file count: the hook attachment types with their fields and counts, the
   `hookName` forms, `stop_hook_summary`'s fields, the `permissionDecision` fields with the reject reason codes and
-  sources, the PreToolUse block text, and the denial phrases (D3). Check and record: how many Stop runs come only from summaries (D5), that every summary with
-  `agentId` is in a subagent transcript, whether an async hook writes both a `hook_success` and an `async_hook_response` for one run (D5), and that
-  every failed result the rules call a hit is one by reading 20 of them. Verify: the numbers are in DOMAIN.md; if a
+  sources, the PreToolUse block text with and without a command, and the denial phrases (D3). Note that the hook output
+  field `permissionDecision` is a different thing from the transcript's. Check and record: how many Stop runs come
+  only from summaries (D5), that every summary with `agentId` is in a subagent transcript, whether an async hook
+  writes both a `hook_success` and an `async_hook_response` for one run (D5), whether any `hook_blocking_error` has an
+  event other than `PreToolUse`, `Stop` or `SubagentStop`, and that every failed result the rules call a hit is one by
+  reading 20 of them. Verify: the numbers are in DOMAIN.md; if a
   check fails, the spec and design are changed in this commit before any code.
 
 ## 2. The pure pass (commit 2, `feat:`)
@@ -64,11 +67,11 @@ stops and the question goes back to the user.
   `schema.sql` (D1). Verify `tests/test_schema_migrations.py`'s fresh-DB-equals-migrated-DB and step-order checks
   pass, with its `LATEST == 18` assertion changed to 19 and a step-19 test like the step-18 one.
 - [ ] 3.3 Put `runs` and `guardrails` on `Snapshots` in `transcript_scan.scan`, and write both tables in
-  `index_writers.write_snapshots`, with the delete and insert queries in `sql/indexer.sql` (D1, D2). Verify: a fixture session and its child have runs and hits under their own
-  keys, each hit's `event_seq` is the seq of a `hook_block` or `denied` event, and a re-index replaces rather than
-  duplicates them. Add the two tables to the table lists of `tests/test_index_rows_golden.py` (regenerating
-  `index_rows_golden.json`), `tests/test_subagents_not_sessions.py` and the session-archive "rows in every table
-  equal" test, and check each still passes.
+  `index_writers.write_snapshots`, with the delete and insert queries in `sql/indexer.sql` (D1, D2). Verify: a fixture
+  session and its child have runs and hits under their own keys, each hit's `event_seq` is the seq of a `hook_block`
+  or `denied` event, and a re-index replaces rather than duplicates them. Add the two tables to the table lists of
+  `tests/test_index_rows_golden.py` (regenerating `index_rows_golden.json`), `tests/test_subagents_not_sessions.py`
+  and the session-archive "rows in every table equal" test, and check each still passes.
 - [ ] 3.4 Bump `PARSER_VERSION` to 19. Verify the session-indexing delta's scenario
   (`tests/test_hooks.py::test_upgrade_records_hooks`) and that the existing parser-version tests pass.
 - [ ] 3.5 Friction and events on real transcripts: copy the live projects dirs to a tmp dir, and index the copy into
@@ -80,12 +83,14 @@ stops and the question goes back to the user.
 ## 4. `sessions hooks` (commit 4, `feat:`)
 
 - [ ] 4.1 Add the two tables' per-row entries to `search_filters.OWNER_FILLS`, `sql/hooks.sql` (`HookSQL`) and its
-  records, with a `tests/test_records.py` check per query and fill (D6). Verify `tests/test_sql_loader.py`, `tests/test_sql_slots.py` (every slot filled by every fragment and
-  Filters condition) and `tests/test_records.py` pass.
+  records, with a `tests/test_records.py` check per query and fill (D6). Verify `tests/test_sql_loader.py`,
+  `tests/test_sql_slots.py` (every slot filled by every fragment and Filters condition) and `tests/test_records.py`
+  pass.
 - [ ] 4.2 Add `hooks_cli.py`, its arg record and parser helper, and its four registration lines (D6, D9). Verify the
   spec's "Hooks report" scenarios in `tests/test_hooks_cli.py`, plus `--agents`, `--week` and `--include-automated`,
-  the arg-record check, `--name` with a `%` or `_` in it matching only literally, a hit named `hook:tool.check` listed with 0 runs, and that the command works in
-  script mode. Update `tests/fixtures/cli_help/top.txt`, add `hooks.txt`, and check `tests/test_cli_help.py` passes.
+  the arg-record check, `--name` with a `%` or `_` in it matching only literally, a hit named `hook:tool.check` listed
+  with 0 runs, and that the command works in script mode. Update `tests/fixtures/cli_help/top.txt`, add `hooks.txt`,
+  and check `tests/test_cli_help.py` passes.
 
 ## 5. `sessions postmortem` (commit 5, `feat:`)
 
@@ -102,7 +107,8 @@ stops and the question goes back to the user.
 
 ## 6. `sessions skills --retired` (commit 6, `feat:`)
 
-- [ ] 6.1 Write `session_index/builtin_commands.txt` (D8): Claude Code's documented built-in commands and bundled
+- [ ] 6.1 Write `session_index/builtin_commands.txt` (D8) from https://code.claude.com/docs/en/commands, with the Claude
+  Code version in a comment: the documented built-in commands and bundled
   skills, plus each slash name in the live index with no file definition that the docs or a live session confirm
   is built in. Verify: list the live index's undefined names before and after, and every name the list removes is
   in the PR with where it was confirmed.

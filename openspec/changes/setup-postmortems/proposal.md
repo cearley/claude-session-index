@@ -2,12 +2,13 @@
 
 ## Why
 
-When a session goes badly, the cause is often the setup rather than the task: a hook that blocked the right command,
-a permission rule that denied a tool, a skill that never loaded, or context filled by hook output. The index can't
-show any of this. It counts tool errors, but a hook's block, a permission denial and a failed `Bash` call are all
-the same `error` event, and hook runs aren't recorded at all. Use case UC6 ("why did this session go wrong, and is
-it my setup?") needs a post-mortem that separates them. Roadmap item A4 (`docs/2026-12-tool-comparison-and-phase-4-roadmap.md`
-§ A4, "Suggested order" step 4) covers it, and A3 is done, so A4 is next.
+When a session goes badly, the cause is often the setup rather than the task: a hook that blocked the right command, a
+permission rule that denied a tool, a skill that never loaded, or context filled by hook output. The index can't show
+any of this. It counts tool errors, but a hook's block, a permission denial and a failed `Bash` call are all the same
+`error` event, and hook runs aren't recorded at all. Use case UC6 ("why did this session go wrong, and is it my
+setup?") needs a post-mortem that separates them. Roadmap item A4
+(`docs/2026-12-tool-comparison-and-phase-4-roadmap.md` § A4, "Suggested order" step 4) covers it, and A3 is done, so
+A4 is next.
 
 The roadmap asks first how hook activity shows up in the transcripts. A read-only survey of the 1,535 live
 transcripts in all four environments (2026-12-22, Claude Code 2.1.112–2.1.353) found:
@@ -22,9 +23,10 @@ transcripts in all four environments (2026-12-22, Claude Code 2.1.112–2.1.353)
   hook run (`hookInfos`), including runs that have no attachment (most summaries list two or three more hooks than
   there are attachments), plus their errors and block reasons (`hookErrors`) and whether one stopped the turn.
 - **A PreToolUse block is a failed tool result.** Most (67) have text starting `PreToolUse:<Tool> hook error: `
-  followed by the hook's message, and no record of which script blocked: none of those calls has a run with exit
-  code 2 or a `deny` in its output. So those blocks can be attributed to a hook name (`PreToolUse:Bash`) but not to
-  a script. The other 8 follow a `hook_blocking_error` attachment, which names the script.
+  followed by the hook's message. 43 of them name the script in brackets, as the hooks docs describe
+  (`hook error: [<command>]: <message>`), and 24 don't, so those can only be attributed to a hook name
+  (`PreToolUse:Bash`). None of the 43 scripts has a run attachment on that call, so the text is the only record of
+  it. The other 8 follow a `hook_blocking_error` attachment, which names the script.
 - **Permission decisions are recorded from 2.1.322.** A tool-result user entry carries `permissionDecision`
   (`decision` `accept` or `reject`, `source`, `reasonType`, `reasonCode`, and `classifierCategory` for auto mode).
   All 395 rejects are failed results. By reason code: hooks (`hook:PreToolUse` 67, a plugin's permission hook
@@ -42,9 +44,9 @@ transcripts in all four environments (2026-12-22, Claude Code 2.1.112–2.1.353)
    time, hook event, hook name, the tool call it belongs to, its outcome (`ran`, `context`, `message`, `blocked`,
    `error`, `cancelled`, `stopped`), and the command, exit code, duration and message when the entry has them.
 2. **Blocks and denials are guardrail hits.** A new `session_guardrails` table holds one row per hit: a tool call a
-   hook blocked (named by hook name), one a permission check denied (with its source: `user`, `classifier`, `rule`,
-   `unapproved`, `safety`, `mode` or `other`), or a Stop hook's block. Each row has the tool, a message of up to 500
-   characters, and what came next.
+   hook blocked (named by hook name, with the hook's command when the transcript names it), one a permission check
+   denied (with its source: `user`, `classifier`, `rule`, `unapproved`, `safety`, `mode` or `other`), or a Stop hook's
+   block. Each row has the tool, a message of up to 500 characters, and what came next.
 3. **Hit results get their own event kinds.** In the event log, a blocked tool result becomes a `hook_block` event
    (named by hook name) and a denied one a `denied` event (named by tool), each with the result text as detail, in
    place of the `error` event it gives today. Other failed results stay `error` events. Stop blocks aren't tool
@@ -57,7 +59,7 @@ transcripts in all four environments (2026-12-22, Claude Code 2.1.112–2.1.353)
 6. **`sessions hooks [--name X] [--days N | --week | --month]`** lists each hook name with how often it ran, added
    context, blocked, errored, was cancelled or stopped a turn, and how often a block was followed by an interrupt or
    correction. `--name` takes a hook name (`PreToolUse:Bash`) or a hook event (`PreToolUse`) and then lists that
-   hook's sessions and the commands that failed. `--agents` adds subagent transcripts.
+   hook's sessions and the commands that failed or blocked. `--agents` adds subagent transcripts.
 7. **`sessions postmortem <session>`** takes a full id or a prefix and prints, for the session and its subagents:
    - skills and slash commands in order of first use;
    - MCP calls by server, with failures;
@@ -73,7 +75,8 @@ transcripts in all four environments (2026-12-22, Claude Code 2.1.112–2.1.353)
    Each section says when the transcript's Claude Code version didn't record what it needs.
 8. **`sessions skills --retired`** lists skills and slash commands that have uses in the index but no definition on
    disk now: not in any environment's `skills/` or `commands/`, any installed plugin's, the `.claude/` of a project
-   they were used in, or the shipped list of Claude Code's built-in commands. Each line shows the last use.
+   they were used in or its parent folders up to the repository root, or the shipped list of Claude Code's built-in
+   commands. A skill's frontmatter `name` counts as well as its folder name. Each line shows the last use.
 9. **The skill routes UC6 questions** ("why did that session go wrong", "is a hook getting in the way", "which
    skills did I stop using") to these commands, and compares a good session with a bad one by running `postmortem`
    on both.
@@ -123,7 +126,9 @@ Existing commands print what they print today. Schema step 19 adds two tables.
 - **Docs:** DOMAIN.md gets the hook and permission shapes, the two tables and the two event kinds; README, CLAUDE.md
   and the skill describe the commands.
 - **Not in scope:**
-  - attributing a text-prefix block to the script that made it (the transcript doesn't record it);
+  - guessing the script behind a block whose text doesn't name it (24 of the 67);
+  - blocks of events other than tool calls and Stop (the docs list more, such as `UserPromptSubmit` and `PreCompact`;
+    none has been seen live). An attachment for one is still recorded as a `blocked` run;
   - reading hook configuration from `settings.json` to list hooks that never ran;
   - judging whether a hook's block was right;
   - `command_permissions` attachments and `permission_retry` system entries;
