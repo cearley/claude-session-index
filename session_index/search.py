@@ -16,6 +16,7 @@ from typing import Literal
 try:
     from . import config, index_stats, records
     from .search_filters import (
+        OWNER_FILLS,
         PROJECT_JOIN,
         PROJECT_KEY,
         PROJECT_LABEL,
@@ -31,6 +32,7 @@ except ImportError:
     import index_stats
     import records
     from search_filters import (
+        OWNER_FILLS,
         PROJECT_JOIN,
         PROJECT_KEY,
         PROJECT_LABEL,
@@ -128,42 +130,8 @@ _USAGE_SUMS = """
         + sm.cache_read_input_tokens) AS total_tokens
 """
 
-# `--agents` (A2 D7): each per-session table's {owner} fill, the table itself ("own") or its rows summed per owner
-# ("agents"), a child's rows counted as its session's; and in _SIGNALS friction's {signals}, which with --agents also
-# counts a signal any of the session's children had. A row with no session_subagents entry keeps its child key, so
-# `sessions` drops it.
-_OWNER = {
-    "tools": {
-        "own": "session_tools",
-        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.tool_name,"
-        " SUM(t.use_count) AS use_count"
-        " FROM session_tools t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
-        " GROUP BY COALESCE(sub.session_id, t.session_id), t.tool_name)",
-    },
-    "skills": {
-        "own": "session_skills",
-        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.skill_name, t.source,"
-        " SUM(t.use_count) AS use_count"
-        " FROM session_skills t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
-        " GROUP BY COALESCE(sub.session_id, t.session_id), t.skill_name, t.source)",
-    },
-    "files": {
-        "own": "session_files",
-        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.path, MIN(t.rel_path) AS rel_path,"
-        " t.op, SUM(t.count) AS count, MIN(t.first_ts) AS first_ts, MAX(t.last_ts) AS last_ts"
-        " FROM session_files t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
-        " GROUP BY COALESCE(sub.session_id, t.session_id), t.path, t.op)",
-    },
-    "models": {
-        "own": "session_models",
-        "agents": "(SELECT COALESCE(sub.session_id, t.session_id) AS session_id, t.model,"
-        " SUM(t.messages) AS messages, SUM(t.input_tokens) AS input_tokens, SUM(t.output_tokens) AS output_tokens,"
-        " SUM(t.cache_creation_input_tokens) AS cache_creation_input_tokens,"
-        " SUM(t.cache_read_input_tokens) AS cache_read_input_tokens"
-        " FROM session_models t LEFT JOIN session_subagents sub ON sub.agent_key = t.session_id"
-        " GROUP BY COALESCE(sub.session_id, t.session_id), t.model)",
-    },
-}
+# friction's {signals}, which with --agents also counts a signal any of the session's children had (A2 D7); the
+# per-session tables' {owner} fills are search_filters.OWNER_FILLS.
 _SIGNALS = {
     "own": "SUM(s.interrupts > 0) AS interrupted, SUM(s.tool_errors > 0) AS tool_errored,"
     " SUM(s.ask_user_questions > 0) AS asked_user",
@@ -178,7 +146,7 @@ _SIGNALS = {
 
 def _owned(table: str) -> dict[str, dict[str, str]]:
     """A query's choices that differ only in its {owner} fill: "own" or "agents"."""
-    return {who: {"owner": rows} for who, rows in _OWNER[table].items()}
+    return {who: {"owner": rows} for who, rows in OWNER_FILLS[table].items()}
 
 
 def _by_owner(
@@ -238,12 +206,12 @@ _COST_BY = {
 _COST = Template(
     SearchSQL.cost,
     fixed={"usage_sums": _USAGE_SUMS, "project_join": PROJECT_JOIN},
-    choices=_by_owner(_COST_BY, _OWNER["models"]),
+    choices=_by_owner(_COST_BY, OWNER_FILLS["models"]),
 )
 _COST_PER_MODEL = Template(
     SearchSQL.cost_per_model,
     fixed={"usage_sums": _USAGE_SUMS},
-    choices=_by_owner({group: {"col": parts["col"]} for group, parts in _COST_BY.items()}, _OWNER["models"]),
+    choices=_by_owner({group: {"col": parts["col"]} for group, parts in _COST_BY.items()}, OWNER_FILLS["models"]),
 )
 
 # `sessions friction` (N8). A session with several skills counts once under

@@ -1123,6 +1123,760 @@
    "session_id": "files-touched-session"
   }
  ],
+ "session_footprint": [
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "agent-skill-session",
+   "size": 139,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "ask-user-question-session",
+   "size": 232,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "assistant-options-session",
+   "size": 658,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "basic-session",
+   "size": 56,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "compaction-session",
+   "size": 19,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "correction-session",
+   "size": 32,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "files-touched-session",
+   "size": 91,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "interrupt-session",
+   "size": 54,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "multi-cwd-session",
+   "size": 38,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "noise-session",
+   "size": 39,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "sdk-entrypoint-session",
+   "size": 39,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "streamed-duplicate-session",
+   "size": 66,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "synthetic-model-session",
+   "size": 21,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "tool-error-session",
+   "size": 48,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 10,
+   "session_id": "events-session",
+   "size": 54,
+   "turn": 5
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 2,
+   "session_id": "events-session",
+   "size": 62,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 3,
+   "session_id": "agent-skill-session",
+   "size": 109,
+   "turn": 3
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 3,
+   "session_id": "basic-session",
+   "size": 90,
+   "turn": 3
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 3,
+   "session_id": "compaction-session",
+   "size": 37,
+   "turn": 3
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 3,
+   "session_id": "correction-session",
+   "size": 35,
+   "turn": 3
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 3,
+   "session_id": "files-touched-session",
+   "size": 125,
+   "turn": 3
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 3,
+   "session_id": "multi-cwd-session",
+   "size": 33,
+   "turn": 3
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 3,
+   "session_id": "noise-session",
+   "size": 36,
+   "turn": 3
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 3,
+   "session_id": "tool-error-session",
+   "size": 97,
+   "turn": 3
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 4,
+   "session_id": "events-session",
+   "size": 106,
+   "turn": 3
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 4,
+   "session_id": "interrupt-session",
+   "size": 50,
+   "turn": 3
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 5,
+   "session_id": "correction-session",
+   "size": 32,
+   "turn": 4
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 5,
+   "session_id": "files-touched-session",
+   "size": 125,
+   "turn": 4
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 6,
+   "session_id": "events-session",
+   "size": 47,
+   "turn": 4
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 6,
+   "session_id": "noise-session",
+   "size": 36,
+   "turn": 4
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 7,
+   "session_id": "tool-error-session",
+   "size": 21,
+   "turn": 4
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 8,
+   "session_id": "noise-session",
+   "size": 17,
+   "turn": 5
+  },
+  {
+   "kind": "compaction",
+   "name": null,
+   "seq": 2,
+   "session_id": "compaction-session",
+   "size": 241,
+   "turn": 2
+  },
+  {
+   "kind": "compaction",
+   "name": null,
+   "seq": 9,
+   "session_id": "events-session",
+   "size": 84,
+   "turn": 4
+  },
+  {
+   "kind": "mcp_result",
+   "name": "mcp__basic-memory__bm_search",
+   "seq": 11,
+   "session_id": "events-session",
+   "size": 9,
+   "turn": 5
+  },
+  {
+   "kind": "other",
+   "name": null,
+   "seq": 2,
+   "session_id": "noise-session",
+   "size": 177,
+   "turn": 2
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "agent-skill-session",
+   "size": 51,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "ask-user-question-session",
+   "size": 49,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "assistant-options-session",
+   "size": 50,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "basic-session",
+   "size": 47,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "compaction-session",
+   "size": 31,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "correction-session",
+   "size": 32,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "custom-title-session",
+   "size": 52,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "events-session",
+   "size": 50,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "files-touched-session",
+   "size": 39,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "format_drift",
+   "size": 25,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "interrupt-session",
+   "size": 46,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "legacy-summary-session",
+   "size": 28,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "missing-subagent-type-session",
+   "size": 16,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "multi-cwd-session",
+   "size": 35,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "noise-session",
+   "size": 125,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "project-merge-a",
+   "size": 39,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "project-merge-b",
+   "size": 43,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "sdk-entrypoint-session",
+   "size": 33,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "streamed-duplicate-session",
+   "size": 21,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "synthetic-model-session",
+   "size": 32,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "tmp-cwd-session",
+   "size": 19,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "tool-error-session",
+   "size": 40,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "trivial-no-edits-session",
+   "size": 16,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 1,
+   "session_id": "events-session",
+   "size": 129,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 10,
+   "session_id": "noise-session",
+   "size": 87,
+   "turn": 5
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 2,
+   "session_id": "correction-session",
+   "size": 41,
+   "turn": 2
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 2,
+   "session_id": "interrupt-session",
+   "size": 29,
+   "turn": 2
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 2,
+   "session_id": "multi-cwd-session",
+   "size": 44,
+   "turn": 2
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 2,
+   "session_id": "sdk-entrypoint-session",
+   "size": 38,
+   "turn": 2
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 2,
+   "session_id": "streamed-duplicate-session",
+   "size": 34,
+   "turn": 2
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 2,
+   "session_id": "synthetic-model-session",
+   "size": 14,
+   "turn": 2
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 3,
+   "session_id": "interrupt-session",
+   "size": 29,
+   "turn": 2
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 4,
+   "session_id": "compaction-session",
+   "size": 34,
+   "turn": 3
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 4,
+   "session_id": "correction-session",
+   "size": 53,
+   "turn": 3
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 4,
+   "session_id": "multi-cwd-session",
+   "size": 55,
+   "turn": 3
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 5,
+   "session_id": "noise-session",
+   "size": 54,
+   "turn": 3
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 5,
+   "session_id": "tool-error-session",
+   "size": 42,
+   "turn": 3
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 6,
+   "session_id": "correction-session",
+   "size": 88,
+   "turn": 4
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 6,
+   "session_id": "tool-error-session",
+   "size": 44,
+   "turn": 3
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 7,
+   "session_id": "correction-session",
+   "size": 15,
+   "turn": 4
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 8,
+   "session_id": "events-session",
+   "size": 29,
+   "turn": 4
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 9,
+   "session_id": "noise-session",
+   "size": 29,
+   "turn": 5
+  },
+  {
+   "kind": "reminder",
+   "name": "inline",
+   "seq": 4,
+   "session_id": "noise-session",
+   "size": 75,
+   "turn": 3
+  },
+  {
+   "kind": "skill",
+   "name": null,
+   "seq": 7,
+   "session_id": "noise-session",
+   "size": 129,
+   "turn": 4
+  },
+  {
+   "kind": "tool_result",
+   "name": "Agent",
+   "seq": 2,
+   "session_id": "agent-skill-session",
+   "size": 14,
+   "turn": 2
+  },
+  {
+   "kind": "tool_result",
+   "name": "Agent",
+   "seq": 5,
+   "session_id": "events-session",
+   "size": 21,
+   "turn": 3
+  },
+  {
+   "kind": "tool_result",
+   "name": "AskUserQuestion",
+   "seq": 2,
+   "session_id": "ask-user-question-session",
+   "size": 77,
+   "turn": 2
+  },
+  {
+   "kind": "tool_result",
+   "name": "Bash",
+   "seq": 2,
+   "session_id": "assistant-options-session",
+   "size": 10,
+   "turn": 2
+  },
+  {
+   "kind": "tool_result",
+   "name": "Bash",
+   "seq": 2,
+   "session_id": "tool-error-session",
+   "size": 20,
+   "turn": 2
+  },
+  {
+   "kind": "tool_result",
+   "name": "Bash",
+   "seq": 5,
+   "session_id": "interrupt-session",
+   "size": 57,
+   "turn": 3
+  },
+  {
+   "kind": "tool_result",
+   "name": "Edit",
+   "seq": 4,
+   "session_id": "files-touched-session",
+   "size": 6,
+   "turn": 3
+  },
+  {
+   "kind": "tool_result",
+   "name": "Edit",
+   "seq": 4,
+   "session_id": "tool-error-session",
+   "size": 225,
+   "turn": 3
+  },
+  {
+   "kind": "tool_result",
+   "name": "Edit",
+   "seq": 6,
+   "session_id": "files-touched-session",
+   "size": 6,
+   "turn": 4
+  },
+  {
+   "kind": "tool_result",
+   "name": "Read",
+   "seq": 2,
+   "session_id": "basic-session",
+   "size": 12,
+   "turn": 2
+  },
+  {
+   "kind": "tool_result",
+   "name": "Read",
+   "seq": 2,
+   "session_id": "files-touched-session",
+   "size": 23,
+   "turn": 2
+  },
+  {
+   "kind": "tool_result",
+   "name": "Read",
+   "seq": 3,
+   "session_id": "events-session",
+   "size": 20,
+   "turn": 2
+  },
+  {
+   "kind": "tool_result",
+   "name": "Skill",
+   "seq": 4,
+   "session_id": "agent-skill-session",
+   "size": 6,
+   "turn": 3
+  },
+  {
+   "kind": "tool_result",
+   "name": "Skill",
+   "seq": 7,
+   "session_id": "events-session",
+   "size": 6,
+   "turn": 4
+  }
+ ],
  "session_models": [
   {
    "cache_creation_input_tokens": 0,
@@ -1527,6 +2281,558 @@
    "topic": "This session is being continued from a previous conversation. Summary: fixing login."
   }
  ],
+ "session_turns": [
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 1,
+   "session_id": "files-touched-session",
+   "ts": "2026-03-01T09:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 1,
+   "session_id": "files-touched-session",
+   "ts": "2026-03-01T09:00:10.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 1,
+   "session_id": "files-touched-session",
+   "ts": "2026-03-01T09:00:15.000Z",
+   "turn": 3
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 1,
+   "session_id": "files-touched-session",
+   "ts": "2026-03-01T09:00:20.000Z",
+   "turn": 4
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 1,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 1,
+   "session_id": "missing-subagent-type-session",
+   "ts": "2026-07-01T00:00:01.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 10,
+   "session_id": "sdk-entrypoint-session",
+   "ts": "2026-04-02T09:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 10,
+   "session_id": "sdk-entrypoint-session",
+   "ts": "2026-04-02T09:00:15.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 10,
+   "session_id": "tmp-cwd-session",
+   "ts": "2026-04-01T09:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 15,
+   "session_id": "assistant-options-session",
+   "ts": "2026-02-01T10:00:15.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "agent-skill-session",
+   "ts": "2026-03-01T12:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "agent-skill-session",
+   "ts": "2026-03-01T12:00:35.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "agent-skill-session",
+   "ts": "2026-03-01T12:00:45.000Z",
+   "turn": 3
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "basic-session",
+   "ts": "2026-01-15T10:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "basic-session",
+   "ts": "2026-01-15T10:00:10.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "basic-session",
+   "ts": "2026-01-15T10:00:15.000Z",
+   "turn": 3
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "compaction-session",
+   "ts": "2026-02-01T09:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "compaction-session",
+   "ts": "2026-02-01T10:30:05.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "compaction-session",
+   "ts": "2026-02-01T10:35:05.000Z",
+   "turn": 3
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "custom-title-session",
+   "ts": "2026-06-01T08:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "format_drift",
+   "ts": "2026-12-01T10:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "legacy-summary-session",
+   "ts": "2026-01-05T08:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "multi-cwd-session",
+   "ts": "2026-03-01T09:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "multi-cwd-session",
+   "ts": "2026-03-01T09:05:05.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "multi-cwd-session",
+   "ts": "2026-03-01T09:10:05.000Z",
+   "turn": 3
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "noise-session",
+   "ts": "2026-05-01T09:00:02.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "noise-session",
+   "ts": "2026-05-01T09:00:12.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "noise-session",
+   "ts": "2026-05-01T09:00:22.000Z",
+   "turn": 3
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "noise-session",
+   "ts": "2026-05-01T09:00:32.000Z",
+   "turn": 4
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "noise-session",
+   "ts": "2026-05-01T09:01:05.000Z",
+   "turn": 5
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "project-merge-a",
+   "ts": "2026-04-01T09:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 20,
+   "session_id": "project-merge-b",
+   "ts": "2026-04-02T09:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 10,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 40,
+   "session_id": "assistant-options-session",
+   "ts": "2026-02-01T10:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 12,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 8,
+   "session_id": "synthetic-model-session",
+   "ts": "2026-05-01T10:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "ask-user-question-session",
+   "ts": "2026-02-10T09:02:00.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "ask-user-question-session",
+   "ts": "2026-02-10T09:04:00.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "correction-session",
+   "ts": "2026-02-10T09:02:00.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "correction-session",
+   "ts": "2026-02-10T09:04:00.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "correction-session",
+   "ts": "2026-02-10T09:06:00.000Z",
+   "turn": 3
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "correction-session",
+   "ts": "2026-02-10T09:09:00.000Z",
+   "turn": 4
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:03:00.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:05:00.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:08:00.000Z",
+   "turn": 3
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:13:00.000Z",
+   "turn": 4
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "events-session",
+   "ts": "2026-07-01T09:15:00.000Z",
+   "turn": 5
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "interrupt-session",
+   "ts": "2026-02-10T09:02:00.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "interrupt-session",
+   "ts": "2026-02-10T09:05:00.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "interrupt-session",
+   "ts": "2026-02-10T09:07:00.000Z",
+   "turn": 3
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:02:00.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:04:00.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:08:00.000Z",
+   "turn": 3
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "tool-error-session",
+   "ts": "2026-02-10T09:09:00.000Z",
+   "turn": 4
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "trivial-no-edits-session",
+   "ts": "2026-04-03T09:00:05.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 6,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 4,
+   "session_id": "synthetic-model-session",
+   "ts": "2026-05-01T10:00:12.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 8,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 12,
+   "session_id": "streamed-duplicate-session",
+   "ts": "2026-04-01T14:00:15.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 100,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 42,
+   "session_id": "streamed-duplicate-session",
+   "ts": "2026-04-01T14:00:01.000Z",
+   "turn": 1
+  }
+ ],
  "sessions": [
   {
    "active_days": 1,
@@ -1549,7 +2855,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/business/time-tracking",
    "project_name": "-Users-testuser-work-golden",
@@ -1582,7 +2888,7 @@
    "is_automated": 0,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -1615,7 +2921,7 @@
    "is_automated": 1,
    "message_count": 5,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -1648,7 +2954,7 @@
    "is_automated": 0,
    "message_count": 9,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -1681,7 +2987,7 @@
    "is_automated": 1,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -1714,7 +3020,7 @@
    "is_automated": 0,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -1747,7 +3053,7 @@
    "is_automated": 1,
    "message_count": 4,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -1780,7 +3086,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -1813,7 +3119,7 @@
    "is_automated": 0,
    "message_count": 5,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -1846,7 +3152,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -1879,7 +3185,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -1912,7 +3218,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/time-tracking",
    "project_name": "-Users-testuser-work-golden",
@@ -1945,7 +3251,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/private/tmp/plugin-test-run-42",
    "project_name": "-Users-testuser-work-golden",
@@ -1978,7 +3284,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -2011,7 +3317,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -2044,7 +3350,7 @@
    "is_automated": 0,
    "message_count": 11,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -2077,7 +3383,7 @@
    "is_automated": 0,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/widget-app",
    "project_name": "-Users-testuser-work-golden",
@@ -2110,7 +3416,7 @@
    "is_automated": 0,
    "message_count": 16,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -2143,7 +3449,7 @@
    "is_automated": 0,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -2176,7 +3482,7 @@
    "is_automated": 0,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -2209,7 +3515,7 @@
    "is_automated": 0,
    "message_count": 7,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -2242,7 +3548,7 @@
    "is_automated": 0,
    "message_count": 10,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -2275,7 +3581,7 @@
    "is_automated": 0,
    "message_count": 10,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 17,
+   "parser_version": 18,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",

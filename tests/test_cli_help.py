@@ -29,6 +29,7 @@ HELP_CASES = {
     "skills": ["skills"],
     "files": ["files"],
     "agents": ["agents"],
+    "footprint": ["footprint"],
     "activity": ["activity"],
     "cost": ["cost"],
     "friction": ["friction"],
@@ -53,6 +54,7 @@ ERROR_CASES = {
     "error-activity-format": ["activity", "--format", "xml"],
     "error-cost-by": ["cost", "--by", "client"],
     "error-friction-by": ["friction", "--by", "model"],
+    "error-footprint-by": ["footprint", "--by", "prompt"],
 }
 
 

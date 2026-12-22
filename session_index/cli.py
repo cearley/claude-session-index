@@ -58,6 +58,7 @@ try:
     from .cli_args import build_parser
     from .cli_tables import print_memory_report
     from .cli_usage import cmd_cost, cmd_files, cmd_friction, cmd_skills, cmd_tools, cost_since
+    from .footprint_cli import cmd_footprint
     from .records import FoundSession, SearchHit
     from .resume import env_label, format_resume_entry
     from .search import AmbiguousSessionId, SessionSearch
@@ -77,6 +78,7 @@ except ImportError:
     from cli_args import build_parser
     from cli_tables import print_memory_report
     from cli_usage import cmd_cost, cmd_files, cmd_friction, cmd_skills, cmd_tools, cost_since
+    from footprint_cli import cmd_footprint
     from records import FoundSession, SearchHit
     from resume import env_label, format_resume_entry
     from search import AmbiguousSessionId, SessionSearch
@@ -92,6 +94,7 @@ SUBCOMMANDS = {
     "skills",
     "files",
     "agents",
+    "footprint",
     "topics",
     "stats",
     "index",
@@ -633,6 +636,7 @@ HANDLERS: dict[str, Callable[[argparse.Namespace], None]] = {
     "skills": cmd_skills,
     "files": cmd_files,
     "agents": cmd_agents,
+    "footprint": cmd_footprint,
     "activity": _cmd_activity,
     "cost": cmd_cost,
     "friction": cmd_friction,

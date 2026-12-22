@@ -29,6 +29,7 @@ def write_snapshots(conn: sqlite3.Connection, owner: str, data: Snapshots) -> No
     _write_files(conn, owner, data)
     _write_activity(conn, owner, data)
     _write_events(conn, owner, data)
+    _write_footprint(conn, owner, data)
     format_canary.record(conn, owner, data.sightings)
 
 
@@ -91,3 +92,16 @@ def _write_events(conn: sqlite3.Connection, sid: str, data: Snapshots) -> None:
     conn.execute(IndexerSQL.delete_events, (sid,))
     rows = [(sid, e.seq, e.ts, e.kind.value, e.name, e.detail) for e in data.events]
     conn.executemany(IndexerSQL.insert_event, rows)
+
+
+def _write_footprint(conn: sqlite3.Connection, sid: str, data: Snapshots) -> None:
+    """The context footprint (A3 D1): one row per turn, and one per piece in transcript order (`seq` from 0)."""
+    conn.execute(IndexerSQL.delete_turns, (sid,))
+    turns = [
+        (sid, t.turn, t.ts, t.model, t.input_tokens, t.cache_read_tokens, t.cache_creation_tokens, t.output_tokens)
+        for t in data.footprint.turns
+    ]
+    conn.executemany(IndexerSQL.insert_turn, turns)
+    conn.execute(IndexerSQL.delete_footprint, (sid,))
+    pieces = [(sid, seq, p.turn, p.kind.value, p.name, p.size) for seq, p in enumerate(data.footprint.pieces)]
+    conn.executemany(IndexerSQL.insert_piece, pieces)

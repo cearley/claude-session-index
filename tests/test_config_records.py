@@ -285,6 +285,8 @@ CHECKS = [
     ("archive_dir", "~/a", "~/a", 5, "a string"),
     ("archive_keep_days", 30, 30, "30", "an integer of 1 or more"),
     ("archive_keep_days", 1, 1, 2.5, "an integer of 1 or more"),
+    ("footprint_bytes_per_token", 2.15, 2.15, "2.5", "a number greater than 0"),
+    ("footprint_bytes_per_token", 3, 3.0, -1, "a number greater than 0"),
 ]
 FILE_CHECKS = [
     ("projects_dirs", ["a", "b"], ("a", "b"), ["a", 5], "a string or a list of strings"),
@@ -340,6 +342,7 @@ def test_to_json_keeps_todays_keys_in_order_with_lists():
         "correction_patterns",
         "archive_dir",
         "archive_keep_days",
+        "footprint_bytes_per_token",
     ]
     assert (out["clients"], out["exclude_projects"], type(out["correction_patterns"])) == ([], [], list)
 
@@ -396,6 +399,27 @@ def test_keep_days_rejects_zero_negative_and_bool(home, capsys, value):
     config.report_problems()
     err = capsys.readouterr().err.splitlines()
     assert err == [f'sessions: {SHOWN}: ignoring "archive_keep_days": expected an integer of 1 or more']
+
+
+@pytest.mark.parametrize(
+    "value", ["0", "-1", "true", '"2.5"', "Infinity"], ids=["zero", "negative", "bool", "string", "inf"]
+)
+def test_bad_footprint_ratio_ignored(home, capsys, value):
+    write_config(home, f'{{"footprint_bytes_per_token": {value}}}')
+    assert config.get_footprint_bytes_per_token() == 2.5
+    config.report_problems()
+    err = capsys.readouterr().err.splitlines()
+    assert err == [f'sessions: {SHOWN}: ignoring "footprint_bytes_per_token": expected a number greater than 0']
+
+
+def test_footprint_ratio_from_the_file(home):
+    write_config(home, json.dumps({"footprint_bytes_per_token": 2.15}))
+    assert config.get_footprint_bytes_per_token() == 2.15
+
+
+def test_whole_footprint_ratio_reads_as_a_float(home):
+    write_config(home, json.dumps({"footprint_bytes_per_token": 3}))
+    assert type(config.get_footprint_bytes_per_token()) is float
 
 
 def test_archive_dir_defaults_beside_the_db():

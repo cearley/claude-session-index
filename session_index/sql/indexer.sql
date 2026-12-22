@@ -111,6 +111,19 @@ DELETE FROM session_events WHERE session_id=?
 -- name: insert_event
 INSERT INTO session_events (session_id, seq, ts, kind, name, detail) VALUES (?, ?, ?, ?, ?, ?)
 
+-- name: delete_turns
+DELETE FROM session_turns WHERE session_id=?
+
+-- name: insert_turn
+INSERT INTO session_turns (session_id, turn, ts, model, input_tokens, cache_read_tokens, cache_creation_tokens,
+    output_tokens) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+
+-- name: delete_footprint
+DELETE FROM session_footprint WHERE session_id=?
+
+-- name: insert_piece
+INSERT INTO session_footprint (session_id, seq, turn, kind, name, size) VALUES (?, ?, ?, ?, ?, ?)
+
 -- name: backfill_existing
 SELECT file_hash, file_path, source_env, parser_version FROM sessions WHERE session_id=?
 

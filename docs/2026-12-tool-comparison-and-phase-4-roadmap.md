@@ -2,7 +2,7 @@
 
 Status: **proposed — awaiting the user's approval per item.** A0 approved 2026-12-18 and done (#16, #17).
 A0b and A0c proposed 2026-12-18 and done (#19, #22). A0d approved 2026-12-18 (#24) and done (#25). A1 approved 2026-12-19 (#27) and done (#28).
-A5 approved 2026-12-19 (#30) and done (#31), without the hook notice. A2 approved 2026-12-20 (#33) and done (#34).
+A5 approved 2026-12-19 (#30) and done (#31), without the hook notice. A2 approved 2026-12-20 (#33) and done (#34). A3 approved 2026-12-21 (#36) and done (#37).
 Follows: [`2026-12-usage-review-and-roadmap.md`](2026-12-usage-review-and-roadmap.md) (Phases 1–3, F0–S4).
 That roadmap's prerequisite is met: its open items (S3 docs pass, Final check) are done and
 `feat/session-roadmap-dec2026` was merged and released as v1.0.0.
@@ -318,7 +318,7 @@ grows. `archive verify` reports zero mismatches on the live data.
 *Acceptance:* for one real multi-agent session, `sessions agents <id>` lists every subagent with
 plausible counts, and a term that appears only in a subagent transcript is found by search.
 
-**A3. Context footprint (serves UC6: "what filled my context").**
+**A3. Context footprint (serves UC6: "what filled my context").** *Approved 2026-12-21 (#36). Done: #37. Built as two new tables (`session_turns`, `session_footprint`) rather than wider `session_events`, with the system prompt and tool definitions measured from the transcript's request shapes (Claude Code 2.1.322 on); `sessions footprint <id>` and `sessions footprint --by kind|tool|mcp|skill|reminder|hook|tool_def`. OpenSpec change: `openspec/changes/context-footprint/`.*
 - Extend `session_events` (N7) so assistant turns carry usage (`input`, `cache_read`,
   `cache_creation`, `output`). Context size at a turn is `input + cache_read + cache_creation`.
 - Give tool results, injected skill bodies, `<system-reminder>` blocks, hook outputs, MCP results
@@ -415,7 +415,7 @@ filter by that machine, and local sessions by this one.
 2c. A0c (typed records), so A1–A4's new tables and queries return dataclasses from the start.
 2d. A0d (typed CLI arguments and config), so A1's new flags and config key are typed from the start.
 3. A1 (archive) → A5 (canary): protect the data and the maintenance budget first. Both done.
-4. A2 (subagents) → A3 (footprint) → A4 (post-mortems). A2 done.
+4. A2 (subagents) → A3 (footprint) → A4 (post-mortems). A2 and A3 done.
 5. A6 when needed.
 6. A8 (machine tagging) once a second computer's sessions are synced in; any time after A0d.
 

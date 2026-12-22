@@ -87,7 +87,8 @@ CREATE TABLE session_turns (
     cache_read_tokens INTEGER NOT NULL,
     cache_creation_tokens INTEGER NOT NULL,
     output_tokens INTEGER NOT NULL,
-    PRIMARY KEY (session_id, turn)
+    PRIMARY KEY (session_id, turn),
+    FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE  -- inert, as on session_events
 );
 CREATE TABLE session_footprint (
     session_id TEXT NOT NULL,
@@ -95,10 +96,11 @@ CREATE TABLE session_footprint (
     turn INTEGER NOT NULL,
     kind TEXT NOT NULL,
     name TEXT,
-    bytes INTEGER NOT NULL,
-    PRIMARY KEY (session_id, seq)
+    size INTEGER NOT NULL,             -- UTF-8 bytes (named size, not bytes, the builtin)
+    PRIMARY KEY (session_id, seq),
+    FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
 );
-CREATE INDEX idx_footprint_kind ON session_footprint(kind, name);
+CREATE INDEX idx_footprint_kind_name ON session_footprint(kind, name);
 ```
 
 Step 18 doesn't defer on a held lock, like steps 16 and 17: a pass that ran without the tables would stamp its
@@ -140,8 +142,8 @@ Ordering by `seq` keeps pieces within a turn in transcript order.
 
 The pass keeps `shapes: dict[shapeHash, shape]` from `api-request-shape` entries and the `shapeHash` of the last
 `api-request` seen since the previous turn, of any `querySource`. When a turn closes, its shape is that hash's (none
-if there was no request or the hash is unknown). Against the previous turn's
-shape it adds:
+if there was no request or the hash is unknown). Against the shape of the last turn whose shape was known (a turn
+with an unknown shape doesn't reset it) it adds:
 - a `system` piece when the system text changed (or for the first shape): the UTF-8 length of its blocks' `text`;
 - a `tool_def` piece for each tool whose name is new or whose definition's compact JSON
   (`json.dumps(tool, separators=(",", ":"), ensure_ascii=False)`) differs, sized by that JSON.
@@ -157,9 +159,11 @@ All sizes are UTF-8 byte lengths of the transcript's own strings:
 - rendered attachments: the `content` of each `rendered` block (a string, or text blocks as above).
 - string user content: the string.
 
-Before sizing user text or a tool result, `<system-reminder>…</system-reminder>` blocks are cut out by the same
-pattern `text.py` strips, each becoming a `reminder` piece named `inline`; the remainder keeps the entry's kind, and
-an empty remainder adds no piece. `thinking` blocks are skipped.
+Before sizing user text or a tool result, `<system-reminder>…</system-reminder>` blocks are cut out, each becoming a `reminder`
+piece named `inline`; the remainder keeps the entry's kind, placed where its first part is, and an empty remainder
+adds no piece. The pattern takes tags with attributes (`<system-reminder id="…">`, on both tags, seen in rendered
+attachments), which `text.py`'s stripping pattern doesn't; that is harmless for search today, because those tags
+appear only in rendered attachments, which search doesn't read. `thinking` blocks are skipped.
 
 ### D6: Kinds of user content
 
@@ -168,8 +172,8 @@ Meta user entries are sorted by their fields first, in this order, and only the 
 | Meta entry field | Kind | Name |
 |---|---|---|
 | `isCompactSummary` | `compaction` | none |
-| `hookText`, `hookKinds` or `hookFeedback` | `hook` | the hook event from `hookKinds`, else none |
-| `invokedSkill` or `sourceToolUseID` | `skill` | `invokedSkill`, else the skill of the `Skill` call `sourceToolUseID` names, else none |
+| `hookText`, `hookKinds` or `hookFeedback` | `hook` | `hookFeedback.event`, else the word before ` hook feedback:` in its text (`hookKinds` holds kinds like `PluginHookText third_party`, not events) |
+| `invokedSkill` or `sourceToolUseID` | `skill` | `invokedSkill.name` (it is `{name, path}`), else the skill of the `Skill` call `sourceToolUseID` names, else none |
 | `origin` | `other` | none |
 
 Then, for entries that aren't meta or that the first table didn't sort:
@@ -184,7 +188,8 @@ Then, for entries that aren't meta or that the first table didn't sort:
 | rendered attachment, type `hook_*` | `hook` | `hookEvent`, else `hookName` |
 | rendered attachment, any other type | `reminder` | the attachment type |
 
-`text.classify_user_entry` is reused unchanged for the rest. Footprint therefore disagrees with search on those
+`text.classify_user_entry` is reused unchanged for the rest, through a typed `text.entry_kind` beside it (as
+`clean_user_text` is), since its own parameter is an untyped `dict`. Footprint therefore disagrees with search on those
 meta entries: search still counts them as prompts. That is a pre-existing search bug, recorded in TECH-DEBT.md by
 task 7.1 and not fixed here, because fixing it changes search output.
 
@@ -192,11 +197,12 @@ task 7.1 and not fixed here, because fixing it changes search output.
 
 Estimated tokens aren't stored: `footprint_bytes_per_token` is read by `sessions footprint`, so changing it needs no
 re-index. It is a `Config` field (`float`), checked by a positive-number `_Check` in `records/settings.py`, default
-2.5: between the survey's 2.2 (which counts thinking's tokens against the measured bytes, so reads low) and 2.7
+2.5: between the survey's 2.2 (2.15 over all 6,246 deltas in task 1.1's full survey; it counts thinking's tokens
+against the measured bytes, so reads low) and 2.7
 (which counts signature bytes the model didn't see, so reads high). The ratio is biased low, because the measured deltas include
 thinking tokens the bytes don't, so piece estimates run a little high and unexplained growth a little negative.
 Columns derived from it carry `~` and the header says they're estimates. A group's or turn's estimate is its total
-bytes over the ratio, rounded once. Unexplained growth is computed from estimates too, so it is labeled the same
+bytes over the ratio, rounded once, half up (as Rust's `f64::round`, not Python's half-to-even `round`). Unexplained growth is computed from estimates too, so it is labeled the same
 way, and left blank on a turn whose size dropped.
 
 ### D8: The read side

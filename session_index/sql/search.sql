@@ -28,7 +28,7 @@ ORDER BY captured_at
 
 -- name: sessions_using_tool
 -- {owner} (here and below) is the table, or with --agents (A2 D7) its rows summed per owner: a child's rows count
--- as its session's (search.py _OWNER).
+-- as its session's (search_filters.py OWNER_FILLS).
 SELECT s.session_id, s.title, s.title_display, s.start_time,
        st.tool_name, st.use_count
 FROM {owner} st

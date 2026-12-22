@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from session_index import analyzer, sql
+from session_index import analyzer, footprint, sql
 from session_index.indexer import SessionIndexer
 from session_index.search import Filters
 
@@ -112,6 +112,7 @@ def test_dynamic_queries_exist_for_the_slot_test():
     names = {name for _, name, _ in _templated_queries()}
     assert {"find_sessions", "activity", "cost", "cost_per_model", "friction"} <= names
     assert {"time_per_client", "by_project", "tool_trends", "by_mcp_server"} <= names
+    assert "by_group" in names
 
 
 def test_every_templated_query_has_a_whitelist():
@@ -120,7 +121,7 @@ def test_every_templated_query_has_a_whitelist():
     covered = [t.query for t in sql.Template.registry]
     for _, name, text in _templated_queries():
         assert covered.count(text) == 1, name
-    assert analyzer is not None  # its Templates register on import
+    assert analyzer is not None and footprint is not None  # their Templates register on import
 
 
 _WHERE_VARIANTS = ["1=1", *Filters.CONDITIONS.values()]
@@ -154,12 +155,14 @@ _KEYWORDS = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER)\b")
 
 # The whitelist maps: the only places a slot fragment may be written in Python.
 _WHITELIST = {
-    "search.py": {"_FRICTION_BY", "_OWNER", "_SEARCH_CHILDREN", "_SIGNALS"},
+    "search.py": {"_FRICTION_BY", "_SEARCH_CHILDREN", "_SIGNALS"},
     "search_filters.py": {
+        "OWNER_FILLS",
         "PROJECT_MATCH",
         "Filters.CONDITIONS",
     },
     "analyzer.py": set(),
+    "footprint.py": {"_BY"},
 }
 
 

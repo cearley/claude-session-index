@@ -332,19 +332,27 @@ def test_other_readers_refuse_a_child_copy(indexer: SessionIndexer, tree: Path, 
 def test_upgrade_indexes_existing_children(indexer: SessionIndexer, tree: Path) -> None:
     """A DB last indexed at parser version 16 (no children yet) re-parses the unchanged session and indexes its
     children (A2 D6)."""
-    assert PARSER_VERSION == 17
+    assert PARSER_VERSION == 18
     for extra in tree.glob("agent-a[3-9]*"):
         extra.unlink()
     for extra in tree.glob("agent-aux-*"):
         extra.unlink()
     indexer.index_incremental()
     indexer.conn.execute("DELETE FROM session_subagents")
-    for table in ("session_tools", "session_models", "session_content", "session_events", "session_activity"):
+    for table in (
+        "session_tools",
+        "session_models",
+        "session_content",
+        "session_events",
+        "session_activity",
+        "session_turns",
+        "session_footprint",
+    ):
         indexer.conn.execute(f"DELETE FROM {table} WHERE session_id LIKE '%/%'")  # noqa: S608 - fixed names
     indexer.conn.execute("UPDATE sessions SET parser_version = 16")
     indexer.conn.commit()
     assert indexer.index_incremental()["indexed"] == 1
-    assert indexer.conn.execute("SELECT parser_version FROM sessions").fetchone()[0] == 17
+    assert indexer.conn.execute("SELECT parser_version FROM sessions").fetchone()[0] == PARSER_VERSION
     assert set(_children(indexer.conn)) == {"a1f0001", "a2f0002"}
 
 

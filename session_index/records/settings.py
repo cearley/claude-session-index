@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import cast
@@ -21,6 +22,10 @@ def _is_positive_int(value: object) -> bool:
 
 def _is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_positive_number(value: object) -> bool:
+    return _is_number(value) and math.isfinite(cast("float", value)) and cast("float", value) > 0  # json reads Infinity
 
 
 def _is_str_list(value: object) -> bool:
@@ -47,6 +52,10 @@ def _is_price_table(value: object) -> bool:
 
 def _same(value: object) -> object:
     return value
+
+
+def _as_float(value: object) -> object:
+    return float(cast("float", value))
 
 
 def _as_tuple(value: object) -> object:
@@ -82,6 +91,9 @@ _CHECKS: dict[str, _Check] = {
     "correction_patterns": _Check("correction_patterns", _is_str_list, _STR_LIST, _as_tuple),
     "archive_dir": _Check("archive_dir", _is_str, _STR),
     "archive_keep_days": _Check("archive_keep_days", _is_positive_int, "an integer of 1 or more"),
+    "footprint_bytes_per_token": _Check(
+        "footprint_bytes_per_token", _is_positive_number, "a number greater than 0", _as_float
+    ),
 }
 
 
@@ -103,6 +115,7 @@ class Config:
     correction_patterns: tuple[str, ...]
     archive_dir: str
     archive_keep_days: int | None  # None keeps copies forever
+    footprint_bytes_per_token: float  # A3 D7: bytes per estimated token
     file_projects_dir: str | None = None  # None when the file doesn't set it
     file_projects_dirs: tuple[str, ...] | None = None  # None when the file doesn't set it; a string is a 1-tuple
 
@@ -144,4 +157,5 @@ class Config:
             "correction_patterns": list(self.correction_patterns),
             "archive_dir": self.archive_dir,
             "archive_keep_days": self.archive_keep_days,
+            "footprint_bytes_per_token": self.footprint_bytes_per_token,
         }

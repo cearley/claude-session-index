@@ -11,10 +11,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 try:
-    from . import config, format_shape, parsing
+    from . import config, footprint_shape, format_shape, parsing
     from .records import Snapshots, TranscriptFacts
 except ImportError:
     import config
+    import footprint_shape
     import format_shape
     import parsing
     from records import Snapshots, TranscriptFacts
@@ -70,5 +71,6 @@ def scan(entries: list[dict[str, object]], correction_patterns: Sequence[str]) -
         events=facts.events,
         activity_by_day=facts.activity_by_day,
         sightings=format_shape.observe(entries, facts.cc_version, facts.start_time),
+        footprint=footprint_shape.measure(entries),
     )
     return facts, snapshots

@@ -210,6 +210,7 @@ EXPECTED_STARTER = (
             ],
             "archive_dir": str(REAL_HOME / ".session-index" / "archive"),
             "archive_keep_days": None,
+            "footprint_bytes_per_token": 2.5,
         },
         indent=2,
     )

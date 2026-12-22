@@ -126,6 +126,30 @@ CREATE TABLE session_events (
     FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
 );
 
+CREATE TABLE session_turns (
+    session_id TEXT NOT NULL,
+    turn INTEGER NOT NULL,
+    ts TEXT,
+    model TEXT,
+    input_tokens INTEGER NOT NULL,
+    cache_read_tokens INTEGER NOT NULL,
+    cache_creation_tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    PRIMARY KEY (session_id, turn),
+    FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+);
+
+CREATE TABLE session_footprint (
+    session_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    turn INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT,
+    size INTEGER NOT NULL,
+    PRIMARY KEY (session_id, seq),
+    FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+);
+
 CREATE TABLE archive_files (
     source_path TEXT PRIMARY KEY,
     session_id TEXT NOT NULL,
@@ -192,6 +216,7 @@ CREATE INDEX idx_subagents_session ON session_subagents(session_id);
 
 CREATE INDEX idx_activity_date ON session_activity(local_date);
 CREATE INDEX idx_events_kind_name ON session_events(kind, name);
+CREATE INDEX idx_footprint_kind_name ON session_footprint(kind, name);
 CREATE INDEX idx_sessions_project ON sessions(project);
 CREATE INDEX idx_sessions_client ON sessions(client);
 CREATE INDEX idx_sessions_start ON sessions(start_time);

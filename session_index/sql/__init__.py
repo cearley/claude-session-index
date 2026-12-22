@@ -216,6 +216,10 @@ class IndexerSQL(Queries, file="indexer.sql"):
     insert_activity: str
     delete_events: str
     insert_event: str
+    delete_turns: str
+    insert_turn: str
+    delete_footprint: str
+    insert_piece: str
     backfill_existing: str
     set_source_env: str
     incremental_existing: str
@@ -273,6 +277,15 @@ class AnalyzerSQL(Queries, file="analyzer.sql"):
     by_model: str
     by_skill: str
     by_mcp_server: str
+
+
+class FootprintSQL(Queries, file="footprint.sql"):
+    """session_index/footprint.py's queries (A3)."""
+
+    has_footprint_table: str
+    turns_of: str
+    pieces_of: str
+    by_group: str
 
 
 class SubagentSQL(Queries, file="subagent.sql"):

@@ -139,6 +139,21 @@ class AgentsArgs:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class FootprintArgs:
+    db_path: Path
+    projects_dirs: tuple[Path, ...]
+    session: str | None  # the session form; exactly one of it and `by` (A3 D9)
+    by: str | None  # a FootprintGrouping value: the across-sessions form
+    all: bool  # --all: every turn, not the largest growths and the drops (session form)
+    top: int | None  # --top: rows or piece groups shown; None picks the form's default (A3 D9)
+    week: bool  # --week, --month, --days, --include-automated and --agents: the --by form
+    month: bool
+    days: int | None
+    include_automated: bool
+    agents: bool  # --agents (A2 D7): children's pieces counted as their sessions'
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ActivityArgs:
     db_path: Path
     projects_dirs: tuple[Path, ...]

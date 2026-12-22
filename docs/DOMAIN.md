@@ -106,6 +106,49 @@ all four environments (December 2026); `session_subagents` (**Subagent** below) 
   session transcript reappears, the normal walk indexes it and its children. That leaves about 610 children
   with a session.
 
+## What the model is sent (A3)
+
+What a transcript records of each API request, from a read-only survey of the 544 live transcripts in all four
+environments (2026-12-21, Claude Code 2.1.112-2.1.353). The context footprint is built from it.
+
+- **Usage:** each assistant message's `message.usage` gives `input_tokens`, `cache_read_input_tokens`,
+  `cache_creation_input_tokens` and `output_tokens`; the first three sum to the context that request sent. A
+  message streamed as several entries repeats its final usage on each. 17 assistant entries have model
+  `<synthetic>` (made by Claude Code, not the API). No message id appears in two files, so a resumed or forked
+  session doesn't repeat its parent's turns. The largest session has 953 turns; 63 turns are smaller than the one
+  before (compactions).
+- **Rendered attachments** (from 2.1.322; none of the 40 older files have them): an `attachment` entry the model
+  is sent carries `rendered`, a list of `{content}` blocks holding the exact text, and `renderedRole`. The types
+  seen most: `hook_additional_context` (10,073), `total_tokens_reminder` (6,899), `budget_usd`, `environment`,
+  `hook_success` (740 of about 80,000), `queued_command`, `silent_turn_reminder`, `deferred_tools_delta`, `date`,
+  `skill_listing`, `agent_listing_delta`, `mcp_instructions_delta`, `instructions` (CLAUDE.md and rules) and
+  `model`; 41 types in all. Without `rendered` on those versions: `hook_success` (80,017), `async_hook_response`
+  (36,982), `deferred_tools_record`, `prompt_snapshot`, `hook_non_blocking_error`, `command_permissions`,
+  `hook_system_message` and rarer ones, which the model isn't sent.
+- **Requests** (from 2.1.322): an `api-request` entry per request, with `querySource` (`repl_main_thread` 17,089,
+  `repl_main_thread:outputStyle:custom` 4,944, `sdk` 2,082, `repl_main_thread:outputStyle:Explanatory` 76) and the
+  `shapeHash` of an `api-request-shape` entry, written once per new shape, whose `shape.system` holds the system
+  prompt's text blocks and `shape.tools` the full tool definitions. Of 24,093 turns on those versions, all but 93
+  have a request since the turn before; 173 requests are retries that got no turn of their own. Other entries
+  (`atis-latch`, `last-prompt`, `mode`, `ai-title`, `api-request-route`) often sit between a request and its
+  response, and so do pieces the request didn't send: rendered `total_tokens_reminder` attachments and queued
+  prompts, which go into the next one.
+- **Request blobs:** an `api-request` lists a `keep` count of the previous request's messages and a `tail` of
+  `api-request-blob` hashes for what's new; a blob is one message's content (the previous assistant message, hook
+  context, instructions, skill bodies, tool results), the same text the transcript holds as messages and rendered
+  attachments. Blobs are often absent (no blob for about half the requests that had new tool results), so the
+  footprint doesn't read them.
+- **Meta user entries** (`isMeta`, 1,405): `text.classify_user_entry` doesn't read these fields, so they're sorted
+  by them first: `isCompactSummary`; hook feedback (`hookText` 57, `hookFeedback` 23, `hookKinds` 8);
+  skill bodies (`sourceToolUseID` 315, every one naming a `Skill` call, and `invokedSkill` 35); messages from other
+  sessions (`origin` 364). The other 652 (local-command output and the like) carry none of them.
+- **Not measurable:** thinking blocks are redacted (`display: updates`: near-empty text, large signatures);
+  images and `document` blocks have no text size.
+- **Bytes per token:** over 6,246 turn-to-turn context deltas, the bytes the turn added (its rendered
+  attachments, user content and the previous assistant message, no thinking) divided by its token growth have a
+  median of 2.15 (quartiles 1.73-2.43). Thinking's tokens are in the growth but not in the bytes, so the true
+  ratio for measured text is somewhat higher; `footprint_bytes_per_token` defaults to 2.5.
+
 ## Schema versioning
 
 `session_index/sql/schema.sql` is the current schema. A new, empty database gets it
@@ -533,6 +576,55 @@ file is gone keeps its row and facts; a session rebuilt from its archive copy re
 Rows are never deleted. To go back to a release without A2, drop the table and run `DELETE FROM <table> WHERE
 session_id LIKE '%/%'` on each per-session table.
 
+### Turn — `session_turns`, PK `(session_id, turn)`
+
+New in A3 (schema step 18). One row per API call of a session or child (its owner key, as on **Subagent**): each
+distinct assistant message id with a `usage`, numbered 1, 2, … in transcript order. Streamed entries of one message
+count once; `<synthetic>` messages aren't turns.
+
+| Field | What it is |
+|---|---|
+| `turn`, `ts`, `model` | The turn's number, its first entry's time, and the model. |
+| `input_tokens`, `cache_read_tokens`, `cache_creation_tokens`, `output_tokens` | The message's `usage`. The first three sum to the turn's *context size*, which isn't stored. |
+
+A turn smaller than the one before is a drop (a compaction or the like); `sessions footprint` starts a new segment
+there.
+
+### Footprint piece — `session_footprint`, PK `(session_id, seq)`
+
+New in A3 (schema step 18). One row per thing the model was sent (**What the model is sent** above), in
+transcript order (`seq`, from 0), with the turn it first went into: the first turn after the first `api-request`
+after it, or, in a transcript with no requests, the first turn after it. A piece after the last turn isn't
+recorded. `size` is the UTF-8 length of the raw transcript text, measured before F1's search-text cleaning, so
+wrappers count. Indexed on `(kind, name)` for `sessions footprint --by`.
+
+| `kind` | What it is | `name` |
+|---|---|---|
+| `system` | The system prompt, at the first turn sent with a request shape, and again when it changes | none |
+| `tool_def` | One tool definition, at the first shape; later shapes add only new or changed tools | the tool |
+| `prompt` | A real user prompt, a slash command or an interrupt marker | none |
+| `tool_result` | A tool result | the tool its call named |
+| `mcp_result` | The result of an `mcp__` tool | the tool |
+| `skill` | A skill body: a meta entry with `invokedSkill` or `sourceToolUseID`, or user text `text.classify_user_entry` sorts as one | the skill, when the transcript names it |
+| `reminder` | A rendered non-hook attachment, or a `<system-reminder>` block cut out of user or tool-result text | the attachment type, or `inline` |
+| `hook` | Hook feedback (`hookText`, `hookKinds`, `hookFeedback`) or a rendered `hook_*` attachment | the hook event |
+| `compaction` | A compaction summary | none |
+| `assistant` | One assistant message's text and tool calls, sent with the next turn | none |
+| `other` | Other harness text: local-command output, task notifications, messages from other sessions (`origin`) | none |
+
+A meta user entry is sorted by its fields first (compaction, hook, skill, other), then by its text through
+`text.classify_user_entry`. Thinking, images, `document` blocks and attachments without `rendered` aren't measured.
+
+**The estimate.** Tokens are bytes over config `footprint_bytes_per_token` (default 2.5; the survey's median is
+2.15), computed when read, never stored, and rounded once per total, half up. Every estimated column is marked `~`.
+A turn's *unexplained growth* is its growth in context size minus the estimate of its pieces: thinking, images, and
+in transcripts without request shapes (before 2.1.322) the system prompt and tool definitions. A piece counts once,
+at the turn it was added, though every later request resends it until a compaction drops it.
+
+Lifecycle: snapshot per owner, like **Ordered event**: `write_snapshots` deletes and re-inserts both tables'
+rows inside the session's upsert. `footprint_shape.measure` builds them (a pure pass, invariant 4). To go back to
+a release without A3, drop both tables and set `PRAGMA user_version = 17`.
+
 ### Archived file — `archive_files`, PK `source_path`
 
 New in A1 (serves UC7), schema step 15. One row per source file the raw archive
@@ -659,8 +751,11 @@ Session 1 ──* Files touched   (snapshot, replaced on re-index)
 Session 1 ──* Activity by day (snapshot, replaced on re-index)
 Session 1 ──* Ordered event   (snapshot, replaced on re-index; ordered by seq)
 Session 1 ──1 SessionContent  (FTS projection, replaced on re-index)
+Session 1 ──* Turn            (snapshot, replaced on re-index; ordered by turn)
+Session 1 ──* Footprint piece (snapshot, replaced on re-index; ordered by seq, each at one Turn)
 Session 1 ──* Subagent        (snapshot, re-parsed with its session; Subagent *──0..1 Subagent via parent_agent_id)
-Subagent 1 ──* Tool, Agent, Skill, Model usage, Files touched, Activity by day, Ordered event, SessionContent
+Subagent 1 ──* Tool, Agent, Skill, Model usage, Files touched, Activity by day, Ordered event, Turn,
+               Footprint piece, SessionContent
                               (under its agent_key, the owner key; never counted as a session's)
 Session 1 ··* Archived file   (via file_path = source_path, no FK; written by copying, outlives the source)
 Session 1 ··* Format observation (as its sample_session_id, no FK; accumulating, outlives the session)
@@ -729,7 +824,8 @@ Format observation *··1 Format review (via kind, value, across every cc_versio
    stdlib, and `format_shape.py` only `records` and the stdlib. A2's `subagent_shape.py`
    (the parent's `Agent`/`Skill` calls, a child's metadata fields, prompt and ending) is a
    third pure module, importing only `records`, `text.py` and the stdlib; `subagent_index`
-   (A2 group 2) does its file reads. `search.py`,
+   (A2 group 2) does its file reads. A3's `footprint_shape.py` (`measure`, the turns and the
+   footprint pieces) is a fourth, importing only `records`, `text.py` and the stdlib. `search.py`,
    `analyzer.py`, `resume.py` and `cli.py` only ever query SQLite — except two display readers, `analyzer.extract_exchanges` (through
    `get_context`) and `resume.last_messages` (the resume card), which re-read a JSONL
    file, but only for display of an already-identified session, never to establish

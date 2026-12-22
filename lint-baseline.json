@@ -87,12 +87,6 @@
         "count": 3
       },
       {
-        "file": "session_index/cli_args.py",
-        "rule": "PLR0915",
-        "message": "Too many statements (129 > 35)",
-        "count": 1
-      },
-      {
         "file": "session_index/config.py",
         "rule": "ANN201",
         "message": "Missing return type annotation for public function `init_config`",
@@ -1737,7 +1731,7 @@
       {
         "file": "session_index/cli.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (698/500)",
+        "message": "Too many lines in module (702/500)",
         "count": 1
       },
       {
@@ -1755,7 +1749,7 @@
       {
         "file": "session_index/search.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (655/500)",
+        "message": "Too many lines in module (623/500)",
         "count": 1
       }
     ]

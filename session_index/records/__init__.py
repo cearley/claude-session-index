@@ -1,7 +1,7 @@
 """Typed records for query results, the checked row mapping, and closed string sets (docs/TYPES.md).
 
-Split by area (archive, args, base, format, search, analyzer, transcript, subagent, settings); every name is re-exported
-here, so callers write `records.X`.
+Split by area (archive, args, base, footprint, format, search, analyzer, transcript, subagent, settings); every
+name is re-exported here, so callers write `records.X`.
 Standard library only, so the script-mode import fallbacks keep working."""
 
 from .analyzer import (
@@ -37,6 +37,7 @@ from .args import (
     DoctorFormatArgs,
     FilesArgs,
     FindArgs,
+    FootprintArgs,
     FrictionArgs,
     IndexArgs,
     RecentArgs,
@@ -58,6 +59,20 @@ from .base import (
     check_columns,
     row_as,
     rows_as,
+)
+from .footprint import (
+    Footprint,
+    FootprintGrouping,
+    FootprintTotal,
+    Piece,
+    PieceGroup,
+    PieceKind,
+    PieceRow,
+    Segment,
+    SessionFootprint,
+    Turn,
+    TurnLine,
+    TurnRow,
 )
 from .format import DriftRow, FormatCoverage, FormatKind, FormatSighting, ObservationRow
 from .search import (
@@ -147,8 +162,12 @@ __all__ = [
     "FileTouch",
     "FilesArgs",
     "FindArgs",
+    "FootprintArgs",
     "FindSession",
     "FirstToolMiss",
+    "Footprint",
+    "FootprintGrouping",
+    "FootprintTotal",
     "FormatCoverage",
     "FormatKind",
     "FormatSighting",
@@ -166,6 +185,10 @@ __all__ = [
     "Overview",
     "ParsedChild",
     "ParsedSession",
+    "Piece",
+    "PieceGroup",
+    "PieceKind",
+    "PieceRow",
     "Priced",
     "ProjectTime",
     "PruneCandidate",
@@ -176,6 +199,8 @@ __all__ = [
     "SearchArgs",
     "SearchHit",
     "SearchSession",
+    "Segment",
+    "SessionFootprint",
     "SessionFile",
     "SessionHeader",
     "SkillSession",
@@ -198,6 +223,9 @@ __all__ = [
     "TopicEntry",
     "TopicsArgs",
     "TranscriptFacts",
+    "Turn",
+    "TurnLine",
+    "TurnRow",
     "args_as",
     "check_columns",
     "row_as",

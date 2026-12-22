@@ -24,7 +24,7 @@ You have access to a session index: a SQLite database with FTS5 full-text search
 
 ## Route the question
 
-Most questions fall into one of five use cases. Pick the matching route, run the command, then follow up with `sessions context` or `sessions resume` as needed.
+Most questions fall into one of six use cases. Pick the matching route, run the command, then follow up with `sessions context` or `sessions resume` as needed.
 
 | The user asks… | Use case | Start with |
 |---|---|---|
@@ -33,6 +33,7 @@ Most questions fall into one of five use cases. Pick the matching route, run the
 | "What have I been working on this week?", "any activity 05-11 through 05-17?", "hours per project for billing" | UC3: activity and time reporting | `sessions activity …` |
 | "Sessions where basic-memory wasn't consulted first", "churn when I used /doctor", "how did that /doctor session go?" | UC4: audit how sessions behaved | `sessions audit first-tool …`, `sessions friction …` |
 | "Where did we leave off on X?", "what did we do yesterday?", "last work week?" | UC5: pick up where you left off | `sessions resume --project .` |
+| "What filled my context?", "why did that session compact so early?", "which MCP server or skill eats the most context?" | UC6: what filled the context | `sessions footprint <id>`, `sessions footprint --by …` |
 
 ### UC1: find something Claude said or decided
 
@@ -129,7 +130,7 @@ sessions context <id-prefix>               # read the session, then judge it you
 
 **What did a session's subagents do?** `sessions agents <id-prefix>` lists them as a tree (each under the agent that started it) with type, task, tool calls, minutes, tokens and how each ended (`finished`, `stopped`, `failed`, `completion not observed`). Offer it when the user asks what agents, reviewers or teammates a session ran, why a session's token use was high, or which subagent failed; `sessions search agents` searches for the word.
 
-**Counting subagents' work.** `cost`, `friction`, `tools`, `skills`, `files` and `find --file` count only sessions' own transcripts by default. Add `--agents` to count each subagent's tokens, calls, file touches and signals as its session's (session counts, filters and `--by` buckets still go by the session). Use it when the question is about total work or spend ("how many tokens did I really use", "did anything touch this file"), and say which you ran. Time (`activity`, `analytics`) never counts subagents: their time overlaps the session's.
+**Counting subagents' work.** `cost`, `friction`, `tools`, `skills`, `files`, `footprint --by` and `find --file` count only sessions' own transcripts by default. Add `--agents` to count each subagent's tokens, calls, file touches and signals as its session's (session counts, filters and `--by` buckets still go by the session). Use it when the question is about total work or spend ("how many tokens did I really use", "did anything touch this file"), and say which you ran. Time (`activity`, `analytics`) never counts subagents: their time overlaps the session's.
 
 For order-of-events questions these don't cover, query `session_events` directly (see Raw SQL below).
 
@@ -144,6 +145,20 @@ sessions resume --project "time tracking" -n 5
 ```
 
 Each card shows the title, date, environment, active minutes, the last few user prompts, Claude's last reply, files touched, the latest compaction summary, and the exact command to resume. For "what did we do yesterday / last week" across all projects, use `sessions find --date <YYYY-MM-DD>` or `sessions activity --week --by day,project` (UC3), then `sessions resume --project <name>` on the projects that matter.
+
+### UC6: what filled the context
+
+**One session:** `sessions footprint <id-prefix>` lists turns (API calls) with context size, growth, the estimated growth its pieces don't explain, and the largest piece added; then the largest pieces per segment between compactions. By default it lists the 20 turns that grew most plus every drop; `--all` lists every turn, `--top N` sets pieces per segment.
+
+**Across sessions:** rank pieces by group, largest first:
+
+```bash
+sessions footprint --by tool --month      # --by kind | tool | mcp | skill | reminder | hook | tool_def
+sessions footprint --by mcp --days 30     # MCP results by server
+sessions footprint --by skill --agents    # subagents' pieces too, as their sessions'
+```
+
+When presenting, say three things the output also says: token columns marked `~` are estimates (bytes over `footprint_bytes_per_token`, default 2.5) while context sizes are exact; a piece counts once, when added, though every later request resends it until a compaction, so a 20k-token system prompt and tool definitions weigh more than one row suggests; and transcripts from before Claude Code 2.1.322 don't record the system prompt or tool definitions, so their growth shows as unexplained. A session indexed before the footprint existed shows none until re-indexed (`sessions index --session <id>`).
 
 ## Environments
 
@@ -235,6 +250,8 @@ sqlite3 ~/.session-index/sessions.db "<query>"
 | `session_activity` | Active minutes per session per local calendar day (`local_date`, `active_minutes`) |
 | `session_events` | Ordered event log: `seq` (order), `ts`, `kind` (`user`, `slash`, `interrupt`, `tool`, `agent`, `skill`, `compact`, `error`), `name`, `detail` (≤100 chars) |
 | `session_subagents` | One row per subagent transcript: `agent_key` (`<session_id>/<agent_id>`), `session_id`, `parent_agent_id`, `agent_type`, `team_name`, `description`, `prompt`, start/end, `active_minutes`, friction counts, `ended` |
+| `session_turns` | One row per API call (`turn`, from 1): `ts`, `model`, `input_tokens`, `cache_read_tokens`, `cache_creation_tokens` (their sum is the context size), `output_tokens` |
+| `session_footprint` | One row per piece the model was sent, in order (`seq`): the `turn` it went into, `kind` (`system`, `tool_def`, `prompt`, `tool_result`, `mcp_result`, `skill`, `reminder`, `hook`, `compaction`, `assistant`, `other`), `name`, `size` in bytes |
 | `session_content` | FTS5 full-text index, one row per `(session_id, role)`, `role` in `user`/`assistant`/`summary`; query with `MATCH` |
 | `format_observations` | Transcript-format values seen (`kind` in `type`/`subtype`/`block`/`field`, `value`), per `cc_version`, with `first_seen`, `last_seen` and `sample_session_id`; rows are never deleted |
 | `format_reviews` | Values acknowledged with `sessions doctor format --ack` (`kind`, `value`, `acked_at`), across every version |
@@ -263,6 +280,7 @@ GROUP BY 1 ORDER BY 2 DESC;
 sessions topics <id-prefix>        # topic timeline for one session
 sessions tools [name]              # top tools, or sessions that used one (--agents: subagents' calls too)
 sessions agents <id-prefix>        # a session's subagents as a tree
+sessions footprint <id-prefix>     # what filled a session's context (--by <group> across sessions)
 sessions stats                     # database overview
 sessions index                     # index new/changed sessions (runs automatically on first use)
 sessions index --session <id>      # re-index one session
@@ -271,7 +289,7 @@ sessions doctor format             # "has Claude Code's transcript format change
 
 `sessions doctor format` lists entry types, subtypes, content blocks and fields that the index has seen in transcripts but that aren't on its known list. Each value comes with the Claude Code version and date it first appeared and a sample session to open with `sessions context <sample>`. Don't run `--ack` on the user's behalf; acknowledging values is their call. Nothing announces new values, so when the user mentions upgrading Claude Code or odd parsing results, offer to run it.
 
-`recent`, `find`, search (`sessions "<query>"`), `files <path>`, `resume`, `analytics`, `activity`, `cost`, `friction`, `audit first-tool` and `report memory` all accept `--include-automated` to bring back the scratch, SDK and near-empty sessions they leave out by default.
+`recent`, `find`, search (`sessions "<query>"`), `files <path>`, `resume`, `analytics`, `activity`, `cost`, `friction`, `footprint --by`, `audit first-tool` and `report memory` all accept `--include-automated` to bring back the scratch, SDK and near-empty sessions they leave out by default.
 
 ## Installation
 
