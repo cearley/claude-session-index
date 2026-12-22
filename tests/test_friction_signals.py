@@ -19,7 +19,7 @@ were written; the fixtures are synthetic copies of those shapes:
 import sqlite3
 import sys
 
-from session_index import cli, parsing
+from session_index import cli, parsing, transcript_scan
 from session_index import config as config_module
 from session_index.search import SessionSearch
 from tests.conftest import copy_fixture, fixture_path, read_entries
@@ -245,3 +245,10 @@ def test_cli_friction_by_skill_and_days(indexer, project_dir, monkeypatch, capsy
     assert "/review" in capsys.readouterr().out
     _run_cli(monkeypatch, indexer.db_path, ["friction", "--days", "7"])
     assert capsys.readouterr().out == "No sessions in range.\n"
+
+
+def test_blocks_and_denials_count_as_tool_errors() -> None:
+    """A4 D2: relabelling happens after the counts, and a Stop hook's block is no tool result."""
+    facts, snapshots = transcript_scan.scan(read_entries(fixture_path("hooks-session")), PATTERNS, "t")
+    assert facts.tool_errors == 3
+    assert [h.kind.value for h in snapshots.guardrails] == ["hook_block", "denied", "hook_block"]

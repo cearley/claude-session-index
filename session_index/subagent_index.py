@@ -173,7 +173,7 @@ def _child(session_id: str, read: _Read, calls: Sequence[AgentCall], correction_
     )
     if read.entries is None or stat is None:
         return unreadable
-    facts, snapshots = transcript_scan.scan(read.entries, correction_patterns)
+    facts, snapshots = transcript_scan.scan(read.entries, correction_patterns, f"subagent {read.agent_id}")
     return dataclasses.replace(
         unreadable,
         prompt=subagent_shape.child_prompt(read.entries),

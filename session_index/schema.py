@@ -160,6 +160,8 @@ STEPS: tuple[Step, ...] = (
     Step(17, "session_subagents", sql_step("0017_session_subagents.sql")),
     # Doesn't defer, like 16 and 17: a pass without the tables would stamp sessions 18 with no footprints (A3 D1).
     Step(18, "context_footprint", sql_step("0018_context_footprint.sql")),
+    # Doesn't defer, like 16-18: a pass without the tables would stamp sessions 19 with no hooks (A4 D1).
+    Step(19, "hook_activity", sql_step("0019_hook_activity.sql")),
 )
 
 LATEST = STEPS[-1].version

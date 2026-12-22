@@ -30,6 +30,7 @@ def write_snapshots(conn: sqlite3.Connection, owner: str, data: Snapshots) -> No
     _write_activity(conn, owner, data)
     _write_events(conn, owner, data)
     _write_footprint(conn, owner, data)
+    _write_hooks(conn, owner, data)
     format_canary.record(conn, owner, data.sightings)
 
 
@@ -105,3 +106,43 @@ def _write_footprint(conn: sqlite3.Connection, sid: str, data: Snapshots) -> Non
     conn.execute(IndexerSQL.delete_footprint, (sid,))
     pieces = [(sid, seq, p.turn, p.kind.value, p.name, p.size) for seq, p in enumerate(data.footprint.pieces)]
     conn.executemany(IndexerSQL.insert_piece, pieces)
+
+
+def _write_hooks(conn: sqlite3.Connection, sid: str, data: Snapshots) -> None:
+    """Hook runs and guardrail hits (A4 D1), each in transcript order (`seq` from 0)."""
+    conn.execute(IndexerSQL.delete_hooks, (sid,))
+    runs = [
+        (
+            sid,
+            seq,
+            r.ts,
+            r.hook_event,
+            r.hook_name,
+            r.tool_use_id,
+            r.outcome.value,
+            r.command,
+            r.exit_code,
+            r.duration_ms,
+            r.message,
+        )
+        for seq, r in enumerate(data.hooks)
+    ]
+    conn.executemany(IndexerSQL.insert_hook, runs)
+    conn.execute(IndexerSQL.delete_guardrails, (sid,))
+    hits = [
+        (
+            sid,
+            seq,
+            h.event_seq,
+            h.ts,
+            h.kind.value,
+            h.hook_name,
+            h.command,
+            h.tool,
+            h.source.value if h.source else None,
+            h.followed_by.value if h.followed_by else None,
+            h.message,
+        )
+        for seq, h in enumerate(data.guardrails)
+    ]
+    conn.executemany(IndexerSQL.insert_guardrail, hits)

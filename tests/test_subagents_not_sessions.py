@@ -15,6 +15,7 @@ import pytest
 
 from session_index import cli
 from session_index.indexer import SessionIndexer
+from tests.test_hooks import add_hook_activity
 
 REPO = Path(__file__).parent.parent
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -61,6 +62,7 @@ def dbs(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
     shutil.copytree(FIXTURES / "subagents" / PROJECT, project)
     for fixture in FIXTURES.glob("*.jsonl"):
         shutil.copy(fixture, project / fixture.name)
+    add_hook_activity(project)
     paths = (root / "with.db", root / "without.db")
     for db in paths:
         idx = SessionIndexer(db_path=db, projects_dirs=[projects], archive_dir=root / f"{db.stem}-archive")
@@ -92,6 +94,8 @@ TABLES = (
     "session_events",
     "session_turns",
     "session_footprint",
+    "session_hooks",
+    "session_guardrails",
     "session_content",
 )
 

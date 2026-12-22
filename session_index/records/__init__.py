@@ -106,6 +106,7 @@ from .search import (
 from .settings import Config
 from .subagent import AgentCall, AgentEnd, AgentMeta, AgentRef, ChildBatch, ChildRow, ParsedChild, StoredChild
 from .transcript import (
+    API_ERROR_NAME,
     Event,
     EventKind,
     FileTouch,
@@ -117,6 +118,7 @@ from .transcript import (
 )
 
 __all__ = [
+    "API_ERROR_NAME",
     "DISPATCH_KEYS",
     "ActivityArgs",
     "ActivityDim",

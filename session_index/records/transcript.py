@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from .base import TextEnum
 from .footprint import Footprint
 from .format import FormatSighting
+from .hooks import GuardrailHit, HookRun
 from .subagent import AgentCall
 
 
@@ -35,6 +36,9 @@ class FileTouch:
     last_ts: str | None
 
 
+API_ERROR_NAME = "api_error"  # the name of an `error` event for an API-error reply, not a failed tool result
+
+
 class EventKind(TextEnum):
     """The kind of one `session_events` row; stored as its value."""
 
@@ -46,6 +50,8 @@ class EventKind(TextEnum):
     INTERRUPT = "interrupt"
     ERROR = "error"
     COMPACT = "compact"
+    HOOK_BLOCK = "hook_block"  # a failed tool result a hook blocked (A4)
+    DENIED = "denied"  # a failed tool result a permission check denied (A4)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -56,7 +62,7 @@ class Event:
     seq: int
     ts: str | None
     kind: EventKind
-    name: str | None  # tool/agent/skill/slash name, compaction trigger, or the failing tool; None if none
+    name: str | None  # tool/agent/skill/slash name, compaction trigger, blocking hook, or failing tool; None if none
     detail: str | None
 
 
@@ -125,6 +131,8 @@ class Snapshots:
     activity_by_day: dict[str, int]
     sightings: tuple[FormatSighting, ...]
     footprint: Footprint
+    hooks: tuple[HookRun, ...]
+    guardrails: tuple[GuardrailHit, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

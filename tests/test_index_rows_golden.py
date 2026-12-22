@@ -34,6 +34,8 @@ TABLES = (
     "session_events",
     "session_turns",
     "session_footprint",
+    "session_hooks",
+    "session_guardrails",
     "session_content",
 )
 VOLATILE = {"indexed_at", "last_modified", "file_hash", "machine", "id", "first_seen", "last_seen"}

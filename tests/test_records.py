@@ -408,7 +408,7 @@ def test_every_row_mapped_record_is_column_checked() -> None:
 # --- parsing.py's TranscriptFacts (D8) ----------------------------------------
 
 
-def test_event_kinds_are_the_eight_in_docs_order() -> None:
+def test_event_kinds_are_the_ten_in_docs_order() -> None:
     assert issubclass(records.EventKind, TextEnum)
     assert [k.value for k in records.EventKind] == [
         "tool",
@@ -419,6 +419,8 @@ def test_event_kinds_are_the_eight_in_docs_order() -> None:
         "interrupt",
         "error",
         "compact",
+        "hook_block",
+        "denied",
     ]
 
 

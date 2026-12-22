@@ -2,7 +2,7 @@
 alongside topic_capture.py's own tail-reader) for turning one session's raw
 JSONL entries into facts about that transcript.
 
-Imports only `text.py` (F1's shared cleaning module) and the stdlib -- never
+Imports only `text.py` (F1's shared cleaning module), `hook_shape.py`, `records` and the stdlib -- never
 `config`, `sqlite3`, or `indexer`. `idle_gap_minutes` is the one config value
 genuinely needed (for activity-by-day) and is passed in explicitly by the
 caller instead of being read from config here.
@@ -22,17 +22,20 @@ from pathlib import Path
 from typing import TypedDict, cast
 
 try:
+    from . import hook_shape
     from . import text as text_rules
-    from .records import Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
+    from .records import API_ERROR_NAME, Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
 except ImportError:
+    import hook_shape
     import text as text_rules
-    from records import Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
+    from records import API_ERROR_NAME, Event, EventKind, FileTouch, ModelUsage, TranscriptFacts
 
 # Bump whenever a parse's output changes in a way existing rows should pick up: a row stamped older is re-parsed
 # even when its file's hash hasn't changed (DOMAIN.md invariant 2). 15: project_id became the full git-root/cwd
 # path. 16: records format observations (A5 D7); scan_transcript's output is unchanged, so its re-parse rebuilt
 # every table as it was and observed each source and archive copy once. 17: subagents (A2 D6). 18: footprints (A3).
-PARSER_VERSION = 18
+# 19: hook runs and guardrail hits (A4).
+PARSER_VERSION = 19
 
 
 # First-line patterns that make bad auto-titles.
@@ -281,9 +284,6 @@ def _resolve_duration(start_time: str | None, end_time: str | None) -> int | Non
 
 
 _EVENT_DETAIL_CHARS = 100
-# `name` of the `error` event for an API-error placeholder reply, as opposed
-# to a failing tool result (named after its tool).
-_API_ERROR_NAME = "api_error"
 # First input key present wins as a tool event's `detail` -- a short hint at
 # what the call was about, not a dump of its arguments.
 _TOOL_DETAIL_KEYS = ("file_path", "notebook_path", "command", "pattern", "url", "query", "description")
@@ -316,7 +316,7 @@ def _extract_assistant_events(entry: dict, ts: str | None, events: list[Event], 
     placeholder reply. Records tool_use ids so a later failing tool_result
     can be named after the tool that failed."""
     if entry.get("isApiErrorMessage"):
-        _add_event(events, ts, EventKind.ERROR, _API_ERROR_NAME, entry.get("error"))
+        _add_event(events, ts, EventKind.ERROR, API_ERROR_NAME, entry.get("error"))
     msg_content = entry.get("message", {}).get("content", [])
     if not isinstance(msg_content, list):
         return
@@ -340,10 +340,9 @@ def _extract_user_events(entry: dict, ts: str | None, events: list[Event], tool_
     elif classified.kind == text_rules.EntryKind.INTERRUPT:
         _add_event(events, ts, EventKind.INTERRUPT, None, text_rules.extract_text_from_content(content))
     elif classified.kind == text_rules.EntryKind.TOOL_RESULT_ONLY:
-        for item in content:
-            if item.get("is_error") is True:
-                detail = text_rules.extract_text_from_content(item.get("content", ""))
-                _add_event(events, ts, EventKind.ERROR, tool_names.get(item.get("tool_use_id")), detail)
+        for item in hook_shape.failed_results(cast("dict[str, object]", entry)):
+            detail = text_rules.extract_text_from_content(item.get("content", ""))
+            _add_event(events, ts, EventKind.ERROR, tool_names.get(item.get("tool_use_id")), detail)
 
 
 def _extract_events(entry: dict, events: list[Event], tool_names: dict) -> None:
@@ -369,7 +368,7 @@ def _count_friction(events: list[Event], tools: dict) -> tuple[int, int, int]:
     `[Request interrupted by user for tool use]` entry (so an interrupt).
     API-error replies are `error` events too, but not tool errors."""
     interrupts = sum(1 for e in events if e.kind == EventKind.INTERRUPT)
-    tool_errors = sum(1 for e in events if e.kind == EventKind.ERROR and e.name != _API_ERROR_NAME)
+    tool_errors = sum(1 for e in events if e.kind == EventKind.ERROR and e.name != API_ERROR_NAME)
     return interrupts, tool_errors, tools.get("AskUserQuestion", 0)
 
 

@@ -124,6 +124,20 @@ DELETE FROM session_footprint WHERE session_id=?
 -- name: insert_piece
 INSERT INTO session_footprint (session_id, seq, turn, kind, name, size) VALUES (?, ?, ?, ?, ?, ?)
 
+-- name: delete_hooks
+DELETE FROM session_hooks WHERE session_id=?
+
+-- name: insert_hook
+INSERT INTO session_hooks (session_id, seq, ts, hook_event, hook_name, tool_use_id, outcome, command, exit_code,
+    duration_ms, message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+
+-- name: delete_guardrails
+DELETE FROM session_guardrails WHERE session_id=?
+
+-- name: insert_guardrail
+INSERT INTO session_guardrails (session_id, seq, event_seq, ts, kind, hook_name, command, tool, source, followed_by,
+    message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+
 -- name: backfill_existing
 SELECT file_hash, file_path, source_env, parser_version FROM sessions WHERE session_id=?
 

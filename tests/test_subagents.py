@@ -332,7 +332,7 @@ def test_other_readers_refuse_a_child_copy(indexer: SessionIndexer, tree: Path, 
 def test_upgrade_indexes_existing_children(indexer: SessionIndexer, tree: Path) -> None:
     """A DB last indexed at parser version 16 (no children yet) re-parses the unchanged session and indexes its
     children (A2 D6)."""
-    assert PARSER_VERSION == 18
+    assert PARSER_VERSION == 19
     for extra in tree.glob("agent-a[3-9]*"):
         extra.unlink()
     for extra in tree.glob("agent-aux-*"):

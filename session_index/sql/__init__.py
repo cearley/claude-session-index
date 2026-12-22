@@ -220,6 +220,10 @@ class IndexerSQL(Queries, file="indexer.sql"):
     insert_turn: str
     delete_footprint: str
     insert_piece: str
+    delete_hooks: str
+    insert_hook: str
+    delete_guardrails: str
+    insert_guardrail: str
     backfill_existing: str
     set_source_env: str
     incremental_existing: str

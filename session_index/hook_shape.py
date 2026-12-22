@@ -16,10 +16,32 @@ from typing import cast
 
 try:
     from . import text
-    from .records import DenialSource, FollowedBy, GuardrailHit, GuardrailKind, Guardrails, HookOutcome, HookRun
+    from .records import (
+        API_ERROR_NAME,
+        DenialSource,
+        Event,
+        EventKind,
+        FollowedBy,
+        GuardrailHit,
+        GuardrailKind,
+        Guardrails,
+        HookOutcome,
+        HookRun,
+    )
 except ImportError:
     import text
-    from records import DenialSource, FollowedBy, GuardrailHit, GuardrailKind, Guardrails, HookOutcome, HookRun
+    from records import (
+        API_ERROR_NAME,
+        DenialSource,
+        Event,
+        EventKind,
+        FollowedBy,
+        GuardrailHit,
+        GuardrailKind,
+        Guardrails,
+        HookOutcome,
+        HookRun,
+    )
 
 MESSAGE_CHARS = 500
 INT_DIGITS = 18  # what fits an SQLite integer; Python itself refuses to parse very long digit strings
@@ -368,3 +390,20 @@ def guardrails(entries: Sequence[_Entry], correction_patterns: Sequence[str]) ->
         failures=tuple(f.failure for f in found),
         failed_results=failures,
     )
+
+
+def relabel(events: Sequence[Event], found: Guardrails) -> tuple[tuple[Event, ...], tuple[GuardrailHit, ...]] | None:
+    """The event log with each hit result's `error` event made a `hook_block` or `denied` one, and the hits with their
+    `event_seq` (D2); None when the log doesn't have one `error` event per failed result, so they can't be matched."""
+    failures = [i for i, e in enumerate(events) if e.kind is EventKind.ERROR and e.name != API_ERROR_NAME]
+    if len(failures) != found.failed_results:
+        return None
+    log, hits = list(events), list(found.hits)
+    for position, failure in enumerate(found.failures):
+        if failure is None:
+            continue
+        hit, index = hits[position], failures[failure]
+        name = hit.hook_name if hit.kind is GuardrailKind.HOOK_BLOCK else hit.tool
+        log[index] = replace(log[index], kind=EventKind(hit.kind.value), name=name)
+        hits[position] = replace(hit, event_seq=log[index].seq)
+    return tuple(log), tuple(hits)

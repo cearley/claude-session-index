@@ -11,12 +11,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 try:
-    from . import config, footprint_shape, format_shape, parsing
+    from . import config, footprint_shape, format_shape, hook_shape, parsing
     from .records import Snapshots, TranscriptFacts
 except ImportError:
     import config
     import footprint_shape
     import format_shape
+    import hook_shape
     import parsing
     from records import Snapshots, TranscriptFacts
 
@@ -43,9 +44,13 @@ def read_entries(path: Path, label: str) -> list[dict[str, object]] | None:
     return entries
 
 
-def scan(entries: list[dict[str, object]], correction_patterns: Sequence[str]) -> tuple[TranscriptFacts, Snapshots]:
+def scan(
+    entries: list[dict[str, object]], correction_patterns: Sequence[str], label: str
+) -> tuple[TranscriptFacts, Snapshots]:
     """`scan_transcript`'s facts for `entries`, and the snapshot rows built from them. A bug in the scan propagates,
-    so it surfaces as a test failure instead of silently dropping the file from the index."""
+    so it surfaces as a test failure instead of silently dropping the file from the index. `label` names the
+    transcript in a warning. `facts.events` still has blocked and denied results as `error` events, which the friction
+    counts are made from; the snapshot's events have them relabelled (A4 D2)."""
     facts = parsing.scan_transcript(entries, config.get_idle_gap_minutes(), list(correction_patterns))
 
     # User prompts, truncated to avoid huge entries.
@@ -58,6 +63,12 @@ def scan(entries: list[dict[str, object]], correction_patterns: Sequence[str]) -
     if len(fts_assistant_content) > assistant_cap:
         fts_assistant_content = fts_assistant_content[-assistant_cap:]
 
+    guardrails = hook_shape.guardrails(entries, correction_patterns)
+    relabelled = hook_shape.relabel(facts.events, guardrails)
+    if relabelled is None:
+        print(f"Hook blocks not matched to events in {label}; they stay `error` events", file=sys.stderr)
+    events, hits = relabelled or (facts.events, guardrails.hits)
+
     snapshots = Snapshots(
         tools=facts.tools,
         agents=facts.agents,
@@ -68,9 +79,11 @@ def scan(entries: list[dict[str, object]], correction_patterns: Sequence[str]) -
         # Compaction summaries, full text (not the 120-char topic preview).
         fts_summary_content="\n".join(facts.summaries),
         files=facts.files,
-        events=facts.events,
+        events=events,
         activity_by_day=facts.activity_by_day,
         sightings=format_shape.observe(entries, facts.cc_version, facts.start_time),
         footprint=footprint_shape.measure(entries),
+        hooks=hook_shape.runs(entries),
+        guardrails=hits,
     )
     return facts, snapshots

@@ -205,7 +205,7 @@ class SessionIndexer:
         entries = transcript_scan.read_entries(session_path, session_id)
         if entries is None:
             return None
-        facts, snapshots = transcript_scan.scan(entries, self.correction_patterns)
+        facts, snapshots = transcript_scan.scan(entries, self.correction_patterns, session_id)
 
         project_id, project_display = self._resolve_project_display(
             facts.cwd, project_dir, _stored_project_id(self.db, session_id)

@@ -108,6 +108,11 @@
    "session_id": "multi-cwd-session"
   },
   {
+   "active_minutes": 12,
+   "local_date": "2026-12-01",
+   "session_id": "hooks-session"
+  },
+  {
    "active_minutes": 16,
    "local_date": "2026-07-01",
    "session_id": "events-session"
@@ -377,6 +382,11 @@
    "session_id": "files-touched-session"
   },
   {
+   "content": "Update the widget config and run the tests.\nGo on, use Edit.",
+   "role": "user",
+   "session_id": "hooks-session"
+  },
+  {
    "content": "What year is it?",
    "role": "user",
    "session_id": "trivial-no-edits-session"
@@ -419,6 +429,14 @@
    "seq": 9,
    "session_id": "events-session",
    "ts": "2026-07-01T09:15:00.000Z"
+  },
+  {
+   "detail": "/Users/testuser/work/demo-project/config.json",
+   "kind": "tool",
+   "name": "Edit",
+   "seq": 5,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:07:00.000Z"
   },
   {
    "detail": "/Users/testuser/work/demo-project/login.py",
@@ -565,6 +583,14 @@
    "ts": "2026-02-10T09:03:00.000Z"
   },
   {
+   "detail": "Exit code 1\n1 failed",
+   "kind": "error",
+   "name": "Bash",
+   "seq": 8,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:11:00.000Z"
+  },
+  {
    "detail": "File does not exist.",
    "kind": "error",
    "name": "Read",
@@ -579,6 +605,14 @@
    "seq": 0,
    "session_id": "missing-subagent-type-session",
    "ts": "2026-07-01T00:00:00.000Z"
+  },
+  {
+   "detail": "Go on, use Edit.",
+   "kind": "user",
+   "name": null,
+   "seq": 4,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:06:00.000Z"
   },
   {
    "detail": "Great, now also add rate limiting.",
@@ -701,6 +735,14 @@
    "ts": "2026-05-01T09:01:00.000Z"
   },
   {
+   "detail": "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Scope].",
+   "kind": "denied",
+   "name": "Edit",
+   "seq": 6,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:08:00.000Z"
+  },
+  {
    "detail": "Please fix the login redirect bug in the demo app.",
    "kind": "user",
    "name": null,
@@ -715,6 +757,14 @@
    "seq": 0,
    "session_id": "basic-session",
    "ts": "2026-01-15T10:00:00.000Z"
+  },
+  {
+   "detail": "PreToolUse:Bash hook error: [bash \"json-guard.sh\"]: BLOCKED: use the Edit tool",
+   "kind": "hook_block",
+   "name": "PreToolUse:Bash",
+   "seq": 2,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:04:00.000Z"
   },
   {
    "detail": "Quick detour to check the archived copy for comparison.",
@@ -806,7 +856,7 @@
   },
   {
    "detail": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file",
-   "kind": "error",
+   "kind": "denied",
    "name": "Edit",
    "seq": 4,
    "session_id": "tool-error-session",
@@ -819,6 +869,14 @@
    "seq": 0,
    "session_id": "files-touched-session",
    "ts": "2026-03-01T09:00:00.000Z"
+  },
+  {
+   "detail": "Update the widget config and run the tests.",
+   "kind": "user",
+   "name": null,
+   "seq": 0,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:01:00.000Z"
   },
   {
    "detail": "What year is it?",
@@ -851,6 +909,14 @@
    "seq": 2,
    "session_id": "noise-session",
    "ts": "2026-05-01T09:00:40.000Z"
+  },
+  {
+   "detail": "[Request interrupted by user]",
+   "kind": "interrupt",
+   "name": null,
+   "seq": 3,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:05:00.000Z"
   },
   {
    "detail": "[Request interrupted by user]",
@@ -971,6 +1037,22 @@
    "seq": 1,
    "session_id": "tool-error-session",
    "ts": "2026-02-10T09:02:00.000Z"
+  },
+  {
+   "detail": "pytest -q",
+   "kind": "tool",
+   "name": "Bash",
+   "seq": 7,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:09:00.000Z"
+  },
+  {
+   "detail": "sed -i s/a/b/ config.json",
+   "kind": "tool",
+   "name": "Bash",
+   "seq": 1,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:02:00.000Z"
   },
   {
    "detail": null,
@@ -1114,6 +1196,15 @@
    "session_id": "events-session"
   },
   {
+   "count": 1,
+   "first_ts": "2026-12-01T09:07:00.000Z",
+   "last_ts": "2026-12-01T09:07:00.000Z",
+   "op": "Edit",
+   "path": "/Users/testuser/work/demo-project/config.json",
+   "rel_path": "config.json",
+   "session_id": "hooks-session"
+  },
+  {
    "count": 2,
    "first_ts": "2026-03-01T09:00:10.000Z",
    "last_ts": "2026-03-01T09:00:15.000Z",
@@ -1178,6 +1269,14 @@
    "seq": 1,
    "session_id": "files-touched-session",
    "size": 91,
+   "turn": 2
+  },
+  {
+   "kind": "assistant",
+   "name": null,
+   "seq": 1,
+   "session_id": "hooks-session",
+   "size": 43,
    "turn": 2
   },
   {
@@ -1351,6 +1450,14 @@
   {
    "kind": "assistant",
    "name": null,
+   "seq": 5,
+   "session_id": "hooks-session",
+   "size": 65,
+   "turn": 3
+  },
+  {
+   "kind": "assistant",
+   "name": null,
    "seq": 6,
    "session_id": "events-session",
    "size": 47,
@@ -1490,6 +1597,14 @@
    "seq": 0,
    "session_id": "format_drift",
    "size": 25,
+   "turn": 1
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 0,
+   "session_id": "hooks-session",
+   "size": 43,
    "turn": 1
   },
   {
@@ -1664,6 +1779,14 @@
    "kind": "prompt",
    "name": null,
    "seq": 3,
+   "session_id": "hooks-session",
+   "size": 29,
+   "turn": 2
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 3,
    "session_id": "interrupt-session",
    "size": 29,
    "turn": 2
@@ -1683,6 +1806,14 @@
    "session_id": "correction-session",
    "size": 53,
    "turn": 3
+  },
+  {
+   "kind": "prompt",
+   "name": null,
+   "seq": 4,
+   "session_id": "hooks-session",
+   "size": 16,
+   "turn": 2
   },
   {
    "kind": "prompt",
@@ -1800,6 +1931,14 @@
    "kind": "tool_result",
    "name": "Bash",
    "seq": 2,
+   "session_id": "hooks-session",
+   "size": 78,
+   "turn": 2
+  },
+  {
+   "kind": "tool_result",
+   "name": "Bash",
+   "seq": 2,
    "session_id": "tool-error-session",
    "size": 20,
    "turn": 2
@@ -1835,6 +1974,14 @@
    "session_id": "files-touched-session",
    "size": 6,
    "turn": 4
+  },
+  {
+   "kind": "tool_result",
+   "name": "Edit",
+   "seq": 6,
+   "session_id": "hooks-session",
+   "size": 95,
+   "turn": 3
   },
   {
    "kind": "tool_result",
@@ -1875,6 +2022,114 @@
    "session_id": "events-session",
    "size": 6,
    "turn": 4
+  }
+ ],
+ "session_guardrails": [
+  {
+   "command": "bash \"json-guard.sh\"",
+   "event_seq": 2,
+   "followed_by": "interrupt",
+   "hook_name": "PreToolUse:Bash",
+   "kind": "hook_block",
+   "message": "PreToolUse:Bash hook error: [bash \"json-guard.sh\"]: BLOCKED: use the Edit tool",
+   "seq": 0,
+   "session_id": "hooks-session",
+   "source": null,
+   "tool": "Bash",
+   "ts": "2026-12-01T09:04:00.000Z"
+  },
+  {
+   "command": "stop-gate.sh",
+   "event_seq": null,
+   "followed_by": null,
+   "hook_name": "Stop",
+   "kind": "hook_block",
+   "message": "Run the tests first",
+   "seq": 2,
+   "session_id": "hooks-session",
+   "source": null,
+   "tool": null,
+   "ts": "2026-12-01T09:12:00.000Z"
+  },
+  {
+   "command": null,
+   "event_seq": 4,
+   "followed_by": null,
+   "hook_name": null,
+   "kind": "denied",
+   "message": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.",
+   "seq": 0,
+   "session_id": "tool-error-session",
+   "source": "user",
+   "tool": "Edit",
+   "ts": "2026-02-10T09:05:00.000Z"
+  },
+  {
+   "command": null,
+   "event_seq": 6,
+   "followed_by": null,
+   "hook_name": null,
+   "kind": "denied",
+   "message": "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Scope].",
+   "seq": 1,
+   "session_id": "hooks-session",
+   "source": "classifier",
+   "tool": "Edit",
+   "ts": "2026-12-01T09:08:00.000Z"
+  }
+ ],
+ "session_hooks": [
+  {
+   "command": "log-call.sh",
+   "duration_ms": 12,
+   "exit_code": 0,
+   "hook_event": "PreToolUse",
+   "hook_name": "PreToolUse:Bash",
+   "message": null,
+   "outcome": "ran",
+   "seq": 0,
+   "session_id": "hooks-session",
+   "tool_use_id": "toolu_h1",
+   "ts": "2026-12-01T09:03:00.000Z"
+  },
+  {
+   "command": "missing.sh",
+   "duration_ms": 7,
+   "exit_code": 127,
+   "hook_event": "PostToolUse",
+   "hook_name": "PostToolUse:Bash",
+   "message": "Failed with non-blocking status code: no such file",
+   "outcome": "error",
+   "seq": 1,
+   "session_id": "hooks-session",
+   "tool_use_id": "toolu_h3",
+   "ts": "2026-12-01T09:10:00.000Z"
+  },
+  {
+   "command": "notify.sh",
+   "duration_ms": 5,
+   "exit_code": null,
+   "hook_event": "Stop",
+   "hook_name": "Stop",
+   "message": null,
+   "outcome": "ran",
+   "seq": 3,
+   "session_id": "hooks-session",
+   "tool_use_id": "stop-1",
+   "ts": "2026-12-01T09:13:00.000Z"
+  },
+  {
+   "command": "stop-gate.sh",
+   "duration_ms": null,
+   "exit_code": null,
+   "hook_event": "Stop",
+   "hook_name": "Stop",
+   "message": "Run the tests first",
+   "outcome": "blocked",
+   "seq": 2,
+   "session_id": "hooks-session",
+   "tool_use_id": "stop-1",
+   "ts": "2026-12-01T09:12:00.000Z"
   }
  ],
  "session_models": [
@@ -1958,6 +2213,15 @@
    "model": "claude-sonnet-5-20261001",
    "output_tokens": 10,
    "session_id": "ask-user-question-session"
+  },
+  {
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "input_tokens": 15,
+   "messages": 3,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 15,
+   "session_id": "hooks-session"
   },
   {
    "cache_creation_input_tokens": 0,
@@ -2225,6 +2489,16 @@
   {
    "session_id": "files-touched-session",
    "tool_name": "Write",
+   "use_count": 1
+  },
+  {
+   "session_id": "hooks-session",
+   "tool_name": "Bash",
+   "use_count": 2
+  },
+  {
+   "session_id": "hooks-session",
+   "tool_name": "Edit",
    "use_count": 1
   },
   {
@@ -2728,6 +3002,36 @@
    "input_tokens": 5,
    "model": "claude-sonnet-5-20261001",
    "output_tokens": 5,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:02:00.000Z",
+   "turn": 1
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:07:00.000Z",
+   "turn": 2
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
+   "session_id": "hooks-session",
+   "ts": "2026-12-01T09:09:00.000Z",
+   "turn": 3
+  },
+  {
+   "cache_creation_tokens": 0,
+   "cache_read_tokens": 0,
+   "input_tokens": 5,
+   "model": "claude-sonnet-5-20261001",
+   "output_tokens": 5,
    "session_id": "interrupt-session",
    "ts": "2026-02-10T09:02:00.000Z",
    "turn": 1
@@ -2855,7 +3159,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/business/time-tracking",
    "project_name": "-Users-testuser-work-golden",
@@ -2888,7 +3192,7 @@
    "is_automated": 0,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -2921,7 +3225,7 @@
    "is_automated": 1,
    "message_count": 5,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -2954,7 +3258,7 @@
    "is_automated": 0,
    "message_count": 9,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -2987,7 +3291,7 @@
    "is_automated": 1,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3020,7 +3324,7 @@
    "is_automated": 0,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3053,7 +3357,7 @@
    "is_automated": 1,
    "message_count": 4,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3086,7 +3390,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3119,7 +3423,7 @@
    "is_automated": 0,
    "message_count": 5,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3152,7 +3456,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3185,7 +3489,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3218,7 +3522,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/time-tracking",
    "project_name": "-Users-testuser-work-golden",
@@ -3251,7 +3555,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/private/tmp/plugin-test-run-42",
    "project_name": "-Users-testuser-work-golden",
@@ -3284,7 +3588,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3317,7 +3621,7 @@
    "is_automated": 1,
    "message_count": 2,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3350,7 +3654,7 @@
    "is_automated": 0,
    "message_count": 11,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3383,7 +3687,7 @@
    "is_automated": 0,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/widget-app",
    "project_name": "-Users-testuser-work-golden",
@@ -3394,6 +3698,39 @@
    "title": "Let's start on the widget refactor.",
    "title_display": "Let's start on the widget refactor.",
    "tool_errors": 0
+  },
+  {
+   "active_days": 1,
+   "active_minutes": 12,
+   "ask_user_questions": 0,
+   "cc_version": "2.1.353",
+   "client": "Personal",
+   "compaction_count": 0,
+   "corrections": 0,
+   "cwd": "/Users/testuser/work/demo-project",
+   "duration_minutes": 12,
+   "end_time": "2026-12-01T09:13:00.000Z",
+   "entrypoint": "cli",
+   "exchange_count": 2,
+   "file_path": "<TMP>/projects/-Users-testuser-work-golden/hooks-session.jsonl",
+   "file_size": 6944,
+   "git_branch": "main",
+   "has_compaction": 0,
+   "interrupts": 1,
+   "is_automated": 0,
+   "message_count": 9,
+   "model": "claude-sonnet-5-20261001",
+   "parser_version": 19,
+   "project": "-Users-testuser-work-golden",
+   "project_id": "/users/testuser/work/demo-project",
+   "project_name": "-Users-testuser-work-golden",
+   "session_id": "hooks-session",
+   "source_env": "<TMP>/projects",
+   "start_time": "2026-12-01T09:01:00.000Z",
+   "tags": null,
+   "title": "Update the widget config and run the tests.",
+   "title_display": "Update the widget config and run the tests.",
+   "tool_errors": 3
   },
   {
    "active_days": 1,
@@ -3416,7 +3753,7 @@
    "is_automated": 0,
    "message_count": 16,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3449,7 +3786,7 @@
    "is_automated": 0,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3482,7 +3819,7 @@
    "is_automated": 0,
    "message_count": 6,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3515,7 +3852,7 @@
    "is_automated": 0,
    "message_count": 7,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3548,7 +3885,7 @@
    "is_automated": 0,
    "message_count": 10,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",
@@ -3581,7 +3918,7 @@
    "is_automated": 0,
    "message_count": 10,
    "model": "claude-sonnet-5-20261001",
-   "parser_version": 18,
+   "parser_version": 19,
    "project": "-Users-testuser-work-golden",
    "project_id": "/users/testuser/work/demo-project",
    "project_name": "-Users-testuser-work-golden",

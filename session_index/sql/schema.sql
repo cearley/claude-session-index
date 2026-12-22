@@ -186,6 +186,38 @@ CREATE TABLE format_reviews (
     PRIMARY KEY (kind, value)
 );
 
+CREATE TABLE session_hooks (
+    session_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    ts TEXT,
+    hook_event TEXT NOT NULL,
+    hook_name TEXT NOT NULL,
+    tool_use_id TEXT,
+    outcome TEXT NOT NULL,
+    command TEXT,
+    exit_code INTEGER,
+    duration_ms INTEGER,
+    message TEXT,
+    PRIMARY KEY (session_id, seq),
+    FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+);
+
+CREATE TABLE session_guardrails (
+    session_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    event_seq INTEGER,
+    ts TEXT,
+    kind TEXT NOT NULL,
+    hook_name TEXT,
+    command TEXT,
+    tool TEXT,
+    source TEXT,
+    followed_by TEXT,
+    message TEXT,
+    PRIMARY KEY (session_id, seq),
+    FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+);
+
 CREATE TABLE session_subagents (
     agent_key TEXT PRIMARY KEY,
     session_id TEXT NOT NULL,
@@ -217,6 +249,7 @@ CREATE INDEX idx_subagents_session ON session_subagents(session_id);
 CREATE INDEX idx_activity_date ON session_activity(local_date);
 CREATE INDEX idx_events_kind_name ON session_events(kind, name);
 CREATE INDEX idx_footprint_kind_name ON session_footprint(kind, name);
+CREATE INDEX idx_hooks_name ON session_hooks(hook_name);
 CREATE INDEX idx_sessions_project ON sessions(project);
 CREATE INDEX idx_sessions_client ON sessions(client);
 CREATE INDEX idx_sessions_start ON sessions(start_time);

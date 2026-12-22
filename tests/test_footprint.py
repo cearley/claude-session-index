@@ -94,7 +94,7 @@ def test_upgrade_records_footprints(tmp_path: Path, projects_root: Path, archive
     try:
         assert idx.index_incremental()["indexed"] == 2
         versions = idx.conn.execute("SELECT parser_version FROM sessions").fetchall()
-        assert [v[0] for v in versions] == [PARSER_VERSION, PARSER_VERSION] == [18, 18]
+        assert [v[0] for v in versions] == [PARSER_VERSION, PARSER_VERSION]
         for owner in (SESSION, CHILD, "events-session"):
             assert _count(idx.conn, "session_turns", owner) > 0, owner
     finally:

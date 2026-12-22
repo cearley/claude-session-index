@@ -57,24 +57,24 @@ stops and the question goes back to the user.
 
 ## 3. Events and storage (commit 3, `feat:`)
 
-- [ ] 3.1 Add `HOOK_BLOCK` and `DENIED` to `EventKind`, `hook_shape.relabel`, its call in `transcript_scan.scan`,
+- [x] 3.1 Add `HOOK_BLOCK` and `DENIED` to `EventKind`, `hook_shape.relabel`, its call in `transcript_scan.scan`,
   and `parsing._extract_user_events` calling `hook_shape.failed_results` (D2). Verify the event-log-audit delta's
   scenarios in `tests/test_session_events.py` (through `scan`), the usage-signals delta's scenario in
   `tests/test_friction_signals.py`, the mismatch case (events left as they are, NULL `event_seq`, one warning, the
   session indexed), that `parsing.py` didn't grow, and that every existing event and friction test passes unchanged.
   `tests/test_records.py`'s exact `EventKind` list gains the two kinds; name it in the commit.
-- [ ] 3.2 Add schema step 19 (`sql/migrations/0019_hook_activity.sql`, not deferred) and the two tables in
+- [x] 3.2 Add schema step 19 (`sql/migrations/0019_hook_activity.sql`, not deferred) and the two tables in
   `schema.sql` (D1). Verify `tests/test_schema_migrations.py`'s fresh-DB-equals-migrated-DB and step-order checks
   pass, with its `LATEST == 18` assertion changed to 19 and a step-19 test like the step-18 one.
-- [ ] 3.3 Put `runs` and `guardrails` on `Snapshots` in `transcript_scan.scan`, and write both tables in
+- [x] 3.3 Put `runs` and `guardrails` on `Snapshots` in `transcript_scan.scan`, and write both tables in
   `index_writers.write_snapshots`, with the delete and insert queries in `sql/indexer.sql` (D1, D2). Verify: a fixture
   session and its child have runs and hits under their own keys, each hit's `event_seq` is the seq of a `hook_block`
   or `denied` event, and a re-index replaces rather than duplicates them. Add the two tables to the table lists of
   `tests/test_index_rows_golden.py` (regenerating `index_rows_golden.json`), `tests/test_subagents_not_sessions.py`
   and the session-archive "rows in every table equal" test, and check each still passes.
-- [ ] 3.4 Bump `PARSER_VERSION` to 19. Verify the session-indexing delta's scenario
+- [x] 3.4 Bump `PARSER_VERSION` to 19. Verify the session-indexing delta's scenario
   (`tests/test_hooks.py::test_upgrade_records_hooks`) and that the existing parser-version tests pass.
-- [ ] 3.5 Friction and events on real transcripts: copy the live projects dirs to a tmp dir, and index the copy into
+- [x] 3.5 Friction and events on real transcripts: copy the live projects dirs to a tmp dir, and index the copy into
   two tmp DBs (every `SESSION_INDEX_*` path a tmp path), one from a worktree of the commit before group 3 and one from
   this commit. Verify with a script: every session's and child's interrupts, tool errors, AskUserQuestion calls and
   corrections are equal; the events are equal except `error` → `hook_block`/`denied` relabels, each of which has a

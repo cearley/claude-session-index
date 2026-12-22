@@ -800,7 +800,7 @@
         "file": "session_index/parsing.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"content\" in function \"extract_text_from_content\"",
-        "count": 3
+        "count": 2
       },
       {
         "file": "session_index/parsing.py",
@@ -836,7 +836,7 @@
         "file": "session_index/parsing.py",
         "rule": "reportUnknownArgumentType",
         "message": "Argument type is unknown Argument corresponds to parameter \"key\" in function \"get\"",
-        "count": 7
+        "count": 6
       },
       {
         "file": "session_index/parsing.py",
@@ -914,7 +914,7 @@
         "file": "session_index/parsing.py",
         "rule": "reportUnknownMemberType",
         "message": "Type of \"get\" is unknown",
-        "count": 12
+        "count": 9
       },
       {
         "file": "session_index/parsing.py",
@@ -1232,7 +1232,7 @@
         "file": "session_index/parsing.py",
         "rule": "reportUnknownVariableType",
         "message": "Type of \"item\" is unknown",
-        "count": 4
+        "count": 3
       },
       {
         "file": "session_index/parsing.py",
@@ -1623,7 +1623,7 @@
       {
         "file": "session_index/parsing.py",
         "rule": "C0302 too-many-lines",
-        "message": "Too many lines in module (558/500)",
+        "message": "Too many lines in module (557/500)",
         "count": 1
       },
       {

@@ -84,7 +84,7 @@ def test_fixtures_cover_every_pre_a0_schema_state():
 
 
 def test_fresh_db_is_at_latest_version(indexer):
-    assert schema.LATEST == 18
+    assert schema.LATEST == 19
     assert _user_version(indexer.conn) == schema.LATEST
 
 
@@ -438,6 +438,8 @@ def _at_step_16(db, projects_root):
     idx.conn.execute("DROP TABLE session_subagents")
     idx.conn.execute("DROP TABLE session_turns")
     idx.conn.execute("DROP TABLE session_footprint")
+    idx.conn.execute("DROP TABLE session_hooks")
+    idx.conn.execute("DROP TABLE session_guardrails")
     idx.conn.execute("PRAGMA user_version = 16")
     idx.conn.commit()
     idx.close()
@@ -469,6 +471,8 @@ def _at_step_17(db, projects_root):
     idx.conn.execute("INSERT INTO session_tools (session_id, tool_name, use_count) VALUES ('kept', 'Read', 2)")
     idx.conn.execute("DROP TABLE session_turns")
     idx.conn.execute("DROP TABLE session_footprint")
+    idx.conn.execute("DROP TABLE session_hooks")
+    idx.conn.execute("DROP TABLE session_guardrails")
     idx.conn.execute("PRAGMA user_version = 17")
     idx.conn.commit()
     idx.close()
@@ -480,7 +484,7 @@ def test_context_footprint_step_adds_the_tables_and_keeps_rows(tmp_path, project
     _at_step_17(db, projects_root)
     idx = _open(db, projects_root)
     try:
-        assert _user_version(idx.conn) == 18
+        assert _user_version(idx.conn) == schema.LATEST
         assert signature(idx.conn) == fresh_signature
         indexes = [r[1] for r in idx.conn.execute("PRAGMA index_list(session_footprint)")]
         assert "idx_footprint_kind_name" in indexes
@@ -493,6 +497,42 @@ def test_context_footprint_step_adds_the_tables_and_keeps_rows(tmp_path, project
 
 def test_context_footprint_step_does_not_defer() -> None:
     step = next(s for s in schema.STEPS if s.version == 18)
+    assert not step.defers_on_lock
+
+
+def _at_step_18(db, projects_root):
+    """A DB as a step-18 release left it: one session with a tool row, no hook tables."""
+    idx = _open(db, projects_root)
+    idx.conn.execute(
+        "INSERT INTO sessions (session_id, project, file_path, indexed_at) VALUES ('kept', 'demo', '/x.jsonl', 'now')"
+    )
+    idx.conn.execute("INSERT INTO session_tools (session_id, tool_name, use_count) VALUES ('kept', 'Read', 2)")
+    idx.conn.execute("DROP TABLE session_hooks")
+    idx.conn.execute("DROP TABLE session_guardrails")
+    idx.conn.execute("PRAGMA user_version = 18")
+    idx.conn.commit()
+    idx.close()
+
+
+def test_hook_activity_step_adds_the_tables_and_keeps_rows(tmp_path, projects_root, fresh_signature):
+    """Step 19 (A4 D1): a DB at version 18 gains session_hooks, its index and session_guardrails; rows stay."""
+    db = tmp_path / "s.db"
+    _at_step_18(db, projects_root)
+    idx = _open(db, projects_root)
+    try:
+        assert _user_version(idx.conn) == 19
+        assert signature(idx.conn) == fresh_signature
+        indexes = [r[1] for r in idx.conn.execute("PRAGMA index_list(session_hooks)")]
+        assert "idx_hooks_name" in indexes
+        assert [tuple(r) for r in idx.conn.execute("SELECT session_id, tool_name, use_count FROM session_tools")] == [
+            ("kept", "Read", 2)
+        ]
+    finally:
+        idx.close()
+
+
+def test_hook_activity_step_does_not_defer() -> None:
+    step = next(s for s in schema.STEPS if s.version == 19)
     assert not step.defers_on_lock
 
 

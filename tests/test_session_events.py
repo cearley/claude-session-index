@@ -4,7 +4,7 @@
 import json
 import sys
 
-from session_index import cli
+from session_index import cli, transcript_scan
 from session_index.parsing import scan_transcript
 from session_index.records import Event
 from session_index.search import SessionSearch
@@ -19,6 +19,11 @@ def events_of(name: str) -> tuple[Event, ...]:
 
 def by_kind(events: tuple[Event, ...], kind: str) -> list[Event]:
     return [e for e in events if e.kind == kind]
+
+
+def labelled(entries: list[dict[str, object]]) -> tuple[Event, ...]:
+    """The stored event log: the scan's, with blocked and denied results relabelled (A4 D2)."""
+    return transcript_scan.scan(entries, (), "t")[1].events
 
 
 # -- extraction, one test per kind ---------------------------------------------
@@ -286,3 +291,70 @@ def test_audit_cli(indexer, project_dir, monkeypatch, capsys):
     assert "1 sessions without 'basic-memory' in their first 2 tool calls" in out
     assert "◆ late" in out
     assert "early" not in out
+
+
+# -- hook blocks and denials (A4 D2) -------------------------------------------
+
+
+def test_hook_blocked_result_is_a_hook_block_event() -> None:
+    entries = read_entries(fixture_path("hooks-session"))
+    [event] = by_kind(labelled(entries), "hook_block")
+    assert event.name == "PreToolUse:Bash"
+    assert event.detail == 'PreToolUse:Bash hook error: [bash "json-guard.sh"]: BLOCKED: use the Edit tool'
+    [error] = by_kind(labelled(entries), "error")
+    assert (error.name, error.detail) == ("Bash", "Exit code 1\n1 failed")
+
+
+def test_denied_result_is_a_denied_event() -> None:
+    [event] = by_kind(labelled(read_entries(fixture_path("hooks-session"))), "denied")
+    assert event.name == "Edit"
+    assert event.detail is not None
+    assert event.detail.startswith("Permission for this action was denied by the Claude Code auto mode")
+
+
+def test_only_kind_and_name_change() -> None:
+    entries = read_entries(fixture_path("hooks-session"))
+    before = scan_transcript(entries, IDLE_GAP_MINUTES).events
+    after = labelled(entries)
+    assert [(e.seq, e.ts, e.detail) for e in after] == [(e.seq, e.ts, e.detail) for e in before]
+    changed = [(b.kind.value, a.kind.value) for b, a in zip(before, after, strict=True) if a != b]
+    assert changed == [("error", "hook_block"), ("error", "denied")]
+
+
+def _user(content: list[dict[str, object]]) -> dict[str, object]:
+    return {"type": "user", "timestamp": "2026-12-01T09:00:00Z", "message": {"role": "user", "content": content}}
+
+
+def _blocking(name: str, tid: str) -> dict[str, object]:
+    error = {"blockingError": "no", "command": "x.sh"}
+    body = {"type": "hook_blocking_error", "hookName": name, "hookEvent": name.split(":")[0], "toolUseID": tid}
+    return {"type": "attachment", "attachment": {**body, "blockingError": error}}
+
+
+def test_attachment_block_is_one_hook_block_event() -> None:
+    failed = {"type": "tool_result", "tool_use_id": "t1", "is_error": True, "content": "Too many reads"}
+    events = labelled([_blocking("PreToolUse:Read", "t1"), _user([failed])])
+    assert [(e.kind.value, e.name) for e in events] == [("hook_block", "PreToolUse:Read")]
+
+
+def test_stop_block_is_not_an_event() -> None:
+    assert labelled([_blocking("Stop", "s1")]) == ()
+
+
+def test_api_errors_do_not_shift_the_labels() -> None:
+    api_error: dict[str, object] = {
+        "type": "assistant",
+        "isApiErrorMessage": True,
+        "error": "overloaded",
+        "message": {},
+    }
+    results: list[dict[str, object]] = [
+        {"type": "tool_result", "tool_use_id": "t1", "is_error": True, "content": "Exit code 1"},
+        {"type": "tool_result", "tool_use_id": "t2", "is_error": True, "content": "PreToolUse:Bash hook error: no"},
+    ]
+    events = labelled([api_error, _user(results)])
+    assert [(e.kind.value, e.name) for e in events] == [
+        ("error", "api_error"),
+        ("error", None),
+        ("hook_block", "PreToolUse:Bash"),
+    ]
