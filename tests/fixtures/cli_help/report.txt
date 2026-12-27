@@ -1,0 +1,8 @@
+usage: sessions "query" | sessions <command> [options] report [-h] {memory} ...
+
+positional arguments:
+  {memory}
+    memory    basic-memory call count, share and early-call position per session
+
+options:
+  -h, --help  show this help message and exit

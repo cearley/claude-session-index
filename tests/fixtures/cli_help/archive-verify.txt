@@ -1,0 +1,7 @@
+usage: sessions "query" | sessions <command> [options] archive verify [-h] [--recompress]
+                                                                      [--repair]
+
+options:
+  -h, --help    show this help message and exit
+  --recompress  Then rewrite each multi-member copy as one member
+  --repair      Then recopy each flagged file whose source is unchanged

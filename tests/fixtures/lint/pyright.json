@@ -1,0 +1,45 @@
+{
+  "version": "1.1.414",
+  "time": "0",
+  "generalDiagnostics": [
+    {
+      "file": "/repo/session_index/analyzer.py",
+      "severity": "error",
+      "message": "Expression of type \"None\" cannot be assigned to parameter of type \"str\"\n\u00a0\u00a0\"None\" is not assignable to \"str\"",
+      "range": {
+        "start": {
+          "line": 125,
+          "character": 43
+        },
+        "end": {
+          "line": 125,
+          "character": 47
+        }
+      },
+      "rule": "reportArgumentType"
+    },
+    {
+      "file": "/repo/session_index/indexer.py",
+      "severity": "error",
+      "message": "\"execute\" is not a known attribute of \"None\"",
+      "range": {
+        "start": {
+          "line": 414,
+          "character": 29
+        },
+        "end": {
+          "line": 414,
+          "character": 36
+        }
+      },
+      "rule": "reportOptionalMemberAccess"
+    }
+  ],
+  "summary": {
+    "filesAnalyzed": 11,
+    "errorCount": 2,
+    "warningCount": 0,
+    "informationCount": 0,
+    "timeInSec": 0.66
+  }
+}

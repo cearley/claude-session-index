@@ -1,0 +1,10 @@
+{
+  "agentType": "general-purpose",
+  "isBuiltIn": true,
+  "description": "Draft the copy",
+  "toolUseId": "toolu_p7",
+  "spawnDepth": 1,
+  "name": "ux-writer",
+  "teamName": "ux",
+  "model": "claude-sonnet-5-20261001"
+}

@@ -1,0 +1,12 @@
+usage: sessions "query" | sessions <command> [options] report memory [-h] [--days DAYS]
+                                                                     [--within WITHIN]
+                                                                     [--include-automated]
+                                                                     [-n LIMIT]
+
+options:
+  -h, --help            show this help message and exit
+  --days DAYS           Sessions active in the last N days (default 30)
+  --within WITHIN       What counts as an early call (default: first 10)
+  --include-automated   Include scratch/SDK/near-empty sessions
+  -n LIMIT, --limit LIMIT
+                        Max sessions listed (default 20)

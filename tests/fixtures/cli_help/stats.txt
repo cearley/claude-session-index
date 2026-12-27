@@ -1,0 +1,4 @@
+usage: sessions "query" | sessions <command> [options] stats [-h]
+
+options:
+  -h, --help  show this help message and exit

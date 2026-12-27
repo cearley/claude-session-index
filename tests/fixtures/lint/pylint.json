@@ -1,0 +1,15 @@
+[
+  {
+    "type": "convention",
+    "module": "session_index.parsing",
+    "obj": "",
+    "line": 1,
+    "column": 0,
+    "endLine": null,
+    "endColumn": null,
+    "path": "session_index/parsing.py",
+    "symbol": "too-many-lines",
+    "message": "Too many lines in module (589/500)",
+    "message-id": "C0302"
+  }
+]

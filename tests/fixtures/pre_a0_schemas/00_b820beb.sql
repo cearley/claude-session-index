@@ -1,0 +1,53 @@
+CREATE TABLE sessions (
+                session_id TEXT PRIMARY KEY,
+                project TEXT,
+                project_name TEXT,
+                title TEXT,
+                title_display TEXT,
+                tags TEXT,
+                client TEXT,
+                file_path TEXT NOT NULL,
+                file_size INTEGER,
+                exchange_count INTEGER DEFAULT 0,
+                start_time TEXT,
+                end_time TEXT,
+                duration_minutes INTEGER,
+                model TEXT,
+                has_compaction INTEGER DEFAULT 0,
+                indexed_at TEXT NOT NULL,
+                last_modified TEXT,
+                file_hash TEXT
+            );
+CREATE TABLE session_topics (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                topic TEXT NOT NULL,
+                captured_at TEXT NOT NULL,
+                exchange_number INTEGER,
+                source TEXT NOT NULL,
+                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+            );
+CREATE TABLE session_tools (
+                session_id TEXT NOT NULL,
+                tool_name TEXT NOT NULL,
+                use_count INTEGER DEFAULT 0,
+                PRIMARY KEY (session_id, tool_name),
+                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+            );
+CREATE TABLE session_agents (
+                session_id TEXT NOT NULL,
+                agent_name TEXT NOT NULL,
+                invocation_count INTEGER DEFAULT 0,
+                PRIMARY KEY (session_id, agent_name),
+                FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+            );
+CREATE INDEX idx_sessions_project ON sessions(project);
+CREATE INDEX idx_sessions_client ON sessions(client);
+CREATE INDEX idx_sessions_start ON sessions(start_time);
+CREATE INDEX idx_topics_session ON session_topics(session_id);
+CREATE INDEX idx_topics_source ON session_topics(source);
+CREATE VIRTUAL TABLE session_content USING fts5(
+                    session_id,
+                    content,
+                    tokenize='porter unicode61'
+                );

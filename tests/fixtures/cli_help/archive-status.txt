@@ -1,0 +1,4 @@
+usage: sessions "query" | sessions <command> [options] archive status [-h]
+
+options:
+  -h, --help  show this help message and exit

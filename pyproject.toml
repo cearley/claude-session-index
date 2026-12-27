@@ -1,0 +1,119 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claude-session-index"
+dynamic = ["version"]
+description = "Index, search, and analyze your Claude Code sessions"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [
+    {name = "Lee Fuhr", email = "hi@leefuhr.com"}
+]
+keywords = ["claude", "claude-code", "session", "search", "index", "sqlite", "fts5"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Documentation",
+    "Topic :: Text Processing :: Indexing",
+]
+
+[project.scripts]
+sessions = "session_index.cli:main"
+session-index = "session_index.indexer:main"
+session-search = "session_index.cli:main"
+session-analyze = "session_index.cli:main"
+session-topic-capture = "session_index.topic_capture:main"
+
+[project.urls]
+Homepage = "https://github.com/cearley/claude-session-index"
+Repository = "https://github.com/cearley/claude-session-index"
+Issues = "https://github.com/cearley/claude-session-index/issues"
+
+[tool.setuptools.dynamic]
+version = {attr = "session_index.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["session_index*"]
+
+[tool.setuptools.package-data]
+session_index = ["sql/*.sql", "sql/migrations/*.sql", "format_known.txt"]
+
+# Code-quality tool config for session_index/. Run with `just lint [files]` (default: files added or
+# modified since lint_baseline in the justfile) and `just fix [files]`; pinned tool versions live there.
+# The local Stop-hook gate (.claude/scripts/test-gate.sh) runs the same tools, at the same versions,
+# on touched files.
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+include = ["session_index/**/*.py"]
+
+[tool.ruff.lint]
+# Only the preview rules named in extend-select are enabled; other preview rules stay off.
+preview = true
+explicit-preview-rules = true
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # isort
+    "B",       # bugbear
+    "UP",      # pyupgrade
+    "S",       # bandit security rules
+    "SIM",     # flake8-simplify
+    "RET",     # flake8-return
+    "ARG",     # unused arguments
+    "PLR",     # pylint refactor: function and class size
+    "ANN",     # flake8-annotations, including ANN401 (no explicit Any)
+]
+# Cognitive complexity is enforced by complexipy, so C90 is not selected.
+# PLR2004 (magic-value-comparison) is off: its values are well-known numbers (exchange counts, prefix
+# lengths), and naming them adds noise, not meaning (A0b, D7).
+ignore = ["PLR2004"]
+extend-select = [
+    "PLR0904", # too-many-public-methods (preview)
+    "PLR1702", # too-many-nested-blocks (preview)
+]
+
+[tool.ruff.lint.pylint]
+max-statements = 35
+max-branches = 8
+max-returns = 4
+max-args = 5
+max-public-methods = 12
+max-nested-blocks = 3
+
+[tool.pyright]
+include = ["session_index"]
+pythonVersion = "3.10"
+typeCheckingMode = "strict"
+reportUnusedVariable = "error"
+reportUnusedImport = "error"
+
+[tool.pylint.main]
+# Pylint is used only for the module line ceiling.
+disable = ["all"]
+enable = ["too-many-lines"]
+
+[tool.pylint.format]
+max-module-lines = 500
+
+[tool.complexipy]
+paths = ["session_index"]
+max-complexity-allowed = 15
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

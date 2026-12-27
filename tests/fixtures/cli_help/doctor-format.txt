@@ -1,0 +1,8 @@
+usage: sessions "query" | sessions <command> [options] doctor format [-h] [--all]
+                                                                     [--ack [VALUE ...]]
+
+options:
+  -h, --help         show this help message and exit
+  --all              Also list acknowledged values
+  --ack [VALUE ...]  Mark every listed value reviewed, or only the named ones (kind:value when a
+                     value alone is ambiguous)

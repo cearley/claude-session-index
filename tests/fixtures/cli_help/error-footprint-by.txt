@@ -1,0 +1,7 @@
+usage: sessions "query" | sessions <command> [options] footprint [-h]
+                                                                 [--by {kind,tool,mcp,skill,reminder,hook,tool_def}]
+                                                                 [--top N] [--all]
+                                                                 [--week | --month | --days DAYS]
+                                                                 [--include-automated] [--agents]
+                                                                 [ID]
+sessions "query" | sessions <command> [options] footprint: error: argument --by: invalid choice: 'prompt' (choose from kind, tool, mcp, skill, reminder, hook, tool_def)

@@ -1,0 +1,10 @@
+usage: sessions "query" | sessions <command> [options] resume [-h] [--project PROJECT]
+                                                              [--branch BRANCH]
+                                                              [--include-automated] [-n LIMIT]
+
+options:
+  -h, --help            show this help message and exit
+  --project PROJECT     Filter by project, or "." for the current folder
+  --branch BRANCH       Filter by git branch
+  --include-automated   Include scratch/SDK/near-empty sessions
+  -n LIMIT, --limit LIMIT

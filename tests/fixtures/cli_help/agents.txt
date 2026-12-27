@@ -1,0 +1,7 @@
+usage: sessions "query" | sessions <command> [options] agents [-h] ID
+
+positional arguments:
+  ID          Session ID or prefix
+
+options:
+  -h, --help  show this help message and exit

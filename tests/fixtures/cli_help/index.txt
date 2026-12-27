@@ -1,0 +1,8 @@
+usage: sessions "query" | sessions <command> [options] index [-h] [--backfill] [--force]
+                                                             [--session ID]
+
+options:
+  -h, --help    show this help message and exit
+  --backfill    Re-index everything
+  --force       Re-parse every session regardless of file hash or parser version
+  --session ID  Index a single session

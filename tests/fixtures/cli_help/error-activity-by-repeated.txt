@@ -1,0 +1,8 @@
+usage: sessions "query" | sessions <command> [options] activity [-h] [--week] [--last-week]
+                                                                [--from DATE] [--to DATE]
+                                                                [--by BY]
+                                                                [--format {table,csv,json,md,freshbooks}]
+                                                                [--project PROJECT]
+                                                                [--client CLIENT]
+                                                                [--include-automated]
+sessions "query" | sessions <command> [options] activity: error: argument --by: 'day,day': use day, project, or day,project

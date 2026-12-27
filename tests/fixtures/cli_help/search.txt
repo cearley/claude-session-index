@@ -1,0 +1,14 @@
+usage: sessions "query" | sessions <command> [options] search [-h] [-n LIMIT] [--context] [--mine]
+                                                              [--claude] [--include-automated]
+                                                              query
+
+positional arguments:
+  query                 Search query
+
+options:
+  -h, --help            show this help message and exit
+  -n LIMIT, --limit LIMIT
+  --context             Show conversation exchanges inline
+  --mine                Search only your own messages
+  --claude              Search only Claude's replies
+  --include-automated   Include scratch/SDK/near-empty sessions

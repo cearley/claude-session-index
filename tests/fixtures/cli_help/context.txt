@@ -1,0 +1,10 @@
+usage: sessions "query" | sessions <command> [options] context [-h] [-n LIMIT] session_id [query]
+
+positional arguments:
+  session_id            Session ID (full or prefix)
+  query                 Filter to matching exchanges
+
+options:
+  -h, --help            show this help message and exit
+  -n LIMIT, --limit LIMIT
+                        Max exchanges

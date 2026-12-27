@@ -1,0 +1,13 @@
+usage: sessions "query" | sessions <command> [options] analytics [-h] [--client CLIENT]
+                                                                 [--project PROJECT]
+                                                                 [--week | --month] [--env ENV]
+                                                                 [--include-automated]
+
+options:
+  -h, --help           show this help message and exit
+  --client CLIENT      Filter by client
+  --project PROJECT    Filter by project
+  --week               Sessions active in the last 7 days
+  --month              Sessions active in the last 30 days
+  --env ENV            Environment name as shown in env:<name>, a config dir path, or "current"
+  --include-automated  Include scratch/SDK/near-empty sessions

@@ -1,0 +1,8 @@
+usage: sessions "query" | sessions <command> [options] doctor [-h] {format} ...
+
+positional arguments:
+  {format}
+    format    Transcript-format values not in the known list
+
+options:
+  -h, --help  show this help message and exit

@@ -1,0 +1,15 @@
+usage: sessions "query" | sessions <command> [options] audit first-tool [-h] --match MATCH
+                                                                        [--within WITHIN]
+                                                                        [--before-edit]
+                                                                        [--project PROJECT]
+                                                                        [--include-automated]
+                                                                        [-n LIMIT]
+
+options:
+  -h, --help            show this help message and exit
+  --match MATCH         Tool name substring, e.g. basic-memory
+  --within WITHIN       How many leading tool calls to check (default 10)
+  --before-edit         Only count tool calls before the first file edit
+  --project PROJECT     Filter by project, or "." for the current folder
+  --include-automated   Include scratch/SDK/near-empty sessions
+  -n LIMIT, --limit LIMIT

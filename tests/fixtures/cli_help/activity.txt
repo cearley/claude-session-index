@@ -1,0 +1,20 @@
+usage: sessions "query" | sessions <command> [options] activity [-h] [--week] [--last-week]
+                                                                [--from DATE] [--to DATE]
+                                                                [--by BY]
+                                                                [--format {table,csv,json,md,freshbooks}]
+                                                                [--project PROJECT]
+                                                                [--client CLIENT]
+                                                                [--include-automated]
+
+options:
+  -h, --help            show this help message and exit
+  --week                Last 7 days
+  --last-week           The 7 days before that
+  --from DATE           Start date (YYYY-MM-DD)
+  --to DATE             End date (YYYY-MM-DD)
+  --by BY               Group by: day, project, or day,project
+  --format {table,csv,json,md,freshbooks}
+                        Output format
+  --project PROJECT     Filter by project
+  --client CLIENT       Filter by client
+  --include-automated   Include scratch/SDK/near-empty sessions
